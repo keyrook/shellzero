@@ -19,11 +19,29 @@
   if (!api?.runtime?.id) return;
 
   const EXT_ORIGIN = new URL(api.runtime.getURL("")).origin;
-  const ORB_SIZE = 54;
   const EDGE_GAP = 20;
+
+  const THEME_CHROME = {
+    dark: { bg: "#0e1116", surface: "#1b212a", border: "#2a323d", fg: "#e6edf3", accent: "#58d1eb" },
+    tokyo: { bg: "#1a1b26", surface: "#24283b", border: "#323850", fg: "#c0caf5", accent: "#7aa2f7" },
+    catppuccin: { bg: "#1e1e2e", surface: "#28283c", border: "#3b3c54", fg: "#cdd6f4", accent: "#cba6f7" },
+    dracula: { bg: "#282a36", surface: "#313444", border: "#44475a", fg: "#f8f8f2", accent: "#bd93f9" },
+    nord: { bg: "#2e3440", surface: "#3b4252", border: "#4c566a", fg: "#eceff4", accent: "#88c0d0" },
+    gruvbox: { bg: "#1d2021", surface: "#282828", border: "#3c3836", fg: "#ebdbb2", accent: "#fabd2f" },
+    solarized: { bg: "#002b36", surface: "#073642", border: "#154b59", fg: "#93a1a1", accent: "#2aa198" },
+    light: { bg: "#f8f9fb", surface: "#ffffff", border: "#d0d7de", fg: "#1a1f29", accent: "#0b6bcb" },
+  };
+
+  function hexToRgba(hex, alpha) {
+    const m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
+    if (!m) return `rgba(88, 209, 235, ${alpha})`;
+    const n = parseInt(m[1], 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
 
   let host = null;
   let shadow = null;
+  let rootEl = null;
   let orbEl = null;
   let dotEl = null;
   let panelEl = null;
@@ -34,6 +52,10 @@
   let isOpen = false;
   let nonce = "";
 
+  let themeKey = "dark";
+  let accentColor = "";
+  let bubbleOpacity = 96;
+  let orbSize = 54;
   let orbSide = "right"; // "left" | "right"
   let orbYRatio = 0.78;
   let panelW = 680;
@@ -50,12 +72,32 @@
   }
 
   function orbLeftForSide(side) {
-    return side === "left" ? EDGE_GAP : Math.max(EDGE_GAP, window.innerWidth - ORB_SIZE - EDGE_GAP);
+    return side === "left" ? EDGE_GAP : Math.max(EDGE_GAP, window.innerWidth - orbSize - EDGE_GAP);
   }
 
   function orbTopForRatio(ratio) {
-    const maxTop = Math.max(EDGE_GAP, window.innerHeight - ORB_SIZE - EDGE_GAP);
+    const maxTop = Math.max(EDGE_GAP, window.innerHeight - orbSize - EDGE_GAP);
     return Math.round(clamp(ratio * window.innerHeight, EDGE_GAP, maxTop));
+  }
+
+  function applyAppearance() {
+    if (!rootEl) return;
+    const t = THEME_CHROME[themeKey] || THEME_CHROME.dark;
+    const accent = /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : t.accent;
+    const isGlass = bubbleOpacity < 100;
+    const iconPx = Math.round(orbSize * 0.44);
+
+    rootEl.style.setProperty("--sz-bg", t.bg);
+    rootEl.style.setProperty("--sz-surface", t.surface);
+    rootEl.style.setProperty("--sz-border", t.border);
+    rootEl.style.setProperty("--sz-fg", t.fg);
+    rootEl.style.setProperty("--sz-accent", accent);
+    rootEl.style.setProperty("--sz-accent-ring", hexToRgba(accent, 0.54));
+    rootEl.style.setProperty("--sz-accent-glow", hexToRgba(accent, 0.28));
+    rootEl.style.setProperty("--sz-accent-pulse", hexToRgba(accent, 0.7));
+    rootEl.style.setProperty("--sz-orb-size", `${orbSize}px`);
+    rootEl.style.setProperty("--sz-orb-icon", `${iconPx}px`);
+    panelEl?.classList.toggle("sz-glass", isGlass);
   }
 
   function applyOrbPosition(animate = false) {
@@ -70,8 +112,8 @@
   function computeDefaultPanelPos(w, h) {
     const orbL = orbLeftForSide(orbSide);
     const orbT = orbTopForRatio(orbYRatio);
-    let x = orbSide === "right" ? orbL + ORB_SIZE - w : orbL;
-    let y = orbT + ORB_SIZE - h;
+    let x = orbSide === "right" ? orbL + orbSize - w : orbL;
+    let y = orbT + orbSize - h;
     if (y < EDGE_GAP) y = orbT;
     x = clamp(Math.round(x), EDGE_GAP, Math.max(EDGE_GAP, window.innerWidth - w - EDGE_GAP));
     y = clamp(Math.round(y), EDGE_GAP, Math.max(EDGE_GAP, window.innerHeight - h - EDGE_GAP));
@@ -109,11 +151,19 @@
   async function loadLayout() {
     try {
       const saved = await api.storage?.local?.get?.([
+        "theme",
+        "accentColor",
+        "bubbleOpacity",
+        "bubbleOrbSize",
         "bubbleSide",
         "bubbleYRatio",
         "bubblePanelW",
         "bubblePanelH",
       ]);
+      if (typeof saved?.theme === "string" && THEME_CHROME[saved.theme]) themeKey = saved.theme;
+      if (typeof saved?.accentColor === "string") accentColor = saved.accentColor;
+      if (typeof saved?.bubbleOpacity === "number") bubbleOpacity = clamp(Math.round(saved.bubbleOpacity), 75, 100);
+      if ([46, 54, 62].includes(saved?.bubbleOrbSize)) orbSize = saved.bubbleOrbSize;
       if (saved?.bubbleSide === "left" || saved?.bubbleSide === "right") orbSide = saved.bubbleSide;
       if (typeof saved?.bubbleYRatio === "number") orbYRatio = clamp(saved.bubbleYRatio, 0.05, 0.92);
       if (typeof saved?.bubblePanelW === "number") panelW = clamp(saved.bubblePanelW, 340, 1400);
@@ -170,13 +220,26 @@
       * { box-sizing: border-box; }
       .sz-hidden { display: none !important; }
 
+      .sz-root {
+        --sz-bg: #0e1116;
+        --sz-surface: #1b212a;
+        --sz-border: #2a323d;
+        --sz-fg: #e6edf3;
+        --sz-accent: #58d1eb;
+        --sz-accent-ring: rgba(88, 209, 235, 0.54);
+        --sz-accent-glow: rgba(88, 209, 235, 0.28);
+        --sz-accent-pulse: rgba(88, 209, 235, 0.7);
+        --sz-orb-size: 54px;
+        --sz-orb-icon: 24px;
+      }
+
       .sz-orb {
         position: fixed;
-        width: ${ORB_SIZE}px;
-        height: ${ORB_SIZE}px;
+        width: var(--sz-orb-size);
+        height: var(--sz-orb-size);
         border-radius: 50%;
-        background: #0e1116;
-        border: 1.5px solid rgba(88, 209, 235, 0.52);
+        background: var(--sz-bg);
+        border: 1.5px solid var(--sz-accent-ring);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(0, 0, 0, 0.35);
         display: flex;
         align-items: center;
@@ -188,16 +251,17 @@
       }
       .sz-orb:hover {
         transform: scale(1.07);
-        border-color: #58d1eb;
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56), 0 0 14px rgba(88, 209, 235, 0.25);
+        border-color: var(--sz-accent);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56), 0 0 14px var(--sz-accent-glow);
       }
       .sz-orb.dragging {
         cursor: grabbing;
         transform: scale(1.04);
       }
       .sz-orb svg {
-        width: 24px;
-        height: 24px;
+        width: var(--sz-orb-icon);
+        height: var(--sz-orb-icon);
+        stroke: var(--sz-accent);
         pointer-events: none;
       }
 
@@ -209,17 +273,17 @@
         height: 11px;
         border-radius: 50%;
         background: #3fb950;
-        border: 2px solid #0e1116;
+        border: 2px solid var(--sz-bg);
         pointer-events: none;
       }
       .sz-dot.active-pulse {
-        background: #58d1eb;
+        background: var(--sz-accent);
         animation: sz-ring 1.3s infinite;
       }
       @keyframes sz-ring {
-        0% { box-shadow: 0 0 0 0 rgba(88, 209, 235, 0.7); }
-        70% { box-shadow: 0 0 0 7px rgba(88, 209, 235, 0); }
-        100% { box-shadow: 0 0 0 0 rgba(88, 209, 235, 0); }
+        0% { box-shadow: 0 0 0 0 var(--sz-accent-pulse); }
+        70% { box-shadow: 0 0 0 7px rgba(0, 0, 0, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
       }
 
       .sz-orb-close {
@@ -229,9 +293,9 @@
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        border: 1px solid #30363d;
-        background: #1c2128;
-        color: #c9d1d9;
+        border: 1px solid var(--sz-border);
+        background: var(--sz-surface);
+        color: var(--sz-fg);
         font-size: 14px;
         line-height: 1;
         display: flex;
@@ -257,13 +321,18 @@
         border-radius: 12px;
         overflow: hidden;
         overscroll-behavior: contain;
-        background: #0e1116;
-        border: 1px solid #2d333b;
+        background: var(--sz-bg);
+        border: 1px solid var(--sz-border);
         box-shadow: 0 18px 50px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.04);
         pointer-events: auto;
         opacity: 0;
         transform: scale(0.95);
         transition: opacity 130ms ease, transform 130ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .sz-panel.sz-glass {
+        background: transparent;
+        backdrop-filter: blur(16px) saturate(140%);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
       }
       .sz-panel.sz-open {
         opacity: 1;
@@ -274,7 +343,10 @@
         height: 100%;
         border: 0;
         display: block;
-        background: #0e1116;
+        background: var(--sz-bg);
+      }
+      .sz-panel.sz-glass .sz-frame {
+        background: transparent;
       }
       .sz-drag-shield {
         position: fixed;
@@ -293,7 +365,7 @@
     orbEl.className = "sz-orb";
     orbEl.title = "ShellZero — Click to open · Drag to move";
     orbEl.innerHTML = `
-      <svg viewBox="0 0 24 24" fill="none" stroke="#58d1eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="4 17 10 11 4 5"></polyline>
         <line x1="12" y1="19" x2="20" y2="19"></line>
       </svg>
@@ -333,8 +405,8 @@
         if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
         moved = true;
         orbEl.classList.add("dragging");
-        curLeft = clamp(origLeft + dx, EDGE_GAP / 2, window.innerWidth - ORB_SIZE - EDGE_GAP / 2);
-        curTop = clamp(origTop + dy, EDGE_GAP, window.innerHeight - ORB_SIZE - EDGE_GAP);
+        curLeft = clamp(origLeft + dx, EDGE_GAP / 2, window.innerWidth - orbSize - EDGE_GAP / 2);
+        curTop = clamp(origTop + dy, EDGE_GAP, window.innerHeight - orbSize - EDGE_GAP);
         orbEl.style.left = `${Math.round(curLeft)}px`;
         orbEl.style.top = `${Math.round(curTop)}px`;
       };
@@ -353,7 +425,7 @@
           return;
         }
         // Magnetic snap to closest side edge + persist across tabs.
-        orbSide = curLeft + ORB_SIZE / 2 < window.innerWidth / 2 ? "left" : "right";
+        orbSide = curLeft + orbSize / 2 < window.innerWidth / 2 ? "left" : "right";
         orbYRatio = clamp(curTop / Math.max(1, window.innerHeight), 0.05, 0.92);
         panelX = null;
         panelY = null;
@@ -372,8 +444,12 @@
     dragShieldEl = document.createElement("div");
     dragShieldEl.className = "sz-drag-shield sz-hidden";
 
-    shadow.append(orbEl, panelEl, dragShieldEl);
+    rootEl = document.createElement("div");
+    rootEl.className = "sz-root";
+    rootEl.append(orbEl, panelEl, dragShieldEl);
+    shadow.appendChild(rootEl);
     document.documentElement.appendChild(host);
+    applyAppearance();
     applyOrbPosition(false);
   }
 
@@ -382,6 +458,7 @@
       host.remove();
       host = null;
       shadow = null;
+      rootEl = null;
       orbEl = null;
       dotEl = null;
       panelEl = null;
@@ -522,18 +599,45 @@
       return;
     }
     if (!enabled) return;
-    let changed = false;
+    let posChanged = false;
+    let styleChanged = false;
+    let sizeChanged = false;
+    if (typeof changes.theme?.newValue === "string" && THEME_CHROME[changes.theme.newValue]) {
+      themeKey = changes.theme.newValue;
+      styleChanged = true;
+    }
+    if (typeof changes.accentColor?.newValue === "string") {
+      accentColor = changes.accentColor.newValue;
+      styleChanged = true;
+    }
+    if (typeof changes.bubbleOpacity?.newValue === "number") {
+      bubbleOpacity = clamp(Math.round(changes.bubbleOpacity.newValue), 75, 100);
+      styleChanged = true;
+    }
+    if ([46, 54, 62].includes(changes.bubbleOrbSize?.newValue)) {
+      orbSize = changes.bubbleOrbSize.newValue;
+      styleChanged = true;
+      posChanged = true;
+    }
     if (changes.bubbleSide?.newValue) {
       orbSide = changes.bubbleSide.newValue;
-      changed = true;
+      posChanged = true;
     }
     if (typeof changes.bubbleYRatio?.newValue === "number") {
       orbYRatio = clamp(changes.bubbleYRatio.newValue, 0.05, 0.92);
-      changed = true;
+      posChanged = true;
     }
-    if (changed && !isOpen) {
-      applyOrbPosition(true);
+    if (typeof changes.bubblePanelW?.newValue === "number") {
+      panelW = clamp(changes.bubblePanelW.newValue, 340, 1400);
+      sizeChanged = true;
     }
+    if (typeof changes.bubblePanelH?.newValue === "number") {
+      panelH = clamp(changes.bubblePanelH.newValue, 220, 1000);
+      sizeChanged = true;
+    }
+    if (styleChanged) applyAppearance();
+    if (posChanged && !isOpen) applyOrbPosition(true);
+    if (sizeChanged && isOpen) applyPanelBounds();
   });
 
   async function enableAndMount(openImmediately = false) {

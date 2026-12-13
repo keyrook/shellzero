@@ -18,7 +18,14 @@ import {
   SCROLL_DELTA,
 } from "./ghostty-wasm.js";
 import { BrowserIME, IMEState, INPUT_MODE_COMPOSE, INPUT_MODE_RAW } from "./ime.js";
-import { THEME_ORDER, THEMES, TerminalRenderer } from "./renderer.js";
+import {
+  ACCENT_PRESETS,
+  THEME_ORDER,
+  THEMES,
+  TerminalRenderer,
+  contrastTextForHex,
+  hexToRgba,
+} from "./renderer.js";
 import {
   buildInstallCommand,
   buildWSCommand,
@@ -33,6 +40,36 @@ import { HostBridge, PlaygroundSession, base64ToBytes } from "./transport.js";
 let activeDoc = document;
 const $ = (id) => activeDoc.getElementById(id) || document.getElementById(id);
 const $$ = (sel) => activeDoc.querySelectorAll(sel);
+
+const PANEL_PRESETS = {
+  compact: { w: 560, h: 360 },
+  comfort: { w: 680, h: 440 },
+  wide: { w: 860, h: 540 },
+};
+
+const DEFAULT_SETTINGS = {
+  theme: "dark",
+  accentColor: "",
+  fontFamily: "",
+  fontSize: 13,
+  lineHeightRatio: 1.15,
+  padding: 10,
+  cursorStyle: "block",
+  cursorBlink: true,
+  copyOnSelect: false,
+  osc52Enabled: true,
+  defaultInputMode: INPUT_MODE_COMPOSE,
+  bubbleOpacity: 96,
+  bubbleOrbSize: 54,
+  bubblePanelPreset: "comfort",
+  showQuickKeys: false,
+};
+
+function normalizeHexColor(val) {
+  if (typeof val !== "string") return "";
+  const s = val.trim();
+  return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : "";
+}
 
 class ShellZeroApp {
   constructor() {
@@ -83,11 +120,24 @@ class ShellZeroApp {
 
     this.rafPending = false;
     this.focused = true;
-    this.theme = "dark";
-    this.fontFamily = "";
-    this.fontSize = 13;
-    this.lineHeightRatio = 1.15;
-    this.osc52Enabled = true;
+    this.theme = DEFAULT_SETTINGS.theme;
+    this.accentColor = DEFAULT_SETTINGS.accentColor;
+    this.fontFamily = DEFAULT_SETTINGS.fontFamily;
+    this.fontSize = DEFAULT_SETTINGS.fontSize;
+    this.lineHeightRatio = DEFAULT_SETTINGS.lineHeightRatio;
+    this.padding = DEFAULT_SETTINGS.padding;
+    this.cursorStyle = DEFAULT_SETTINGS.cursorStyle;
+    this.cursorBlink = DEFAULT_SETTINGS.cursorBlink;
+    this._cursorBlinkOn = true;
+    this._blinkTimer = null;
+    this.copyOnSelect = DEFAULT_SETTINGS.copyOnSelect;
+    this.osc52Enabled = DEFAULT_SETTINGS.osc52Enabled;
+    this.defaultInputMode = DEFAULT_SETTINGS.defaultInputMode;
+    this.bubbleOpacity = DEFAULT_SETTINGS.bubbleOpacity;
+    this.bubbleOrbSize = DEFAULT_SETTINGS.bubbleOrbSize;
+    this.bubblePanelPreset = DEFAULT_SETTINGS.bubblePanelPreset;
+    this.showQuickKeys = DEFAULT_SETTINGS.showQuickKeys;
+    this._syncSettingsModalFn = null;
     this.recentSSH = [];
 
     this.draggingPaneIdx = -1;
@@ -193,20 +243,99 @@ class ShellZeroApp {
     }, 1400);
   }
 
+  _applyThemeVarsToDoc(doc) {
+    if (!doc?.documentElement) return;
+    const t = THEMES[this.theme] || THEMES.dark;
+    const ui = t.ui || THEMES.dark.ui;
+    const scheme = t.uiScheme || "dark";
+    const accent = normalizeHexColor(this.accentColor) || ui.accent;
+    const isGlass = this.isBubble && this.bubbleOpacity < 100 && doc === document;
+    const alpha = isGlass ? Math.max(0.75, Math.min(1, this.bubbleOpacity / 100)) : 1;
+    const root = doc.documentElement;
+    root.dataset.theme = scheme;
+    root.classList.toggle("is-glass", isGlass);
+    root.style.setProperty("--bg", t.bg);
+    root.style.setProperty("--bar", ui.bar);
+    root.style.setProperty("--bar-glass", isGlass ? hexToRgba(ui.bar, Math.min(1, alpha + 0.04)) : ui.bar);
+    root.style.setProperty("--surface", ui.surface);
+    root.style.setProperty("--border", ui.border);
+    root.style.setProperty("--fg", t.fg);
+    root.style.setProperty("--muted", ui.muted);
+    root.style.setProperty("--accent", accent);
+    root.style.setProperty("--accent-fg", contrastTextForHex(accent));
+    root.style.setProperty("--accent-soft", hexToRgba(accent, scheme === "light" ? 0.14 : 0.16));
+    root.style.setProperty("--accent-ring", hexToRgba(accent, 0.48));
+  }
+
   _applyTheme(themeKey) {
     const key = THEMES[themeKey] ? themeKey : "dark";
     this.theme = key;
     const t = THEMES[key];
-    const scheme = t.uiScheme || "dark";
-    document.documentElement.dataset.theme = scheme;
+    const alpha = this.isBubble && this.bubbleOpacity < 100 ? Math.max(0.75, Math.min(1, this.bubbleOpacity / 100)) : 1;
+    this._applyThemeVarsToDoc(document);
     if (this.pipWin && !this.pipWin.closed) {
-      this.pipWin.document.documentElement.dataset.theme = scheme;
+      this._applyThemeVarsToDoc(this.pipWin.document);
     }
     for (const r of this.renderers) {
       r?.setTheme(key);
+      r?.setAppearance({
+        accentColor: normalizeHexColor(this.accentColor),
+        cursorStyle: this.cursorStyle,
+        padding: this.padding,
+        bgOpacity: alpha,
+      });
     }
     const badge = $("menu-theme-badge");
     if (badge) badge.textContent = t.name.replace(/^ShellZero\s+/, "");
+  }
+
+  _startCursorBlink() {
+    if (this._blinkTimer) {
+      clearInterval(this._blinkTimer);
+      this._blinkTimer = null;
+    }
+    this._cursorBlinkOn = true;
+    if (!this.cursorBlink) {
+      this._scheduleRender();
+      return;
+    }
+    this._blinkTimer = setInterval(() => {
+      if (!this.focused || this.pipCollapsed || this._isModalOpen()) {
+        if (!this._cursorBlinkOn) {
+          this._cursorBlinkOn = true;
+          this._scheduleRender();
+        }
+        return;
+      }
+      this._cursorBlinkOn = !this._cursorBlinkOn;
+      this._scheduleRender();
+    }, 550);
+  }
+
+  _resetCursorBlink() {
+    this._cursorBlinkOn = true;
+    if (this.cursorBlink) {
+      this._startCursorBlink();
+    }
+  }
+
+  _syncInputModeUI() {
+    const mode = this.imeState?.mode || this.defaultInputMode;
+    const badge = $("menu-ime-badge");
+    if (badge) {
+      badge.textContent = mode === INPUT_MODE_COMPOSE ? "IME" : "RAW";
+      badge.classList.toggle("warn", mode === INPUT_MODE_RAW);
+    }
+  }
+
+  _applyQuickKeys(show) {
+    this.showQuickKeys = Boolean(show);
+    const bar = $("quick-keys");
+    if (bar) bar.hidden = !this.showQuickKeys;
+    const kb = $("menu-keys-badge");
+    if (kb) kb.textContent = this.showQuickKeys ? "On" : "Off";
+    const toggle = $("set-quick-keys");
+    if (toggle) toggle.checked = this.showQuickKeys;
   }
 
   _toggleMoreMenu(force) {
@@ -293,6 +422,7 @@ class ShellZeroApp {
 
     this.paneEls = [$("pane-0"), $("pane-1")];
     this.canvases = [$("canvas-0"), $("canvas-1")];
+    const initAlpha = this.isBubble && this.bubbleOpacity < 100 ? Math.max(0.75, Math.min(1, this.bubbleOpacity / 100)) : 1;
     this.renderers = this.canvases.map(
       (cv) =>
         new TerminalRenderer(cv, {
@@ -300,14 +430,23 @@ class ShellZeroApp {
           fontSize: this.fontSize,
           lineHeightRatio: this.lineHeightRatio,
           theme: this.theme,
+          accentColor: normalizeHexColor(this.accentColor),
+          cursorStyle: this.cursorStyle,
+          padding: this.padding,
+          bgOpacity: initAlpha,
         }),
     );
 
     this._applyTheme(this.theme);
+    this._applyQuickKeys(this.showQuickKeys);
     this._syncSetupUI();
     this._renderRecentSSH();
 
     this.imeState = new IMEState((s) => this.vt.stringWidth(s));
+    if (this.defaultInputMode === INPUT_MODE_RAW) {
+      this.imeState.setMode(INPUT_MODE_RAW);
+    }
+    this._syncInputModeUI();
     this.browserIME = new BrowserIME($("ime-input"), this.imeState, {
       onData: (bytes) => this._sendInputToActive(bytes),
       onPreeditChange: () => this._scheduleRender(),
@@ -345,8 +484,13 @@ class ShellZeroApp {
     this._bindDragDrop();
     this._bindFloatingDragAndResize();
     this._attachWindowContext(document, window);
+    this._startCursorBlink();
 
     window.addEventListener("beforeunload", () => {
+      if (this._blinkTimer) {
+        clearInterval(this._blinkTimer);
+        this._blinkTimer = null;
+      }
       if (this.pipWin && !this.pipWin.closed) {
         try {
           this.pipWin.close();
@@ -421,9 +565,88 @@ class ShellZeroApp {
         this.hasBubblePermission = Boolean(granted);
       });
       api?.storage?.onChanged?.addListener?.((changes, area) => {
-        if (area === "local" && changes.bubbleEnabled) {
+        if (area !== "local") return;
+        let needTheme = false;
+        let needFont = false;
+        let needFit = false;
+        if (changes.bubbleEnabled) {
           this.bubbleEnabled = Boolean(changes.bubbleEnabled.newValue);
           this._syncBubbleMenuUI();
+          const sw = $("set-bubble-enabled");
+          if (sw) sw.checked = this.bubbleEnabled;
+        }
+        if (typeof changes.theme?.newValue === "string" && THEMES[changes.theme.newValue]) {
+          this.theme = changes.theme.newValue;
+          needTheme = true;
+        }
+        if (typeof changes.accentColor?.newValue === "string") {
+          this.accentColor = normalizeHexColor(changes.accentColor.newValue);
+          needTheme = true;
+        }
+        if (typeof changes.bubbleOpacity?.newValue === "number") {
+          this.bubbleOpacity = Math.max(75, Math.min(100, Math.round(changes.bubbleOpacity.newValue)));
+          needTheme = true;
+        }
+        if (typeof changes.bubbleOrbSize?.newValue === "number") {
+          this.bubbleOrbSize = changes.bubbleOrbSize.newValue;
+        }
+        if (typeof changes.bubblePanelPreset?.newValue === "string" && PANEL_PRESETS[changes.bubblePanelPreset.newValue]) {
+          this.bubblePanelPreset = changes.bubblePanelPreset.newValue;
+        }
+        if (typeof changes.fontFamily?.newValue === "string") {
+          this.fontFamily = changes.fontFamily.newValue;
+          needFont = true;
+        }
+        if (typeof changes.fontSize?.newValue === "number") {
+          this.fontSize = Math.max(9, Math.min(26, changes.fontSize.newValue));
+          const fv = $("menu-font-val");
+          if (fv) fv.textContent = String(this.fontSize);
+          needFont = true;
+        }
+        if (typeof changes.lineHeightRatio?.newValue === "number") {
+          this.lineHeightRatio = Math.max(1.0, Math.min(1.5, changes.lineHeightRatio.newValue));
+          needFont = true;
+        }
+        if (typeof changes.padding?.newValue === "number") {
+          this.padding = Math.max(4, Math.min(22, Math.round(changes.padding.newValue)));
+          needTheme = true;
+          needFit = true;
+        }
+        if (typeof changes.cursorStyle?.newValue === "string") {
+          this.cursorStyle = changes.cursorStyle.newValue;
+          needTheme = true;
+        }
+        if (typeof changes.cursorBlink?.newValue === "boolean") {
+          this.cursorBlink = changes.cursorBlink.newValue;
+          this._startCursorBlink();
+        }
+        if (typeof changes.copyOnSelect?.newValue === "boolean") {
+          this.copyOnSelect = changes.copyOnSelect.newValue;
+        }
+        if (typeof changes.osc52Enabled?.newValue === "boolean") {
+          this.osc52Enabled = changes.osc52Enabled.newValue;
+        }
+        if (typeof changes.showQuickKeys?.newValue === "boolean") {
+          this._applyQuickKeys(changes.showQuickKeys.newValue);
+          needFit = true;
+        }
+        if (needTheme) this._applyTheme(this.theme);
+        if (needFont) {
+          for (const r of this.renderers) {
+            r?.setFontOptions({
+              family: this.fontFamily,
+              size: this.fontSize,
+              lineHeightRatio: this.lineHeightRatio,
+            });
+          }
+          needFit = true;
+        }
+        if (needFit) this._fitVisiblePanes();
+        if (needTheme || needFont || needFit) {
+          this._scheduleRender();
+          if (!$("settings-modal").hidden && this._syncSettingsModalFn) {
+            this._syncSettingsModalFn();
+          }
         }
       });
     } catch {}
@@ -436,10 +659,20 @@ class ShellZeroApp {
       if (api?.storage?.local) {
         const saved = await api.storage.local.get([
           "theme",
+          "accentColor",
           "fontFamily",
           "fontSize",
           "lineHeightRatio",
+          "padding",
+          "cursorStyle",
+          "cursorBlink",
+          "copyOnSelect",
           "osc52Enabled",
+          "defaultInputMode",
+          "bubbleOpacity",
+          "bubbleOrbSize",
+          "bubblePanelPreset",
+          "showQuickKeys",
           "recentSSH",
           "wsUrl",
           "pipWidth",
@@ -450,10 +683,28 @@ class ShellZeroApp {
           "pendingFloatSSH",
         ]);
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
+        if (typeof saved.accentColor === "string") this.accentColor = normalizeHexColor(saved.accentColor);
         if (typeof saved.fontFamily === "string") this.fontFamily = saved.fontFamily;
-        if (typeof saved.fontSize === "number") this.fontSize = saved.fontSize;
-        if (typeof saved.lineHeightRatio === "number") this.lineHeightRatio = saved.lineHeightRatio;
+        if (typeof saved.fontSize === "number") this.fontSize = Math.max(9, Math.min(26, saved.fontSize));
+        if (typeof saved.lineHeightRatio === "number") this.lineHeightRatio = Math.max(1.0, Math.min(1.5, saved.lineHeightRatio));
+        if (typeof saved.padding === "number") this.padding = Math.max(4, Math.min(22, Math.round(saved.padding)));
+        if (saved.cursorStyle === "block" || saved.cursorStyle === "bar" || saved.cursorStyle === "underline") {
+          this.cursorStyle = saved.cursorStyle;
+        }
+        if (typeof saved.cursorBlink === "boolean") this.cursorBlink = saved.cursorBlink;
+        if (typeof saved.copyOnSelect === "boolean") this.copyOnSelect = saved.copyOnSelect;
         if (typeof saved.osc52Enabled === "boolean") this.osc52Enabled = saved.osc52Enabled;
+        if (saved.defaultInputMode === INPUT_MODE_COMPOSE || saved.defaultInputMode === INPUT_MODE_RAW) {
+          this.defaultInputMode = saved.defaultInputMode;
+        }
+        if (typeof saved.bubbleOpacity === "number") {
+          this.bubbleOpacity = Math.max(75, Math.min(100, Math.round(saved.bubbleOpacity)));
+        }
+        if ([46, 54, 62].includes(saved.bubbleOrbSize)) this.bubbleOrbSize = saved.bubbleOrbSize;
+        if (typeof saved.bubblePanelPreset === "string" && PANEL_PRESETS[saved.bubblePanelPreset]) {
+          this.bubblePanelPreset = saved.bubblePanelPreset;
+        }
+        if (typeof saved.showQuickKeys === "boolean") this.showQuickKeys = saved.showQuickKeys;
         if (typeof saved.bubbleEnabled === "boolean") this.bubbleEnabled = saved.bubbleEnabled;
         if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
@@ -805,6 +1056,7 @@ class ShellZeroApp {
   _sendInputToActive(bytes) {
     const pane = this._activePane();
     if (!pane || !bytes || bytes.length === 0) return;
+    this._resetCursorBlink();
 
     // Press Enter on an ended SSH or Local pane to reconnect right in place.
     if (pane.ended && (bytes[0] === 0x0d || bytes[0] === 0x0a)) {
@@ -1087,7 +1339,7 @@ class ShellZeroApp {
           this._refreshSearchMatches(snap, false);
         }
         const preedit = isActive ? this.imeState.preedit() : null;
-        renderer.render(snap, preedit, this.focused && isActive, sb);
+        renderer.render(snap, preedit, this.focused && isActive, sb, this._cursorBlinkOn);
         if (isActive) {
           $("btn-scroll-bottom").hidden = sb.atBottom;
           if (snap.cursor) {
@@ -1615,7 +1867,7 @@ class ShellZeroApp {
 
   _copyStylesToPiP(pipDoc) {
     pipDoc.title = "ShellZero — Floating Terminal";
-    pipDoc.documentElement.dataset.theme = document.documentElement.dataset.theme || "dark";
+    this._applyThemeVarsToDoc(pipDoc);
     for (const sheet of document.styleSheets) {
       try {
         const cssText = [...sheet.cssRules].map((r) => r.cssText).join("\n");
@@ -2047,6 +2299,7 @@ class ShellZeroApp {
               endCol: bounds.endCol,
               endRow: pos.row,
             });
+            if (this.copyOnSelect) this._copySelection();
             this._scheduleRender();
           }
           return;
@@ -2060,6 +2313,7 @@ class ShellZeroApp {
               endCol: bounds.endCol,
               endRow: pos.row,
             });
+            if (this.copyOnSelect) this._copySelection();
             this._scheduleRender();
           }
           return;
@@ -2160,6 +2414,8 @@ class ShellZeroApp {
       if (sel && sel.startCol === sel.endCol && sel.startRow === sel.endRow) {
         r.setSelection(null);
         this._scheduleRender();
+      } else if (sel && this.copyOnSelect) {
+        this._copySelection();
       }
       this.browserIME.focus();
     };
@@ -2186,6 +2442,7 @@ class ShellZeroApp {
 
     $("ime-input").addEventListener("focus", () => {
       this.focused = true;
+      this._resetCursorBlink();
       this._scheduleRender();
     });
     $("ime-input").addEventListener("blur", () => {
@@ -2468,37 +2725,174 @@ class ShellZeroApp {
       this.browserIME.focus();
     });
 
-    // Settings Modal
+    // Customize ShellZero Studio (Appearance / Terminal / Floating)
+    const themeGrid = $("theme-grid");
+    if (themeGrid && themeGrid.children.length === 0) {
+      for (const key of THEME_ORDER) {
+        const t = THEMES[key];
+        const card = activeDoc.createElement("button");
+        card.type = "button";
+        card.className = "theme-card";
+        card.dataset.themeKey = key;
+
+        const sw = activeDoc.createElement("span");
+        sw.className = "theme-swatch";
+        sw.style.background = t.bg;
+
+        const swBar = activeDoc.createElement("span");
+        swBar.className = "theme-swatch-bar";
+        swBar.style.background = t.ui.bar;
+
+        const swBody = activeDoc.createElement("span");
+        swBody.className = "theme-swatch-body";
+
+        const swDot = activeDoc.createElement("span");
+        swDot.className = "theme-swatch-dot";
+        swDot.style.background = t.ui.accent;
+
+        const swLine = activeDoc.createElement("span");
+        swLine.className = "theme-swatch-line";
+        swLine.style.background = t.fg;
+
+        swBody.append(swDot, swLine);
+        sw.append(swBar, swBody);
+
+        const nm = activeDoc.createElement("span");
+        nm.className = "theme-name";
+        nm.textContent = t.name.replace(/^ShellZero\s+/, "");
+
+        card.append(sw, nm);
+        card.addEventListener("click", () => {
+          this._applyTheme(key);
+          this._saveSettings({ theme: key });
+          syncSettingsModal();
+          this._scheduleRender();
+        });
+        themeGrid.appendChild(card);
+      }
+    }
+
+    const accentWrap = $("accent-swatches");
+    if (accentWrap && accentWrap.children.length === 0) {
+      for (const preset of ACCENT_PRESETS) {
+        const dot = activeDoc.createElement("button");
+        dot.type = "button";
+        dot.className = preset.id ? "accent-dot" : "accent-dot auto-dot";
+        dot.dataset.accentHex = preset.id;
+        dot.title = preset.label;
+        dot.setAttribute("aria-label", preset.label);
+        if (preset.id) dot.style.background = preset.id;
+        dot.addEventListener("click", () => {
+          this.accentColor = preset.id;
+          this._applyTheme(this.theme);
+          this._saveSettings({ accentColor: this.accentColor });
+          syncSettingsModal();
+          this._scheduleRender();
+        });
+        accentWrap.appendChild(dot);
+      }
+    }
+
+    const updateFontPreview = () => {
+      const prev = $("font-preview");
+      if (!prev) return;
+      const t = THEMES[this.theme] || THEMES.dark;
+      const stack = this.fontFamily
+        ? `"${this.fontFamily.replace(/"/g, "")}", ui-monospace, SFMono-Regular, Menlo, monospace`
+        : "ui-monospace, SFMono-Regular, Menlo, monospace";
+      prev.style.fontFamily = stack;
+      prev.style.fontSize = `${this.fontSize}px`;
+      prev.style.lineHeight = String(this.lineHeightRatio);
+      prev.style.background = t.bg;
+      prev.style.color = t.fg;
+    };
+
     const syncSettingsModal = () => {
-      $("set-theme").value = this.theme;
+      const t = THEMES[this.theme] || THEMES.dark;
+      for (const card of $$("[data-theme-key]")) {
+        card.classList.toggle("active", card.dataset.themeKey === this.theme);
+      }
+      for (const dot of $$("[data-accent-hex]")) {
+        dot.classList.toggle("active", dot.dataset.accentHex === this.accentColor);
+      }
+      const customPicker = $("set-accent-custom");
+      if (customPicker) customPicker.value = normalizeHexColor(this.accentColor) || t.ui.accent;
+
       $("set-font-family").value = this.fontFamily;
       $("set-font-size").value = String(this.fontSize);
+      $("val-font-size").textContent = `${this.fontSize} px`;
       $("set-line-height").value = String(this.lineHeightRatio);
+      $("val-line-height").textContent = `${this.lineHeightRatio.toFixed(2)}×`;
+      $("set-padding").value = String(this.padding);
+      $("val-padding").textContent = `${this.padding} px`;
+      updateFontPreview();
+
+      for (const btn of $$("[data-cursor]")) {
+        btn.classList.toggle("active", btn.dataset.cursor === this.cursorStyle);
+      }
+      for (const btn of $$("[data-input-mode]")) {
+        btn.classList.toggle("active", btn.dataset.inputMode === this.defaultInputMode);
+      }
+      $("set-cursor-blink").checked = this.cursorBlink;
+      $("set-copy-select").checked = this.copyOnSelect;
       $("set-osc52").checked = this.osc52Enabled;
+
+      $("set-bubble-enabled").checked = this.bubbleEnabled;
+      $("set-opacity").value = String(this.bubbleOpacity);
+      $("val-opacity").textContent = `${this.bubbleOpacity}%`;
+      for (const btn of $$("[data-orb-size]")) {
+        btn.classList.toggle("active", Number(btn.dataset.orbSize) === this.bubbleOrbSize);
+      }
+      for (const btn of $$("[data-panel-preset]")) {
+        btn.classList.toggle("active", btn.dataset.panelPreset === this.bubblePanelPreset);
+      }
+      $("set-quick-keys").checked = this.showQuickKeys;
     };
-    const applySettingsLive = () => {
+    this._syncSettingsModalFn = syncSettingsModal;
+
+    const applyTypographyLive = () => {
       this.fontFamily = $("set-font-family").value.trim();
       this.fontSize = Math.max(9, Math.min(26, parseInt($("set-font-size").value, 10) || 13));
       this.lineHeightRatio = Math.max(1.0, Math.min(1.5, parseFloat($("set-line-height").value) || 1.15));
-      this.osc52Enabled = $("set-osc52").checked;
-      this._applyTheme($("set-theme").value);
+      this.padding = Math.max(4, Math.min(22, parseInt($("set-padding").value, 10) || 10));
+
+      $("val-font-size").textContent = `${this.fontSize} px`;
+      $("val-line-height").textContent = `${this.lineHeightRatio.toFixed(2)}×`;
+      $("val-padding").textContent = `${this.padding} px`;
+      const fv = $("menu-font-val");
+      if (fv) fv.textContent = String(this.fontSize);
+      updateFontPreview();
+
       for (const r of this.renderers) {
         r.setFontOptions({
           family: this.fontFamily,
           size: this.fontSize,
           lineHeightRatio: this.lineHeightRatio,
         });
+        r.setAppearance({ padding: this.padding });
       }
       this._saveSettings({
-        theme: this.theme,
         fontFamily: this.fontFamily,
         fontSize: this.fontSize,
         lineHeightRatio: this.lineHeightRatio,
-        osc52Enabled: this.osc52Enabled,
+        padding: this.padding,
       });
       this._fitVisiblePanes();
       this._scheduleRender();
     };
+
+    const showSettingsTab = (tabName) => {
+      for (const btn of $$("[data-stab]")) {
+        btn.classList.toggle("active", btn.dataset.stab === tabName);
+      }
+      for (const pane of $$(".settings-pane")) {
+        pane.hidden = pane.id !== `stab-${tabName}`;
+      }
+    };
+    for (const btn of $$("[data-stab]")) {
+      btn.addEventListener("click", () => showSettingsTab(btn.dataset.stab));
+    }
+
     $("btn-settings").addEventListener("click", () => {
       this._closeMoreMenu();
       syncSettingsModal();
@@ -2510,18 +2904,272 @@ class ShellZeroApp {
     };
     $("btn-settings-close").addEventListener("click", closeSettings);
     $("btn-settings-done").addEventListener("click", closeSettings);
-    for (const id of ["set-theme", "set-font-family", "set-font-size", "set-line-height", "set-osc52"]) {
-      $(id).addEventListener("change", applySettingsLive);
+    $("settings-modal").addEventListener("mousedown", (e) => {
+      if (e.target === $("settings-modal")) closeSettings();
+    });
+    $("settings-modal").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSettings();
+      }
+    });
+
+    $("set-accent-custom").addEventListener("input", (e) => {
+      const hex = normalizeHexColor(e.target.value);
+      if (!hex) return;
+      this.accentColor = hex;
+      this._applyTheme(this.theme);
+      this._saveSettings({ accentColor: hex });
+      for (const dot of $$("[data-accent-hex]")) {
+        dot.classList.toggle("active", dot.dataset.accentHex === hex);
+      }
+      this._scheduleRender();
+    });
+
+    $("set-font-family").addEventListener("change", applyTypographyLive);
+    $("set-font-family").addEventListener("input", applyTypographyLive);
+    $("set-font-size").addEventListener("input", applyTypographyLive);
+    $("set-line-height").addEventListener("input", applyTypographyLive);
+    $("set-padding").addEventListener("input", applyTypographyLive);
+
+    for (const btn of $$("[data-cursor]")) {
+      btn.addEventListener("click", () => {
+        this.cursorStyle = btn.dataset.cursor;
+        this._applyTheme(this.theme);
+        this._saveSettings({ cursorStyle: this.cursorStyle });
+        syncSettingsModal();
+        this._scheduleRender();
+      });
     }
+
+    for (const btn of $$("[data-input-mode]")) {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.inputMode === INPUT_MODE_RAW ? INPUT_MODE_RAW : INPUT_MODE_COMPOSE;
+        this.defaultInputMode = mode;
+        const flushed = this.imeState.setMode(mode);
+        if (flushed) this._sendInputToActive(flushed);
+        this._syncInputModeUI();
+        this._saveSettings({ defaultInputMode: mode });
+        syncSettingsModal();
+      });
+    }
+
+    $("set-cursor-blink").addEventListener("change", (e) => {
+      this.cursorBlink = Boolean(e.target.checked);
+      this._startCursorBlink();
+      this._saveSettings({ cursorBlink: this.cursorBlink });
+    });
+
+    $("set-copy-select").addEventListener("change", (e) => {
+      this.copyOnSelect = Boolean(e.target.checked);
+      this._saveSettings({ copyOnSelect: this.copyOnSelect });
+    });
+
+    $("set-osc52").addEventListener("change", (e) => {
+      this.osc52Enabled = Boolean(e.target.checked);
+      this._saveSettings({ osc52Enabled: this.osc52Enabled });
+    });
+
+    $("set-bubble-enabled").addEventListener("change", (e) => {
+      this._toggleBubbleMode(Boolean(e.target.checked));
+    });
+
+    $("set-opacity").addEventListener("input", (e) => {
+      const val = Math.max(75, Math.min(100, parseInt(e.target.value, 10) || 96));
+      this.bubbleOpacity = val;
+      $("val-opacity").textContent = `${val}%`;
+      this._applyTheme(this.theme);
+      this._saveSettings({ bubbleOpacity: val });
+      this._scheduleRender();
+    });
+
+    for (const btn of $$("[data-orb-size]")) {
+      btn.addEventListener("click", () => {
+        const sz = parseInt(btn.dataset.orbSize, 10);
+        if (![46, 54, 62].includes(sz)) return;
+        this.bubbleOrbSize = sz;
+        this._saveSettings({ bubbleOrbSize: sz });
+        syncSettingsModal();
+        this._showToast(`Orb size: ${btn.textContent}`);
+      });
+    }
+
+    for (const btn of $$("[data-panel-preset]")) {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.panelPreset;
+        const dims = PANEL_PRESETS[key];
+        if (!dims) return;
+        this.bubblePanelPreset = key;
+        this._saveSettings({ bubblePanelPreset: key, bubblePanelW: dims.w, bubblePanelH: dims.h });
+        syncSettingsModal();
+        this._showToast(`Floating size: ${dims.w}×${dims.h}`);
+      });
+    }
+
+    $("set-quick-keys").addEventListener("change", (e) => {
+      this._applyQuickKeys(Boolean(e.target.checked));
+      this._saveSettings({ showQuickKeys: this.showQuickKeys });
+      this._fitVisiblePanes();
+      this._scheduleRender();
+    });
+
+    $("btn-settings-export").addEventListener("click", () => {
+      const payload = {
+        shellzero_settings: 1,
+        theme: this.theme,
+        accentColor: this.accentColor,
+        fontFamily: this.fontFamily,
+        fontSize: this.fontSize,
+        lineHeightRatio: this.lineHeightRatio,
+        padding: this.padding,
+        cursorStyle: this.cursorStyle,
+        cursorBlink: this.cursorBlink,
+        copyOnSelect: this.copyOnSelect,
+        osc52Enabled: this.osc52Enabled,
+        defaultInputMode: this.defaultInputMode,
+        bubbleOpacity: this.bubbleOpacity,
+        bubbleOrbSize: this.bubbleOrbSize,
+        bubblePanelPreset: this.bubblePanelPreset,
+        showQuickKeys: this.showQuickKeys,
+      };
+      this._clipboard()
+        ?.writeText(JSON.stringify(payload, null, 2))
+        .then(() => this._showToast("Settings JSON copied"))
+        .catch(() => this._showToast("Clipboard permission denied"));
+    });
+
+    $("btn-settings-import").addEventListener("click", async () => {
+      try {
+        const raw = await this._clipboard().readText();
+        const obj = JSON.parse(raw);
+        if (!obj || typeof obj !== "object") throw new Error("invalid");
+        const patch = {};
+        if (typeof obj.theme === "string" && THEMES[obj.theme]) {
+          this.theme = obj.theme;
+          patch.theme = obj.theme;
+        }
+        if (typeof obj.accentColor === "string") {
+          this.accentColor = normalizeHexColor(obj.accentColor);
+          patch.accentColor = this.accentColor;
+        }
+        if (typeof obj.fontFamily === "string") {
+          this.fontFamily = obj.fontFamily.trim().slice(0, 120);
+          patch.fontFamily = this.fontFamily;
+        }
+        if (typeof obj.fontSize === "number" && Number.isFinite(obj.fontSize)) {
+          this.fontSize = Math.max(9, Math.min(26, Math.round(obj.fontSize)));
+          patch.fontSize = this.fontSize;
+        }
+        if (typeof obj.lineHeightRatio === "number" && Number.isFinite(obj.lineHeightRatio)) {
+          this.lineHeightRatio = Math.max(1.0, Math.min(1.5, Math.round(obj.lineHeightRatio * 20) / 20));
+          patch.lineHeightRatio = this.lineHeightRatio;
+        }
+        if (typeof obj.padding === "number" && Number.isFinite(obj.padding)) {
+          this.padding = Math.max(4, Math.min(22, Math.round(obj.padding)));
+          patch.padding = this.padding;
+        }
+        if (obj.cursorStyle === "block" || obj.cursorStyle === "bar" || obj.cursorStyle === "underline") {
+          this.cursorStyle = obj.cursorStyle;
+          patch.cursorStyle = this.cursorStyle;
+        }
+        if (typeof obj.cursorBlink === "boolean") {
+          this.cursorBlink = obj.cursorBlink;
+          patch.cursorBlink = this.cursorBlink;
+        }
+        if (typeof obj.copyOnSelect === "boolean") {
+          this.copyOnSelect = obj.copyOnSelect;
+          patch.copyOnSelect = this.copyOnSelect;
+        }
+        if (typeof obj.osc52Enabled === "boolean") {
+          this.osc52Enabled = obj.osc52Enabled;
+          patch.osc52Enabled = this.osc52Enabled;
+        }
+        if (obj.defaultInputMode === INPUT_MODE_COMPOSE || obj.defaultInputMode === INPUT_MODE_RAW) {
+          this.defaultInputMode = obj.defaultInputMode;
+          this.imeState.setMode(this.defaultInputMode);
+          this._syncInputModeUI();
+          patch.defaultInputMode = this.defaultInputMode;
+        }
+        if (typeof obj.bubbleOpacity === "number" && Number.isFinite(obj.bubbleOpacity)) {
+          this.bubbleOpacity = Math.max(75, Math.min(100, Math.round(obj.bubbleOpacity)));
+          patch.bubbleOpacity = this.bubbleOpacity;
+        }
+        if ([46, 54, 62].includes(obj.bubbleOrbSize)) {
+          this.bubbleOrbSize = obj.bubbleOrbSize;
+          patch.bubbleOrbSize = this.bubbleOrbSize;
+        }
+        if (typeof obj.bubblePanelPreset === "string" && PANEL_PRESETS[obj.bubblePanelPreset]) {
+          this.bubblePanelPreset = obj.bubblePanelPreset;
+          patch.bubblePanelPreset = this.bubblePanelPreset;
+          patch.bubblePanelW = PANEL_PRESETS[this.bubblePanelPreset].w;
+          patch.bubblePanelH = PANEL_PRESETS[this.bubblePanelPreset].h;
+        }
+        if (typeof obj.showQuickKeys === "boolean") {
+          this._applyQuickKeys(obj.showQuickKeys);
+          patch.showQuickKeys = this.showQuickKeys;
+        }
+        if (Object.keys(patch).length === 0) {
+          this._showToast("No valid ShellZero settings found");
+          return;
+        }
+        this._applyTheme(this.theme);
+        for (const r of this.renderers) {
+          r.setFontOptions({
+            family: this.fontFamily,
+            size: this.fontSize,
+            lineHeightRatio: this.lineHeightRatio,
+          });
+        }
+        this._startCursorBlink();
+        this._saveSettings(patch);
+        syncSettingsModal();
+        this._fitVisiblePanes();
+        this._scheduleRender();
+        this._showToast("Settings imported");
+      } catch {
+        this._showToast("Copy a ShellZero JSON export first");
+      }
+    });
+
     $("btn-settings-reset").addEventListener("click", () => {
-      this.theme = "dark";
-      this.fontFamily = "";
-      this.fontSize = 13;
-      this.lineHeightRatio = 1.15;
-      this.osc52Enabled = true;
+      Object.assign(this, {
+        theme: DEFAULT_SETTINGS.theme,
+        accentColor: DEFAULT_SETTINGS.accentColor,
+        fontFamily: DEFAULT_SETTINGS.fontFamily,
+        fontSize: DEFAULT_SETTINGS.fontSize,
+        lineHeightRatio: DEFAULT_SETTINGS.lineHeightRatio,
+        padding: DEFAULT_SETTINGS.padding,
+        cursorStyle: DEFAULT_SETTINGS.cursorStyle,
+        cursorBlink: DEFAULT_SETTINGS.cursorBlink,
+        copyOnSelect: DEFAULT_SETTINGS.copyOnSelect,
+        osc52Enabled: DEFAULT_SETTINGS.osc52Enabled,
+        defaultInputMode: DEFAULT_SETTINGS.defaultInputMode,
+        bubbleOpacity: DEFAULT_SETTINGS.bubbleOpacity,
+        bubbleOrbSize: DEFAULT_SETTINGS.bubbleOrbSize,
+        bubblePanelPreset: DEFAULT_SETTINGS.bubblePanelPreset,
+      });
+      this.imeState.setMode(this.defaultInputMode);
+      this._syncInputModeUI();
+      this._applyQuickKeys(DEFAULT_SETTINGS.showQuickKeys);
+      this._applyTheme(this.theme);
+      for (const r of this.renderers) {
+        r.setFontOptions({
+          family: this.fontFamily,
+          size: this.fontSize,
+          lineHeightRatio: this.lineHeightRatio,
+        });
+      }
+      this._startCursorBlink();
+      const comfort = PANEL_PRESETS.comfort;
+      this._saveSettings({
+        ...DEFAULT_SETTINGS,
+        bubblePanelW: comfort.w,
+        bubblePanelH: comfort.h,
+      });
       syncSettingsModal();
-      applySettingsLive();
-      this._showToast("Settings reset");
+      this._fitVisiblePanes();
+      this._scheduleRender();
+      this._showToast("Defaults restored");
     });
 
     // IME Compose <-> Raw toggle
@@ -2529,11 +3177,7 @@ class ShellZeroApp {
       const next = this.imeState.mode === INPUT_MODE_COMPOSE ? INPUT_MODE_RAW : INPUT_MODE_COMPOSE;
       const flushed = this.imeState.setMode(next);
       if (flushed) this._sendInputToActive(flushed);
-      const badge = $("menu-ime-badge");
-      if (badge) {
-        badge.textContent = next === INPUT_MODE_COMPOSE ? "IME" : "RAW";
-        badge.classList.toggle("warn", next === INPUT_MODE_RAW);
-      }
+      this._syncInputModeUI();
       this._showToast(next === INPUT_MODE_COMPOSE ? "Input: IME (Telex/CJK)" : "Input: RAW (vim)");
       this.browserIME.focus();
     });
@@ -2552,10 +3196,8 @@ class ShellZeroApp {
     });
 
     $("btn-keys").addEventListener("click", () => {
-      const bar = $("quick-keys");
-      bar.hidden = !bar.hidden;
-      const kb = $("menu-keys-badge");
-      if (kb) kb.textContent = bar.hidden ? "Off" : "On";
+      this._applyQuickKeys(!this.showQuickKeys);
+      this._saveSettings({ showQuickKeys: this.showQuickKeys });
       this._fitVisiblePanes();
       this._scheduleRender();
       this.browserIME.focus();

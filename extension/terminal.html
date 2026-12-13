@@ -110,7 +110,7 @@
         <span>Host Bridge / Setup…</span><span class="menu-meta">Host</span>
       </button>
       <button id="btn-settings" class="menu-item" type="button" role="menuitem">
-        <span>Settings…</span><span class="menu-meta">Font</span>
+        <span>Customize &amp; Settings…</span><span class="menu-meta">UI</span>
       </button>
     </div>
   </header>
@@ -360,53 +360,167 @@
     </div>
   </div>
 
-  <!-- Settings Modal (Font / Nerd Font / Line Height / Theme / OSC 52) -->
+  <!-- Settings Studio Modal (Appearance / Terminal / Floating) -->
   <div id="settings-modal" class="modal-backdrop" hidden>
-    <div class="modal">
+    <div class="modal modal-wide">
       <div class="modal-header">
-        <strong>ShellZero Settings</strong>
-        <button id="btn-settings-close" class="btn" type="button">×</button>
+        <strong>Customize ShellZero</strong>
+        <button id="btn-settings-close" class="icon-btn" type="button" aria-label="Close settings">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+        </button>
       </div>
-      <label class="field">
-        <span>Theme</span>
-        <select id="set-theme">
-          <option value="dark">ShellZero Dark</option>
-          <option value="tokyo">Tokyo Night</option>
-          <option value="gruvbox">Gruvbox Dark</option>
-          <option value="solarized">Solarized Dark</option>
-          <option value="light">ShellZero Light</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Font Family (choose or type any local Nerd Font)</span>
-        <input id="set-font-family" type="text" list="font-presets" placeholder="Default (JetBrains Mono / SF Mono / Menlo)" />
-        <datalist id="font-presets">
-          <option value="JetBrainsMono Nerd Font"></option>
-          <option value="MesloLGS NF"></option>
-          <option value="FiraCode Nerd Font"></option>
-          <option value="Hack Nerd Font"></option>
-          <option value="SF Mono"></option>
-          <option value="JetBrains Mono"></option>
-          <option value="Menlo"></option>
-          <option value="Cascadia Mono"></option>
-        </datalist>
-      </label>
-      <div class="field-row">
-        <label class="field grow">
-          <span>Font Size (px)</span>
-          <input id="set-font-size" type="number" min="9" max="26" step="1" value="13" />
-        </label>
-        <label class="field grow">
-          <span>Line Height</span>
-          <input id="set-line-height" type="number" min="1.0" max="1.5" step="0.05" value="1.15" />
-        </label>
+
+      <div class="modal-tabs" role="tablist">
+        <button type="button" class="settings-tab active" data-stab="appearance">Appearance</button>
+        <button type="button" class="settings-tab" data-stab="terminal">Terminal</button>
+        <button type="button" class="settings-tab" data-stab="floating">Floating</button>
       </div>
-      <label class="check-row">
-        <input id="set-osc52" type="checkbox" checked />
-        <span>Allow OSC 52 remote clipboard copy (<code>tmux</code> / <code>nvim</code>, write-only)</span>
-      </label>
-      <div class="modal-actions">
-        <button id="btn-settings-reset" class="btn" type="button">Reset Defaults</button>
+
+      <!-- Tab 1: Appearance -->
+      <section id="stab-appearance" class="settings-pane">
+        <div class="field">
+          <span>Color Theme (8 curated palettes)</span>
+          <div id="theme-grid" class="theme-grid"></div>
+        </div>
+
+        <div class="field">
+          <span>Accent Color</span>
+          <div class="accent-row">
+            <div id="accent-swatches" class="accent-swatches"></div>
+            <label class="accent-picker-wrap" title="Pick any custom accent color">
+              <input id="set-accent-custom" type="color" value="#58d1eb" />
+              <span>Custom</span>
+            </label>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Font Family (Nerd Font / local monospace)</span>
+          <input id="set-font-family" type="text" list="font-presets" placeholder="Default (JetBrains Mono / SF Mono / Menlo)" />
+          <datalist id="font-presets">
+            <option value="JetBrainsMono Nerd Font"></option>
+            <option value="MesloLGS NF"></option>
+            <option value="FiraCode Nerd Font"></option>
+            <option value="Hack Nerd Font"></option>
+            <option value="SF Mono"></option>
+            <option value="JetBrains Mono"></option>
+            <option value="Menlo"></option>
+            <option value="Cascadia Mono"></option>
+          </datalist>
+        </label>
+
+        <div id="font-preview" class="font-preview">
+          <span>$</span> Tiếng Việt: ệ ữ ắ · 中文 日本語 · 🇻🇳 · ┌──┐
+        </div>
+
+        <div class="slider-group">
+          <label class="slider-row">
+            <div class="slider-head"><span>Font Size</span><strong id="val-font-size">13 px</strong></div>
+            <input id="set-font-size" type="range" min="9" max="26" step="1" value="13" />
+          </label>
+          <label class="slider-row">
+            <div class="slider-head"><span>Line Height</span><strong id="val-line-height">1.15×</strong></div>
+            <input id="set-line-height" type="range" min="1.0" max="1.5" step="0.05" value="1.15" />
+          </label>
+          <label class="slider-row">
+            <div class="slider-head"><span>Terminal Padding</span><strong id="val-padding">10 px</strong></div>
+            <input id="set-padding" type="range" min="4" max="22" step="2" value="10" />
+          </label>
+        </div>
+      </section>
+
+      <!-- Tab 2: Terminal Behavior -->
+      <section id="stab-terminal" class="settings-pane" hidden>
+        <div class="field">
+          <span>Cursor Style</span>
+          <div class="seg seg-full" role="group" aria-label="Cursor style">
+            <button type="button" class="seg-btn active" data-cursor="block">█ Block</button>
+            <button type="button" class="seg-btn" data-cursor="bar">▎ Bar</button>
+            <button type="button" class="seg-btn" data-cursor="underline">▁ Underline</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span>Default Keyboard Input</span>
+          <div class="seg seg-full" role="group" aria-label="Default input mode">
+            <button type="button" class="seg-btn active" data-input-mode="compose">IME (Telex / VNI / CJK)</button>
+            <button type="button" class="seg-btn" data-input-mode="raw">RAW (vim / direct)</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <strong>Cursor Blink</strong>
+            <span>Gently blink cursor when terminal is idle</span>
+          </div>
+          <input id="set-cursor-blink" class="switch" type="checkbox" checked />
+        </label>
+
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <strong>Copy on Select</strong>
+            <span>Automatically copy highlighted text to clipboard</span>
+          </div>
+          <input id="set-copy-select" class="switch" type="checkbox" />
+        </label>
+
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <strong>OSC 52 Remote Clipboard</strong>
+            <span>Allow <code>tmux</code> / <code>nvim</code> write-only clipboard copy</span>
+          </div>
+          <input id="set-osc52" class="switch" type="checkbox" checked />
+        </label>
+      </section>
+
+      <!-- Tab 3: Floating & Bubble -->
+      <section id="stab-floating" class="settings-pane" hidden>
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <strong>Floating Bubble on Web Pages</strong>
+            <span>Show draggable circular <code>&gt;_</code> orb on http/https tabs</span>
+          </div>
+          <input id="set-bubble-enabled" class="switch" type="checkbox" />
+        </label>
+
+        <label class="slider-row">
+          <div class="slider-head"><span>Floating Glass Opacity</span><strong id="val-opacity">96%</strong></div>
+          <input id="set-opacity" type="range" min="75" max="100" step="1" value="96" />
+        </label>
+
+        <div class="field">
+          <span>Floating Orb Size</span>
+          <div class="seg seg-full" role="group" aria-label="Floating orb size">
+            <button type="button" class="seg-btn" data-orb-size="46">Compact</button>
+            <button type="button" class="seg-btn active" data-orb-size="54">Normal</button>
+            <button type="button" class="seg-btn" data-orb-size="62">Large</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span>Default Floating Terminal Size</span>
+          <div class="seg seg-full" role="group" aria-label="Default floating card size">
+            <button type="button" class="seg-btn" data-panel-preset="compact">Compact (560×360)</button>
+            <button type="button" class="seg-btn active" data-panel-preset="comfort">Comfort (680×440)</button>
+            <button type="button" class="seg-btn" data-panel-preset="wide">Wide (860×540)</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <div class="toggle-text">
+            <strong>Show Quick Keys Bar</strong>
+            <span>Bottom bar with Esc, Tab, Ctrl, Alt, Arrows</span>
+          </div>
+          <input id="set-quick-keys" class="switch" type="checkbox" />
+        </label>
+      </section>
+
+      <div class="modal-actions settings-footer">
+        <div class="footer-left">
+          <button id="btn-settings-export" class="btn" type="button" title="Copy settings JSON to clipboard">Export</button>
+          <button id="btn-settings-import" class="btn" type="button" title="Import settings JSON from clipboard">Import</button>
+          <button id="btn-settings-reset" class="btn" type="button">Reset</button>
+        </div>
         <button id="btn-settings-done" class="btn btn-accent" type="button">Done</button>
       </div>
     </div>

@@ -34,6 +34,31 @@ import {
   styleUnderline,
 } from "./ghostty-wasm.js";
 
+export function hexToRgba(hex, alpha) {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
+  if (!m) return `rgba(88, 209, 235, ${alpha})`;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+export function contrastTextForHex(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
+  if (!m) return "#081217";
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.58 ? "#0b1117" : "#ffffff";
+}
+
+export const ACCENT_PRESETS = [
+  { id: "", label: "Auto (Theme)" },
+  { id: "#58d1eb", label: "Cyan" },
+  { id: "#7aa2f7", label: "Indigo" },
+  { id: "#cba6f7", label: "Lavender" },
+  { id: "#3fb950", label: "Emerald" },
+  { id: "#fabd2f", label: "Amber" },
+  { id: "#ff79c6", label: "Rose" },
+];
+
 export const THEMES = {
   dark: {
     name: "ShellZero Dark",
@@ -48,20 +73,7 @@ export const THEMES = {
     preeditBg: "#1f2937",
     preeditFg: "#f8fafc",
     preeditBorder: "#58d1eb",
-  },
-  light: {
-    name: "ShellZero Light",
-    uiScheme: "light",
-    bg: "#f8f9fb",
-    fg: "#1a1f29",
-    cursor: "#0b6bcb",
-    selection: "rgba(11, 107, 203, 0.22)",
-    match: "rgba(210, 153, 34, 0.32)",
-    matchActive: "rgba(217, 119, 6, 0.65)",
-    scrollbar: "rgba(26, 31, 41, 0.26)",
-    preeditBg: "#e2e8f0",
-    preeditFg: "#0f172a",
-    preeditBorder: "#0b6bcb",
+    ui: { bar: "#141921", surface: "#1b212a", border: "#2a323d", muted: "#8b949e", accent: "#58d1eb" },
   },
   tokyo: {
     name: "Tokyo Night",
@@ -76,20 +88,52 @@ export const THEMES = {
     preeditBg: "#24283b",
     preeditFg: "#c0caf5",
     preeditBorder: "#7aa2f7",
+    ui: { bar: "#16161e", surface: "#24283b", border: "#323850", muted: "#787c99", accent: "#7aa2f7" },
   },
-  solarized: {
-    name: "Solarized Dark",
+  catppuccin: {
+    name: "Catppuccin Mocha",
     uiScheme: "dark",
-    bg: "#002b36",
-    fg: "#93a1a1",
-    cursor: "#2aa198",
-    selection: "rgba(42, 161, 152, 0.30)",
-    match: "rgba(181, 137, 0, 0.35)",
-    matchActive: "rgba(203, 75, 22, 0.72)",
-    scrollbar: "rgba(147, 161, 161, 0.28)",
-    preeditBg: "#073642",
-    preeditFg: "#eee8d5",
-    preeditBorder: "#2aa198",
+    bg: "#1e1e2e",
+    fg: "#cdd6f4",
+    cursor: "#cba6f7",
+    selection: "rgba(203, 166, 247, 0.28)",
+    match: "rgba(249, 226, 175, 0.35)",
+    matchActive: "rgba(250, 179, 135, 0.72)",
+    scrollbar: "rgba(205, 214, 244, 0.26)",
+    preeditBg: "#313244",
+    preeditFg: "#cdd6f4",
+    preeditBorder: "#cba6f7",
+    ui: { bar: "#181825", surface: "#28283c", border: "#3b3c54", muted: "#9399b2", accent: "#cba6f7" },
+  },
+  dracula: {
+    name: "Dracula",
+    uiScheme: "dark",
+    bg: "#282a36",
+    fg: "#f8f8f2",
+    cursor: "#bd93f9",
+    selection: "rgba(189, 147, 249, 0.30)",
+    match: "rgba(241, 250, 140, 0.32)",
+    matchActive: "rgba(255, 121, 198, 0.68)",
+    scrollbar: "rgba(248, 248, 242, 0.26)",
+    preeditBg: "#44475a",
+    preeditFg: "#f8f8f2",
+    preeditBorder: "#ff79c6",
+    ui: { bar: "#21222c", surface: "#313444", border: "#44475a", muted: "#9aa0be", accent: "#bd93f9" },
+  },
+  nord: {
+    name: "Nord",
+    uiScheme: "dark",
+    bg: "#2e3440",
+    fg: "#eceff4",
+    cursor: "#88c0d0",
+    selection: "rgba(136, 192, 208, 0.28)",
+    match: "rgba(235, 203, 139, 0.34)",
+    matchActive: "rgba(208, 135, 112, 0.72)",
+    scrollbar: "rgba(236, 239, 244, 0.26)",
+    preeditBg: "#3b4252",
+    preeditFg: "#eceff4",
+    preeditBorder: "#88c0d0",
+    ui: { bar: "#272c36", surface: "#3b4252", border: "#4c566a", muted: "#9aa6b8", accent: "#88c0d0" },
   },
   gruvbox: {
     name: "Gruvbox Dark",
@@ -104,10 +148,41 @@ export const THEMES = {
     preeditBg: "#3c3836",
     preeditFg: "#fbf1c7",
     preeditBorder: "#fabd2f",
+    ui: { bar: "#191b1c", surface: "#282828", border: "#3c3836", muted: "#a89984", accent: "#fabd2f" },
+  },
+  solarized: {
+    name: "Solarized Dark",
+    uiScheme: "dark",
+    bg: "#002b36",
+    fg: "#93a1a1",
+    cursor: "#2aa198",
+    selection: "rgba(42, 161, 152, 0.30)",
+    match: "rgba(181, 137, 0, 0.35)",
+    matchActive: "rgba(203, 75, 22, 0.72)",
+    scrollbar: "rgba(147, 161, 161, 0.28)",
+    preeditBg: "#073642",
+    preeditFg: "#eee8d5",
+    preeditBorder: "#2aa198",
+    ui: { bar: "#00232c", surface: "#073642", border: "#154b59", muted: "#657b83", accent: "#2aa198" },
+  },
+  light: {
+    name: "ShellZero Light",
+    uiScheme: "light",
+    bg: "#f8f9fb",
+    fg: "#1a1f29",
+    cursor: "#0b6bcb",
+    selection: "rgba(11, 107, 203, 0.22)",
+    match: "rgba(210, 153, 34, 0.32)",
+    matchActive: "rgba(217, 119, 6, 0.65)",
+    scrollbar: "rgba(26, 31, 41, 0.26)",
+    preeditBg: "#e2e8f0",
+    preeditFg: "#0f172a",
+    preeditBorder: "#0b6bcb",
+    ui: { bar: "#eef1f5", surface: "#ffffff", border: "#d0d7de", muted: "#57606a", accent: "#0b6bcb" },
   },
 };
 
-export const THEME_ORDER = ["dark", "tokyo", "gruvbox", "solarized", "light"];
+export const THEME_ORDER = ["dark", "tokyo", "catppuccin", "dracula", "nord", "gruvbox", "solarized", "light"];
 
 const FONT_STACK = [
   '"JetBrains Mono"',
@@ -351,13 +426,20 @@ function drawVectorGlyph(ctx, grapheme, x, y, w, h, color) {
 export class TerminalRenderer {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d", { alpha: false });
+    this.ctx = canvas.getContext("2d", { alpha: true });
     this.fontFamily = opts.fontFamily || "";
     this.fontSize = opts.fontSize || 13;
     this.lineHeightRatio = opts.lineHeightRatio || 1.15;
     this.theme = THEMES[opts.theme || "dark"] || THEMES.dark;
-    this.paddingX = 8;
-    this.paddingY = 6;
+    this.accentColor = typeof opts.accentColor === "string" ? opts.accentColor : "";
+    this.cursorStyle = opts.cursorStyle || "block"; // "block" | "bar" | "underline"
+    this.bgOpacity =
+      typeof opts.bgOpacity === "number" && Number.isFinite(opts.bgOpacity)
+        ? Math.max(0.5, Math.min(1, opts.bgOpacity))
+        : 1;
+    const pad = typeof opts.padding === "number" ? Math.max(4, Math.min(22, opts.padding)) : 10;
+    this.paddingX = pad;
+    this.paddingY = Math.max(4, Math.round(pad * 0.8));
     this.cellW = 8;
     this.cellH = 18;
     this.baselineOffset = 14;
@@ -368,6 +450,7 @@ export class TerminalRenderer {
     this._prevCursorRow = -1;
     this._prevPreeditRow = -1;
     this._prevFocused = null;
+    this._prevBlinkOn = true;
     this._prevScrollSig = "";
     this.lastRenderStats = { full: true, rowsDrawn: 0, totalRows: 0 };
     this._measure();
@@ -398,6 +481,30 @@ export class TerminalRenderer {
   setTheme(themeKey) {
     this.theme = THEMES[themeKey] || THEMES.dark;
     this._forceFullRedraw = true;
+  }
+
+  setAppearance({ accentColor, cursorStyle, padding, bgOpacity } = {}) {
+    if (typeof accentColor === "string") this.accentColor = accentColor.trim();
+    if (cursorStyle === "block" || cursorStyle === "bar" || cursorStyle === "underline") {
+      this.cursorStyle = cursorStyle;
+    }
+    if (typeof padding === "number" && Number.isFinite(padding)) {
+      const p = Math.max(4, Math.min(22, Math.round(padding)));
+      this.paddingX = p;
+      this.paddingY = Math.max(4, Math.round(p * 0.8));
+    }
+    if (typeof bgOpacity === "number" && Number.isFinite(bgOpacity)) {
+      this.bgOpacity = Math.max(0.5, Math.min(1, bgOpacity));
+    }
+    this._forceFullRedraw = true;
+  }
+
+  _cursorColor() {
+    return this.accentColor || this.theme.cursor;
+  }
+
+  _selectionColor() {
+    return this.accentColor ? hexToRgba(this.accentColor, this.theme.uiScheme === "light" ? 0.22 : 0.28) : this.theme.selection;
   }
 
   setSelection(sel) {
@@ -667,13 +774,15 @@ export class TerminalRenderer {
    * Renders one Ghostty RenderSnapshot using incremental dirty-row redraws
    * whenever possible, plus clamped IME pre-edit overlay & translucent scrollbar.
    */
-  render(snap, preedit = null, focused = true, scrollbar = null) {
+  render(snap, preedit = null, focused = true, scrollbar = null, cursorBlinkOn = true) {
     const ctx = this.ctx;
     const dpr = this._dpr();
     const cssW = this.canvas.width / dpr;
     const cssH = this.canvas.height / dpr;
     const cw = this.cellW;
     const ch = this.cellH;
+    const selCss = this._selectionColor();
+    const curCss = this._cursorColor();
 
     const scrollSig = scrollbar ? `${scrollbar.total}:${scrollbar.offset}:${scrollbar.len}` : "";
     const curRow = snap.cursor?.hasValue ? snap.cursor.y : -1;
@@ -685,8 +794,12 @@ export class TerminalRenderer {
       scrollSig !== this._prevScrollSig ||
       focused !== this._prevFocused;
 
+    const isGlass = this.bgOpacity < 0.999;
+    const bgCssFill = isGlass ? hexToRgba(this.theme.bg, this.bgOpacity) : this.theme.bg;
+
     if (fullRedraw) {
-      ctx.fillStyle = this.theme.bg;
+      if (isGlass) ctx.clearRect(0, 0, cssW, cssH);
+      ctx.fillStyle = bgCssFill;
       ctx.fillRect(0, 0, cssW, cssH);
     }
 
@@ -700,6 +813,7 @@ export class TerminalRenderer {
         row.dirty ||
         r === curRow ||
         r === this._prevCursorRow ||
+        (cursorBlinkOn !== this._prevBlinkOn && r === curRow) ||
         r === preeditRow ||
         r === this._prevPreeditRow;
       if (!mustDraw) continue;
@@ -709,7 +823,8 @@ export class TerminalRenderer {
       const cells = row.cells;
 
       if (!fullRedraw) {
-        ctx.fillStyle = this.theme.bg;
+        if (isGlass) ctx.clearRect(0, y, cssW - 7, ch + 0.5);
+        ctx.fillStyle = bgCssFill;
         ctx.fillRect(0, y, cssW - 7, ch + 0.5);
       }
 
@@ -727,7 +842,7 @@ export class TerminalRenderer {
           ctx.fillRect(x, y, cw + 0.5, ch + 0.5);
         }
         if (this._isSelected(c, r)) {
-          ctx.fillStyle = this.theme.selection;
+          ctx.fillStyle = selCss;
           ctx.fillRect(x, y, cw, ch);
         }
       }
@@ -838,17 +953,23 @@ export class TerminalRenderer {
       ctx.restore();
     }
 
-    // Pass 3: Cursor
-    if (snap.cursor && snap.cursor.visible && snap.cursor.hasValue) {
+    // Pass 3: Cursor (Block / Bar / Underline + Focus & Blink states)
+    if (snap.cursor && snap.cursor.visible && snap.cursor.hasValue && (!focused || cursorBlinkOn)) {
       const cx = this.paddingX + snap.cursor.x * cw;
       const cy = this.paddingY + snap.cursor.y * ch;
       ctx.save();
       if (focused) {
-        ctx.fillStyle = this.theme.cursor;
-        ctx.globalAlpha = 0.78;
-        ctx.fillRect(cx, cy, Math.max(2, cw), ch);
+        ctx.fillStyle = curCss;
+        if (this.cursorStyle === "bar") {
+          ctx.fillRect(cx, cy + 1, 2, Math.max(4, ch - 2));
+        } else if (this.cursorStyle === "underline") {
+          ctx.fillRect(cx, cy + ch - 2.5, Math.max(2, cw), 2.5);
+        } else {
+          ctx.globalAlpha = 0.8;
+          ctx.fillRect(cx, cy, Math.max(2, cw), ch);
+        }
       } else {
-        ctx.strokeStyle = this.theme.cursor;
+        ctx.strokeStyle = curCss;
         ctx.lineWidth = 1.5;
         ctx.strokeRect(cx + 0.75, cy + 0.75, cw - 1.5, ch - 1.5);
       }
@@ -864,7 +985,7 @@ export class TerminalRenderer {
       ctx.save();
       ctx.fillStyle = this.theme.preeditBg;
       ctx.fillRect(px, py, pw, ch);
-      ctx.fillStyle = this.theme.preeditBorder;
+      ctx.fillStyle = curCss;
       ctx.fillRect(px, py + ch - 2, pw, 2);
       ctx.font = this._font(0);
       ctx.fillStyle = this.theme.preeditFg;
@@ -876,6 +997,7 @@ export class TerminalRenderer {
     this._prevCursorRow = curRow;
     this._prevPreeditRow = preeditRow;
     this._prevFocused = focused;
+    this._prevBlinkOn = cursorBlinkOn;
     this._prevScrollSig = scrollSig;
     this.lastRenderStats = { full: fullRedraw, rowsDrawn, totalRows: snap.grid.length };
   }

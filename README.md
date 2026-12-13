@@ -48,7 +48,7 @@
 ## Shortcuts & Desktop Features
 
 - **Minimal SVG Header & `⋯` Menu**: Clean, uncluttered top bar (`+`, `● SSH`, `⋯`, Floating Bubble, PiP) with all secondary actions (`Split Pane`, `Find`, `IME/RAW`, `Quick Keys`, `Theme`, `Font Size`, `Settings`) tucked neatly inside `⋯` with shortcuts
-- **Floating Circular Bubble (`48×48` Chat Orb on Web Pages)**: Optional-permission floating `>_` circle with magnetic left/right edge snap, pulsing output dot, borderless floating terminal card (drag top bar, resize corner, click `−` to collapse back into the circle), and zero-drop cross-tab `zsh`/`ssh` session sync via Background Session Hub
+- **Floating Circular Bubble (Chat Orb on Web Pages)**: Optional-permission draggable `>_` orb (`Compact` / `Normal` / `Large`) with live theme/accent sync, magnetic left/right edge snap, pulsing output dot, frosted glass floating card (`75–100%` opacity + blur, drag top bar, resize corner, click `−` to collapse back into the orb), and zero-drop cross-tab `zsh`/`ssh` session sync via Background Session Hub
 - **Always-on-Top OS Window (PiP)**: Float ShellZero above every browser tab and desktop app (VS Code, Finder, Slack…), drag `⠿` or top bar (`Option+Drag` anywhere), resize bottom-right corner `⌟`, or click `−` to shrink into a compact `280×86` bar
 - `Cmd+Shift+Y` (macOS) / `Alt+Shift+T` (Linux & Windows): Toggle ShellZero Side Panel from any tab
 - `Cmd+D` / `Cmd+Shift+D` / `◫`: Split pane side-by-side or top/bottom
@@ -60,7 +60,7 @@
 - `Cmd+Click` / `Ctrl+Click`: Open `http(s)://` URLs directly in a browser tab
 - Double-click / Triple-click: Grapheme-aware word/path & line selection
 - `Cmd+K`: Clear screen & scrollback; `Cmd+1..9`: Switch tabs; `Cmd +/-/0`: Zoom font size
-- `⚙` Settings: 5 open themes, Nerd Font / custom font family, line height, OSC 52 remote clipboard
+- **Customize ShellZero Studio (`⋯ → Customize & Settings…`)**: 3-tab live customizer (`Appearance` / `Terminal` / `Floating`) with 8 curated color palettes (Dark, Tokyo Night, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark, Solarized Dark, Light), custom accent color swatches + picker, Nerd Font / monospace picker with live multilingual preview, font size / line height / padding sliders, cursor style (`Block` / `Bar` / `Underline`) & blink toggle, Copy-on-Select, default IME/RAW mode, OSC 52 remote clipboard, floating glass opacity & orb/card size presets, and JSON Export / Import / Reset
 
 ## License
 

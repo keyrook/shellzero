@@ -19,7 +19,14 @@ import {
   styleUnderline,
 } from "../../extension/src/ghostty-wasm.js";
 import { BrowserIME, IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
-import { THEMES, TerminalRenderer } from "../../extension/src/renderer.js";
+import {
+  ACCENT_PRESETS,
+  THEME_ORDER,
+  THEMES,
+  TerminalRenderer,
+  contrastTextForHex,
+  hexToRgba,
+} from "../../extension/src/renderer.js";
 import {
   buildInstallCommand,
   buildWSCommand,
@@ -84,11 +91,29 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "float-launch-card",
     "btn-float-now",
     "btn-float-stay",
+    "settings-modal",
+    "theme-grid",
+    "accent-swatches",
+    "set-accent-custom",
+    "font-preview",
+    "set-font-size",
+    "set-line-height",
+    "set-padding",
+    "set-cursor-blink",
+    "set-copy-select",
+    "set-osc52",
+    "set-bubble-enabled",
+    "set-opacity",
+    "set-quick-keys",
+    "btn-settings-export",
+    "btn-settings-import",
+    "btn-settings-reset",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `terminal.html missing #${id}`);
   }
   const appSrc = fs.readFileSync(path.join(ROOT, "extension/src/app.js"), "utf8");
   assert.ok(!/^\s*window\.close\(/m.test(appSrc), "app.js must not call window.close() inside Chrome Side Panel");
+  assert.ok(!appSrc.includes('$("set-theme")'), "app.js must not reference removed #set-theme select");
 });
 
 test("Ghostty VT WASM passes shared multilingual golden corpus + fragmented UTF-8", () => {
@@ -337,7 +362,29 @@ test("Ghostty VT WASM extracts underline styles, RGB underline color, scrollbar,
   const matches = fakeRenderer.findMatchesInSnapshot(snap, "中文");
   assert.equal(matches.length, 1);
   assert.equal(matches[0].endCol - matches[0].startCol + 1, 4); // 2 wide CJK chars = 4 columns!
-  assert.ok(Object.keys(THEMES).length >= 5);
+  assert.equal(THEME_ORDER.length, 8);
+  for (const key of THEME_ORDER) {
+    const t = THEMES[key];
+    assert.ok(t && t.ui && t.ui.bar && t.ui.surface && t.ui.border && t.ui.muted && t.ui.accent, `theme ${key} missing ui palette`);
+  }
+  assert.ok(ACCENT_PRESETS.length >= 6);
+  assert.equal(hexToRgba("#58d1eb", 0.5), "rgba(88, 209, 235, 0.5)");
+  assert.equal(contrastTextForHex("#58d1eb"), "#0b1117");
+  assert.equal(contrastTextForHex("#0b6bcb"), "#ffffff");
+
+  fakeRenderer.theme = THEMES.tokyo;
+  fakeRenderer.accentColor = "";
+  fakeRenderer.cursorStyle = "block";
+  fakeRenderer.paddingX = 10;
+  fakeRenderer.paddingY = 8;
+  fakeRenderer.bgOpacity = 1;
+  fakeRenderer.setAppearance({ accentColor: "#ff79c6", cursorStyle: "bar", padding: 16, bgOpacity: 0.85 });
+  assert.equal(fakeRenderer._cursorColor(), "#ff79c6");
+  assert.equal(fakeRenderer._selectionColor(), "rgba(255, 121, 198, 0.28)");
+  assert.equal(fakeRenderer.cursorStyle, "bar");
+  assert.equal(fakeRenderer.paddingX, 16);
+  assert.equal(fakeRenderer.paddingY, 13);
+  assert.equal(fakeRenderer.bgOpacity, 0.85);
 
   t2.close();
   t.close();
