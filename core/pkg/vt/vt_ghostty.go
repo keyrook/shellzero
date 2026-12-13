@@ -73,6 +73,26 @@ static GhosttyCellWide shellzero_cell_wide(GhosttyRenderStateRowCells cells) {
     ghostty_cell_get(raw, GHOSTTY_CELL_DATA_WIDE, &wide);
     return wide;
 }
+
+static GhosttyResult shellzero_scroll_viewport(GhosttyTerminal term, int32_t tag, int32_t delta) {
+    GhosttyTerminalScrollViewport b;
+    memset(&b, 0, sizeof(b));
+    b.tag = (GhosttyTerminalScrollViewportTag)tag;
+    if (tag == GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA) {
+        b.value.delta = delta;
+    }
+    return ghostty_terminal_scroll_viewport(term, b);
+}
+
+static GhosttyResult shellzero_search_set_needle(GhosttySearch sh, const char *ptr, size_t len) {
+    if (ptr == NULL || len == 0) {
+        return ghostty_search_set(sh, GHOSTTY_SEARCH_OPT_NEEDLE, NULL);
+    }
+    GhosttyString s;
+    s.ptr = (const uint8_t *)ptr;
+    s.len = len;
+    return ghostty_search_set(sh, GHOSTTY_SEARCH_OPT_NEEDLE, &s);
+}
 */
 import "C"
 
@@ -147,6 +167,7 @@ type Terminal struct {
 	render  C.GhosttyRenderState
 	rowIter C.GhosttyRenderStateRowIterator
 	cells   C.GhosttyRenderStateRowCells
+	search  C.GhosttySearch
 	closed  bool
 }
 
@@ -203,6 +224,10 @@ func (t *Terminal) Close() error {
 		return nil
 	}
 	t.closed = true
+	if t.search != nil {
+		C.ghostty_search_free(t.search)
+		t.search = nil
+	}
 	C.ghostty_render_state_row_cells_free(t.cells)
 	C.ghostty_render_state_row_iterator_free(t.rowIter)
 	C.ghostty_render_state_free(t.render)
@@ -344,6 +369,114 @@ func (t *Terminal) Mode(mode uint16, ansi bool) (bool, error) {
 		return false, fmt.Errorf("vt: get mode %d failed (%d)", mode, int(res))
 	}
 	return bool(val), nil
+}
+
+// ScrollViewport scrolls scrollback history by tag (ScrollTop, ScrollBottom, ScrollDelta).
+func (t *Terminal) ScrollViewport(tag int32, delta int32) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return ErrClosed
+	}
+	if res := C.shellzero_scroll_viewport(t.term, C.int32_t(tag), C.int32_t(delta)); res != C.GHOSTTY_SUCCESS {
+		return fmt.Errorf("vt: scroll_viewport failed (%d)", int(res))
+	}
+	return nil
+}
+
+// Scrollbar returns viewport position inside scrollback history.
+func (t *Terminal) Scrollbar() ScrollbarInfo {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return ScrollbarInfo{AtBottom: true}
+	}
+	var sb C.GhosttyTerminalScrollbar
+	if C.ghostty_terminal_get(t.term, C.GHOSTTY_TERMINAL_DATA_SCROLLBAR, unsafe.Pointer(&sb)) != C.GHOSTTY_SUCCESS {
+		return ScrollbarInfo{AtBottom: true}
+	}
+	return ScrollbarInfo{
+		Total:    uint64(sb.total),
+		Offset:   uint64(sb.offset),
+		Len:      uint64(sb.len),
+		AtBottom: uint64(sb.offset)+uint64(sb.len) >= uint64(sb.total),
+	}
+}
+
+func (t *Terminal) readSearchStatsLocked() SearchStats {
+	if t.search == nil {
+		return SearchStats{SelectedIndex: -1}
+	}
+	var total C.size_t
+	C.ghostty_search_get(t.search, C.GHOSTTY_SEARCH_DATA_TOTAL_MATCHES, unsafe.Pointer(&total))
+	var sel C.size_t
+	selIdx := -1
+	if C.ghostty_search_get(t.search, C.GHOSTTY_SEARCH_DATA_SELECTED_INDEX, unsafe.Pointer(&sel)) == C.GHOSTTY_SUCCESS {
+		selIdx = int(sel)
+	}
+	return SearchStats{Total: int(total), SelectedIndex: selIdx}
+}
+
+// SearchStart searches scrollback + active screen via libghostty-vt.
+func (t *Terminal) SearchStart(query string) SearchStats {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return SearchStats{SelectedIndex: -1}
+	}
+	if query == "" {
+		if t.search != nil {
+			_ = C.shellzero_search_set_needle(t.search, nil, 0)
+		}
+		return SearchStats{SelectedIndex: -1}
+	}
+	if t.search == nil {
+		if C.ghostty_search_new(nil, &t.search, t.term) != C.GHOSTTY_SUCCESS {
+			return SearchStats{SelectedIndex: -1}
+		}
+	}
+	cs := C.CString(query)
+	defer C.free(unsafe.Pointer(cs))
+	_ = C.shellzero_search_set_needle(t.search, cs, C.size_t(len(query)))
+	_ = C.ghostty_search_run(t.search)
+	stats := t.readSearchStatsLocked()
+	if stats.Total > 0 && stats.SelectedIndex < 0 {
+		_ = C.ghostty_search_select_next(t.search)
+		return t.readSearchStatsLocked()
+	}
+	return stats
+}
+
+// SearchNext selects the next search match.
+func (t *Terminal) SearchNext() SearchStats {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || t.search == nil {
+		return SearchStats{SelectedIndex: -1}
+	}
+	_ = C.ghostty_search_select_next(t.search)
+	return t.readSearchStatsLocked()
+}
+
+// SearchPrev selects the previous search match.
+func (t *Terminal) SearchPrev() SearchStats {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || t.search == nil {
+		return SearchStats{SelectedIndex: -1}
+	}
+	_ = C.ghostty_search_select_prev(t.search)
+	return t.readSearchStatsLocked()
+}
+
+// SearchClear clears active search highlights.
+func (t *Terminal) SearchClear() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || t.search == nil {
+		return
+	}
+	_ = C.shellzero_search_set_needle(t.search, nil, 0)
 }
 
 // PlainText extracts the terminal screen as UTF-8 plain text using GhosttyFormatter.

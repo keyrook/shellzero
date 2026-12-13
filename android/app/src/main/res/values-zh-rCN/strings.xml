@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_hosts">SSH Hosts</string>
+    <string name="snippets">常用命令片段…</string>
+    <string name="search">搜索历史输出</string>
+    <string name="settings">Settings</string>
+    <string name="new_tab">New Tab</string>
+    <string name="quick_ssh">快速 SSH 连接…</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">取消</string>
+    <string name="save">保存</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run</string>
+    <string name="paste_cmd">Paste</string>
+    <string name="export_log">导出会话日志</string>
+    <string name="search_hint">Find in scrollback…</string>
+</resources>

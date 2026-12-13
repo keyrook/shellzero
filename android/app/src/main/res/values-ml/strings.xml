@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_hosts">SSH Hosts</string>
+    <string name="snippets">സ്നിപ്പറ്റുകളും മാക്രോകളും…</string>
+    <string name="search">സ്ക്രോൾബാക്കിൽ തിരയുക</string>
+    <string name="settings">Settings</string>
+    <string name="new_tab">New Tab</string>
+    <string name="quick_ssh">വേഗത്തിലുള്ള SSH കണക്റ്റ്…</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">റദ്ദാക്കുക</string>
+    <string name="save">സംരക്ഷിക്കുക</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run</string>
+    <string name="paste_cmd">Paste</string>
+    <string name="export_log">സെഷൻ ലോഗ് എക്സ്പോർട്ട് ചെയ്യുക</string>
+    <string name="search_hint">Find in scrollback…</string>
+</resources>

@@ -82,10 +82,13 @@ fetch_wasm() {
     echo "WASM verified (${WASM_SHA256})."
   fi
 
-  # Sync verified WASM into extension/wasm/ghostty-vt.wasm if extension exists.
+  # Sync verified WASM into extension/wasm/ and core/pkg/vt/ if present.
   if [[ -d "${ROOT_DIR}/extension" ]]; then
     mkdir -p "${ROOT_DIR}/extension/wasm"
     cp -f "${target}" "${ROOT_DIR}/extension/wasm/ghostty-vt.wasm"
+  fi
+  if [[ -d "${ROOT_DIR}/core/pkg/vt" ]]; then
+    cp -f "${target}" "${ROOT_DIR}/core/pkg/vt/ghostty-vt.wasm"
   fi
 }
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_hosts">SSH Hosts</string>
+    <string name="snippets">اسنیپت‌ها و ماکروها…</string>
+    <string name="search">جست‌وجو در تاریخچه صفحه</string>
+    <string name="settings">Settings</string>
+    <string name="new_tab">New Tab</string>
+    <string name="quick_ssh">اتصال سریع SSH…</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">انصراف</string>
+    <string name="save">ذخیره</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run</string>
+    <string name="paste_cmd">Paste</string>
+    <string name="export_log">خروجی گرفتن از لاگ نشست</string>
+    <string name="search_hint">Find in scrollback…</string>
+</resources>

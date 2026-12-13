@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_hosts">SSH Hosts</string>
+    <string name="snippets">ஸ்னிப்பெட்கள் &amp; மேக்ரோக்கள்…</string>
+    <string name="search">வரலாற்றில் தேடு</string>
+    <string name="settings">Settings</string>
+    <string name="new_tab">New Tab</string>
+    <string name="quick_ssh">விரைவு SSH இணைப்பு…</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">ரத்துசெய்</string>
+    <string name="save">சேமி</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run</string>
+    <string name="paste_cmd">Paste</string>
+    <string name="export_log">அமர்வுப் பதிவை ஏற்றுமதி செய்</string>
+    <string name="search_hint">Find in scrollback…</string>
+</resources>

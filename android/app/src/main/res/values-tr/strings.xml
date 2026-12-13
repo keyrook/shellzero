@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_hosts">SSH Hosts</string>
+    <string name="snippets">Parçacıklar ve Makrolar…</string>
+    <string name="search">Geçmişte Ara</string>
+    <string name="settings">Settings</string>
+    <string name="new_tab">New Tab</string>
+    <string name="quick_ssh">Hızlı SSH Bağlantısı…</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">İptal</string>
+    <string name="save">Kaydet</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run</string>
+    <string name="paste_cmd">Paste</string>
+    <string name="export_log">Oturum Günlüğünü Dışa Aktar</string>
+    <string name="search_hint">Find in scrollback…</string>
+</resources>

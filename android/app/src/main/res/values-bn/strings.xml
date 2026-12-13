@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_hosts">SSH Hosts</string>
+    <string name="snippets">স্নিপেট ও ম্যাক্রো…</string>
+    <string name="search">স্ক্রলব্যাকে খুঁজুন</string>
+    <string name="settings">Settings</string>
+    <string name="new_tab">New Tab</string>
+    <string name="quick_ssh">দ্রুত SSH সংযোগ…</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">বাতিল</string>
+    <string name="save">সংরক্ষণ</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run</string>
+    <string name="paste_cmd">Paste</string>
+    <string name="export_log">সেশন লগ এক্সপোর্ট করুন</string>
+    <string name="search_hint">Find in scrollback…</string>
+</resources>

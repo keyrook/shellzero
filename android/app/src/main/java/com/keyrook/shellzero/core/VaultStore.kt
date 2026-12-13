@@ -1,0 +1,259 @@
+package com.keyrook.shellzero.core
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class SshHostProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String,
+    val host: String,
+    val port: Int = 22,
+    val user: String,
+    val keyId: String = "",
+    val proxyJump: String = "",
+    val colorHex: String = "#296FF2",
+)
+
+data class StoredSshKey(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val keyType: String,
+    val fingerprint: String,
+    val publicKey: String,
+    val encryptedPrivatePem: String, // Base64(IV || AES-GCM ciphertext) via Android Keystore
+)
+
+data class CommandSnippet(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val command: String,
+    val autoRun: Boolean = true,
+)
+
+data class AppSettings(
+    val themeId: String = "keyrook-night",
+    val accentHex: String = "#296FF2",
+    val fontSizeSp: Float = 12.5f,
+    val cursorStyle: String = "block", // block | bar | underline
+    val defaultRawMode: Boolean = false,
+    val biometricKeyLock: Boolean = false,
+)
+
+/**
+ * Local-only vault using Android Keystore AES-256-GCM to protect SSH private keys
+ * at rest. Zero cloud sync, zero telemetry, zero password persistence.
+ */
+class VaultStore(context: Context) {
+
+    private val prefs = context.getSharedPreferences("shellzero_vault_v1", Context.MODE_PRIVATE)
+
+    private fun getOrCreateMasterKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = ks.getKey(KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        gen.init(spec)
+        return gen.generateKey()
+    }
+
+    fun encryptSecret(plaintext: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
+        val iv = cipher.iv
+        val ct = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(1 + iv.size + ct.size)
+        combined[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, combined, 1, iv.size)
+        System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    fun decryptSecret(blob: String): String {
+        val raw = Base64.decode(blob, Base64.NO_WRAP)
+        val ivLen = raw[0].toInt() and 0xFF
+        val iv = raw.copyOfRange(1, 1 + ivLen)
+        val ct = raw.copyOfRange(1 + ivLen, raw.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ct), Charsets.UTF_8)
+    }
+
+    // --- Settings ---
+    fun loadSettings(): AppSettings {
+        val raw = prefs.getString(K_SETTINGS, null) ?: return AppSettings()
+        return try {
+            val j = JSONObject(raw)
+            AppSettings(
+                themeId = j.optString("themeId", "keyrook-night"),
+                accentHex = j.optString("accentHex", "#296FF2"),
+                fontSizeSp = j.optDouble("fontSizeSp", 12.5).toFloat().coerceIn(8f, 24f),
+                cursorStyle = j.optString("cursorStyle", "block"),
+                defaultRawMode = j.optBoolean("defaultRawMode", false),
+                biometricKeyLock = j.optBoolean("biometricKeyLock", false),
+            )
+        } catch (_: Throwable) {
+            AppSettings()
+        }
+    }
+
+    fun saveSettings(s: AppSettings) {
+        val j = JSONObject()
+            .put("themeId", s.themeId)
+            .put("accentHex", s.accentHex)
+            .put("fontSizeSp", s.fontSizeSp.toDouble())
+            .put("cursorStyle", s.cursorStyle)
+            .put("defaultRawMode", s.defaultRawMode)
+            .put("biometricKeyLock", s.biometricKeyLock)
+        prefs.edit().putString(K_SETTINGS, j.toString()).apply()
+    }
+
+    // --- SSH Hosts ---
+    fun loadHosts(): List<SshHostProfile> {
+        val raw = prefs.getString(K_HOSTS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val j = arr.getJSONObject(i)
+                SshHostProfile(
+                    id = j.optString("id"),
+                    label = j.optString("label"),
+                    host = j.optString("host"),
+                    port = j.optInt("port", 22),
+                    user = j.optString("user"),
+                    keyId = j.optString("keyId", ""),
+                    proxyJump = j.optString("proxyJump", ""),
+                    colorHex = j.optString("colorHex", "#296FF2"),
+                )
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun saveHosts(list: List<SshHostProfile>) {
+        val arr = JSONArray()
+        for (h in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", h.id)
+                    .put("label", h.label)
+                    .put("host", h.host)
+                    .put("port", h.port)
+                    .put("user", h.user)
+                    .put("keyId", h.keyId)
+                    .put("proxyJump", h.proxyJump)
+                    .put("colorHex", h.colorHex)
+            )
+        }
+        prefs.edit().putString(K_HOSTS, arr.toString()).apply()
+    }
+
+    // --- SSH Keys (Android Keystore Encrypted) ---
+    fun loadKeys(): List<StoredSshKey> {
+        val raw = prefs.getString(K_KEYS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val j = arr.getJSONObject(i)
+                StoredSshKey(
+                    id = j.optString("id"),
+                    name = j.optString("name"),
+                    keyType = j.optString("keyType"),
+                    fingerprint = j.optString("fingerprint"),
+                    publicKey = j.optString("publicKey"),
+                    encryptedPrivatePem = j.optString("encryptedPrivatePem"),
+                )
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun saveKeys(list: List<StoredSshKey>) {
+        val arr = JSONArray()
+        for (k in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", k.id)
+                    .put("name", k.name)
+                    .put("keyType", k.keyType)
+                    .put("fingerprint", k.fingerprint)
+                    .put("publicKey", k.publicKey)
+                    .put("encryptedPrivatePem", k.encryptedPrivatePem)
+            )
+        }
+        prefs.edit().putString(K_KEYS, arr.toString()).apply()
+    }
+
+    // --- Snippets ---
+    fun loadSnippets(): List<CommandSnippet> {
+        val raw = prefs.getString(K_SNIPPETS, null)
+        if (raw == null) {
+            return defaultSnippets()
+        }
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val j = arr.getJSONObject(i)
+                CommandSnippet(
+                    id = j.optString("id"),
+                    name = j.optString("name"),
+                    command = j.optString("command"),
+                    autoRun = j.optBoolean("autoRun", true),
+                )
+            }
+        } catch (_: Throwable) {
+            defaultSnippets()
+        }
+    }
+
+    fun saveSnippets(list: List<CommandSnippet>) {
+        val arr = JSONArray()
+        for (s in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", s.id)
+                    .put("name", s.name)
+                    .put("command", s.command)
+                    .put("autoRun", s.autoRun)
+            )
+        }
+        prefs.edit().putString(K_SNIPPETS, arr.toString()).apply()
+    }
+
+    private fun defaultSnippets(): List<CommandSnippet> = listOf(
+        CommandSnippet("s1", "System & Disk Info", "uname -a && df -h", true),
+        CommandSnippet("s2", "Multilingual Demo", "demo", true),
+        CommandSnippet("s3", "Attach tmux", "tmux attach || tmux", true),
+        CommandSnippet("s4", "Git Status", "git status -sb", true),
+        CommandSnippet("s5", "Docker Containers", "docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'", true),
+        CommandSnippet("s6", "Kubernetes Pods", "kubectl get pods -A", false),
+    )
+
+    companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "shellzero_ssh_vault_aes256_v1"
+        private const val K_SETTINGS = "settings"
+        private const val K_HOSTS = "ssh_hosts"
+        private const val K_KEYS = "ssh_keys"
+        private const val K_SNIPPETS = "snippets"
+    }
+}

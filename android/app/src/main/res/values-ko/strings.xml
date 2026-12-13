@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ssh_hosts">SSH Hosts</string>
+    <string name="snippets">스니펫 및 매크로…</string>
+    <string name="search">스크롤백 검색</string>
+    <string name="settings">Settings</string>
+    <string name="new_tab">New Tab</string>
+    <string name="quick_ssh">빠른 SSH 연결…</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">취소</string>
+    <string name="save">저장</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run</string>
+    <string name="paste_cmd">Paste</string>
+    <string name="export_log">세션 로그 내보내기</string>
+    <string name="search_hint">Find in scrollback…</string>
+</resources>

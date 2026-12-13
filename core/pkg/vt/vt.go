@@ -5,13 +5,48 @@ package vt
 
 // Common DEC private mode numbers used by ShellZero.
 const (
-	ModeCursorKeys        uint16 = 1
-	ModeCursorVisible     uint16 = 25
-	ModeAltScreen         uint16 = 1049
-	ModeBracketedPaste    uint16 = 2004
-	ModeSynchronizedOut   uint16 = 2026
-	ModeGraphemeCluster   uint16 = 2027
+	ModeCursorKeys      uint16 = 1
+	ModeCursorVisible   uint16 = 25
+	ModeMouseNormal     uint16 = 1000
+	ModeMouseButton     uint16 = 1002
+	ModeMouseAny        uint16 = 1003
+	ModeMouseSGR        uint16 = 1006
+	ModeAltScreen       uint16 = 1049
+	ModeBracketedPaste  uint16 = 2004
+	ModeSynchronizedOut uint16 = 2026
+	ModeGraphemeCluster uint16 = 2027
 )
+
+// ScrollViewportTag matches GhosttyTerminalScrollViewportTag.
+const (
+	ScrollTop    int32 = 0
+	ScrollBottom int32 = 1
+	ScrollDelta  int32 = 2
+)
+
+// UnderlineStyle values encoded in GhosttyStyle flags bits 8..10.
+const (
+	UnderlineNone   uint8 = 0
+	UnderlineSingle uint8 = 1
+	UnderlineDouble uint8 = 2
+	UnderlineCurly  uint8 = 3
+	UnderlineDotted uint8 = 4
+	UnderlineDashed uint8 = 5
+)
+
+// ScrollbarInfo reports viewport position within the full scrollback history.
+type ScrollbarInfo struct {
+	Total    uint64
+	Offset   uint64
+	Len      uint64
+	AtBottom bool
+}
+
+// SearchStats reports libghostty-vt scrollback search results.
+type SearchStats struct {
+	Total         int
+	SelectedIndex int
+}
 
 // WideKind describes a cell's horizontal column occupancy in the terminal grid.
 type WideKind uint8
@@ -47,6 +82,9 @@ type Style struct {
 	Invisible     bool
 	Strikethrough bool
 	Overline      bool
+	Underline     uint8
+	HasULColor    bool
+	ULColor       RGB
 	HasFG         bool
 	FG            RGB
 	HasBG         bool

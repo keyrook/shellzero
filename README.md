@@ -15,7 +15,8 @@
 - `vendor/libghostty-vt/` — Reproducible SHA-256 verified fetch script for official `libghostty-vt` 1.1.0 Apple XCFramework and WASM
 - `tests/multilingual/` — Shared golden multilingual corpus (`corpus.json`)
 - `tests/extension/` — Automated Node tests for WASM, IME, manifests, and live `shellzero-host` WebSocket E2E
-- `ios/` & `android/` — Native mobile clients (next milestone)
+- `android/` — Native Android Kotlin terminal app (`com.keyrook.shellzero`, minSdk 26 / targetSdk 36): Hardware Skia + HarfBuzz Canvas renderer (zero WebView), bundled `libghostty-vt` 1.1.0 + Go SSH2 & local PTY core (`libshellzero_core.so`, 16 KB ELF aligned), Android Keystore AES-256-GCM SSH key vault + Ed25519 generator, BiometricPrompt lock, 1-hand Quick Keys bar, IME/RAW toggle, 10 themes, 52 UI languages
+- `ios/` — Native Swift + Metal iOS client (next milestone)
 
 ## Quick Start (Extension + `shellzero-host`)
 
@@ -50,6 +51,10 @@ node scripts/store-kit.mjs
 
 # 5. Cross-build shellzero-host for macOS, Linux, and Windows:
 ./scripts/build-hosts.sh
+
+# 6. Build native Android APK (arm64-v8a + x86_64, runs JUnit tests):
+./scripts/build-android.sh debug
+#    -> android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## Shortcuts & Desktop Features

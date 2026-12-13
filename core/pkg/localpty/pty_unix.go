@@ -39,6 +39,9 @@ func DefaultShell() string {
 	if _, err := os.Stat("/bin/bash"); err == nil {
 		return "/bin/bash"
 	}
+	if _, err := os.Stat("/system/bin/sh"); err == nil {
+		return "/system/bin/sh"
+	}
 	return "/bin/sh"
 }
 
