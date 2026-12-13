@@ -7,7 +7,7 @@ on:
 
 jobs:
   core-and-extension-macos:
-    name: Go Core + libghostty-vt + Browser Extension (macOS)
+    name: Go Core + libghostty-vt + Browser Extension + Multi-OS Host (macOS)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,3 +26,9 @@ jobs:
 
       - name: Run Go vet, race tests, C-ABI smoke test, and Extension WASM + Host E2E tests
         run: ./scripts/test.sh
+
+      - name: Package Chrome/Edge (.zip) and Firefox (.xpi) archives
+        run: ./scripts/package-extension.sh
+
+      - name: Cross-build shellzero-host for macOS, Linux, and Windows
+        run: ./scripts/build-hosts.sh

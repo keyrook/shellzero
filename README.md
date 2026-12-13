@@ -34,8 +34,27 @@
 
 # 3b. Or run shellzero-host in loopback WebSocket mode without installing a manifest:
 ./.tmp/shellzero-host --ws 127.0.0.1:47321
-#    Paste the printed ws://127.0.0.1:47321/ws?token=... URL into "+ Connect -> Host Bridge".
+#    Paste the printed ws://127.0.0.1:47321/ws?token=... URL into "Offline -> Host Bridge".
+
+# 4. Package Store-ready archives (~340 KB compressed):
+./scripts/package-extension.sh
+#    -> dist/shellzero-chrome-edge-0.1.0.zip (Chrome Web Store / Edge Add-ons)
+#    -> dist/shellzero-firefox-0.1.0.xpi     (Firefox Add-ons / AMO)
+
+# 5. Cross-build shellzero-host for macOS, Linux, and Windows:
+./scripts/build-hosts.sh
 ```
+
+## Shortcuts & Desktop Features
+
+- `Cmd+V` / `Ctrl+Shift+V` / Right-click: Paste (NFC-normalized, Bracketed Paste Mode 2004 aware)
+- `Cmd+C` / `Ctrl+Shift+C` / Right-click with selection: Copy (`Ctrl+C` always sends `^C` SIGINT)
+- `Cmd+F` / `Ctrl+Shift+F`: Search screen with live match highlights (`Enter` / `Shift+Enter` / `Esc`)
+- `Cmd+Click` / `Ctrl+Click`: Open `http(s)://` URLs directly in a browser tab
+- `Cmd+K`: Clear screen & scrollback
+- `Cmd+1..9`: Switch tabs; `Cmd +/-/0`: Zoom font size
+- `IME` / `RAW` button: Switch between Vietnamese Telex/VNI/CJK pre-edit composition and raw `vim` keys
+- 5 built-in open themes: ShellZero Dark, Tokyo Night, Gruvbox Dark, Solarized Dark, ShellZero Light
 
 ## License
 

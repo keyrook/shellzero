@@ -421,6 +421,20 @@ export class BrowserIME {
         }
       }
 
+      // Cmd+F / Ctrl+Shift+F opens in-terminal search bar.
+      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "f") {
+        e.preventDefault();
+        this.cb.onSearch?.();
+        return;
+      }
+
+      // Cmd+1..9 switches terminal tabs like macOS Terminal / iTerm / Ghostty.
+      if (e.metaKey && !e.ctrlKey && !e.altKey && e.key >= "1" && e.key <= "9") {
+        e.preventDefault();
+        this.cb.onSwitchTab?.(parseInt(e.key, 10) - 1);
+        return;
+      }
+
       // Cmd+K clears screen like macOS Terminal / Ghostty.
       if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "k") {
         e.preventDefault();

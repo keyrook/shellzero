@@ -21,33 +21,92 @@ import {
   STYLE_ITALIC,
   STYLE_OVERLINE,
   STYLE_STRIKETHROUGH,
+  UNDERLINE_CURLY,
+  UNDERLINE_DASHED,
+  UNDERLINE_DOTTED,
+  UNDERLINE_DOUBLE,
+  UNDERLINE_NONE,
+  UNDERLINE_SINGLE,
   WIDE_DOUBLE,
   WIDE_SPACER_HEAD,
   WIDE_SPACER_TAIL,
+  styleUnderline,
 } from "./ghostty-wasm.js";
 
 export const THEMES = {
   dark: {
     name: "ShellZero Dark",
+    uiScheme: "dark",
     bg: "#0e1116",
     fg: "#e6edf3",
     cursor: "#58d1eb",
     selection: "rgba(88, 209, 235, 0.28)",
+    match: "rgba(210, 153, 34, 0.35)",
+    matchActive: "rgba(240, 180, 41, 0.72)",
+    scrollbar: "rgba(230, 237, 243, 0.28)",
     preeditBg: "#1f2937",
     preeditFg: "#f8fafc",
     preeditBorder: "#58d1eb",
   },
   light: {
     name: "ShellZero Light",
+    uiScheme: "light",
     bg: "#f8f9fb",
     fg: "#1a1f29",
     cursor: "#0b6bcb",
     selection: "rgba(11, 107, 203, 0.22)",
+    match: "rgba(210, 153, 34, 0.32)",
+    matchActive: "rgba(217, 119, 6, 0.65)",
+    scrollbar: "rgba(26, 31, 41, 0.26)",
     preeditBg: "#e2e8f0",
     preeditFg: "#0f172a",
     preeditBorder: "#0b6bcb",
   },
+  tokyo: {
+    name: "Tokyo Night",
+    uiScheme: "dark",
+    bg: "#1a1b26",
+    fg: "#c0caf5",
+    cursor: "#7aa2f7",
+    selection: "rgba(122, 162, 247, 0.28)",
+    match: "rgba(224, 175, 104, 0.35)",
+    matchActive: "rgba(224, 175, 104, 0.75)",
+    scrollbar: "rgba(192, 202, 245, 0.26)",
+    preeditBg: "#24283b",
+    preeditFg: "#c0caf5",
+    preeditBorder: "#7aa2f7",
+  },
+  solarized: {
+    name: "Solarized Dark",
+    uiScheme: "dark",
+    bg: "#002b36",
+    fg: "#93a1a1",
+    cursor: "#2aa198",
+    selection: "rgba(42, 161, 152, 0.30)",
+    match: "rgba(181, 137, 0, 0.35)",
+    matchActive: "rgba(203, 75, 22, 0.72)",
+    scrollbar: "rgba(147, 161, 161, 0.28)",
+    preeditBg: "#073642",
+    preeditFg: "#eee8d5",
+    preeditBorder: "#2aa198",
+  },
+  gruvbox: {
+    name: "Gruvbox Dark",
+    uiScheme: "dark",
+    bg: "#1d2021",
+    fg: "#ebdbb2",
+    cursor: "#fabd2f",
+    selection: "rgba(250, 189, 47, 0.26)",
+    match: "rgba(215, 153, 33, 0.35)",
+    matchActive: "rgba(254, 128, 25, 0.72)",
+    scrollbar: "rgba(235, 219, 178, 0.26)",
+    preeditBg: "#3c3836",
+    preeditFg: "#fbf1c7",
+    preeditBorder: "#fabd2f",
+  },
 };
+
+export const THEME_ORDER = ["dark", "tokyo", "gruvbox", "solarized", "light"];
 
 const FONT_STACK = [
   '"JetBrains Mono"',
@@ -300,7 +359,79 @@ export class TerminalRenderer {
     this.cellH = 18;
     this.baselineOffset = 14;
     this.selection = null; // { startCol, startRow, endCol, endRow }
+    this.searchMatches = []; // [{ row, startCol, endCol }]
+    this.activeSearchIdx = -1;
     this._measure();
+  }
+
+  setSearchHighlights(matches = [], activeIdx = -1) {
+    this.searchMatches = matches;
+    this.activeSearchIdx = activeIdx;
+  }
+
+  /**
+   * Finds all case-insensitive occurrences of query on the current viewport grid.
+   */
+  findMatchesInSnapshot(snap, query) {
+    if (!snap || !query) return [];
+    const needle = query.toLowerCase();
+    const matches = [];
+    for (let r = 0; r < snap.grid.length; r++) {
+      const cells = snap.grid[r].cells;
+      // Map visible character index -> terminal column index
+      let text = "";
+      const colOfChar = [];
+      for (let c = 0; c < cells.length; c++) {
+        const cell = cells[c];
+        if (cell.wide === WIDE_SPACER_TAIL || cell.wide === WIDE_SPACER_HEAD) continue;
+        const g = cell.grapheme || " ";
+        for (let k = 0; k < g.length; k++) {
+          colOfChar.push(c);
+        }
+        text += g;
+      }
+      const lower = text.toLowerCase();
+      let pos = 0;
+      while ((pos = lower.indexOf(needle, pos)) !== -1) {
+        const startCol = colOfChar[pos] ?? 0;
+        const endCharIdx = Math.min(colOfChar.length - 1, pos + needle.length - 1);
+        let endCol = colOfChar[endCharIdx] ?? startCol;
+        if (cells[endCol]?.wide === WIDE_DOUBLE) {
+          endCol += 1;
+        }
+        matches.push({ row: r, startCol, endCol });
+        pos += Math.max(1, needle.length);
+      }
+    }
+    return matches;
+  }
+
+  /**
+   * Returns an http(s):// URL under (col, row) if present, else null.
+   */
+  urlAtCell(snap, col, row) {
+    if (!snap || row < 0 || row >= snap.grid.length) return null;
+    const cells = snap.grid[row].cells;
+    let line = "";
+    const colOfChar = [];
+    for (let c = 0; c < cells.length; c++) {
+      const cell = cells[c];
+      if (cell.wide === WIDE_SPACER_TAIL || cell.wide === WIDE_SPACER_HEAD) continue;
+      const g = cell.grapheme || " ";
+      for (let k = 0; k < g.length; k++) colOfChar.push(c);
+      line += g;
+    }
+    const urlRe = /https?:\/\/[^\s"'<>`]+/g;
+    let m;
+    while ((m = urlRe.exec(line)) !== null) {
+      let url = m[0].replace(/[.,;:!?)\]]+$/, "");
+      const startCol = colOfChar[m.index] ?? 0;
+      const endCol = colOfChar[Math.min(colOfChar.length - 1, m.index + url.length - 1)] ?? startCol;
+      if (col >= startCol && col <= endCol) {
+        return url;
+      }
+    }
+    return null;
   }
 
   setFontSize(px) {
@@ -400,10 +531,48 @@ export class TerminalRenderer {
     return lines.join("\n");
   }
 
+  _drawUnderline(ctx, kind, x, y, w, h, color) {
+    if (kind === UNDERLINE_NONE) return;
+    const uy = y + Math.min(h - 1.5, this.baselineOffset + 2);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 1;
+    if (kind === UNDERLINE_SINGLE) {
+      ctx.fillRect(x, uy, w, 1);
+    } else if (kind === UNDERLINE_DOUBLE) {
+      ctx.fillRect(x, uy - 1, w, 1);
+      ctx.fillRect(x, uy + 1, w, 1);
+    } else if (kind === UNDERLINE_CURLY) {
+      ctx.beginPath();
+      const step = Math.max(3, w / 2);
+      const amp = 1.4;
+      ctx.moveTo(x, uy);
+      for (let sx = x; sx < x + w; sx += step) {
+        ctx.quadraticCurveTo(sx + step * 0.25, uy - amp, sx + step * 0.5, uy);
+        ctx.quadraticCurveTo(sx + step * 0.75, uy + amp, Math.min(x + w, sx + step), uy);
+      }
+      ctx.stroke();
+    } else if (kind === UNDERLINE_DOTTED) {
+      ctx.setLineDash([1.5, 1.5]);
+      ctx.beginPath();
+      ctx.moveTo(x, uy + 0.5);
+      ctx.lineTo(x + w, uy + 0.5);
+      ctx.stroke();
+    } else if (kind === UNDERLINE_DASHED) {
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath();
+      ctx.moveTo(x, uy + 0.5);
+      ctx.lineTo(x + w, uy + 0.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /**
-   * Renders one complete Ghostty RenderSnapshot + optional live IME pre-edit overlay.
+   * Renders one complete Ghostty RenderSnapshot + optional IME pre-edit & scrollbar.
    */
-  render(snap, preedit = null, focused = true) {
+  render(snap, preedit = null, focused = true, scrollbar = null) {
     const ctx = this.ctx;
     const dpr = window.devicePixelRatio || 1;
     const cssW = this.canvas.width / dpr;
@@ -437,6 +606,21 @@ export class TerminalRenderer {
         if (this._isSelected(c, r)) {
           ctx.fillStyle = this.theme.selection;
           ctx.fillRect(x, y, cw, ch);
+        }
+      }
+
+      // Pass 1b: Search match highlights on this row
+      if (this.searchMatches.length > 0) {
+        for (let i = 0; i < this.searchMatches.length; i++) {
+          const m = this.searchMatches[i];
+          if (m.row !== r) continue;
+          ctx.fillStyle = i === this.activeSearchIdx ? this.theme.matchActive : this.theme.match;
+          ctx.fillRect(
+            this.paddingX + m.startCol * cw,
+            y,
+            (m.endCol - m.startCol + 1) * cw,
+            ch,
+          );
         }
       }
 
@@ -502,6 +686,11 @@ export class TerminalRenderer {
           ctx.fillText(cell.grapheme, x, y + this.baselineOffset);
         }
 
+        const ulKind = styleUnderline(cell.flags);
+        if (ulKind !== UNDERLINE_NONE) {
+          const ulCss = cell.ulColor ? rgbCss(cell.ulColor) : fgCss;
+          this._drawUnderline(ctx, ulKind, x, y, spanW, ch, ulCss);
+        }
         if (cell.flags & STYLE_STRIKETHROUGH) {
           ctx.fillRect(x, y + Math.floor(ch * 0.52), spanW, 1);
         }
@@ -510,6 +699,20 @@ export class TerminalRenderer {
         }
         ctx.restore();
       }
+    }
+
+    // Pass 2b: Translucent scrollback thumb when history exists
+    if (scrollbar && scrollbar.total > scrollbar.len && scrollbar.len > 0) {
+      const trackH = Math.max(20, cssH - 8);
+      const thumbH = Math.max(20, Math.round((scrollbar.len / scrollbar.total) * trackH));
+      const maxOff = Math.max(1, scrollbar.total - scrollbar.len);
+      const thumbY = 4 + Math.round((scrollbar.offset / maxOff) * (trackH - thumbH));
+      ctx.save();
+      ctx.fillStyle = this.theme.scrollbar;
+      ctx.beginPath();
+      ctx.roundRect(cssW - 6, thumbY, 4, thumbH, 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Pass 3: Cursor

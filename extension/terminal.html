@@ -17,13 +17,23 @@
       <button id="btn-keys" class="btn" type="button" title="Toggle quick-key bar">Keys</button>
       <button id="btn-font-dec" class="btn" type="button" title="Decrease font size (Cmd -)">A-</button>
       <button id="btn-font-inc" class="btn" type="button" title="Increase font size (Cmd +)">A+</button>
-      <button id="btn-theme" class="btn" type="button" title="Toggle light/dark theme">◐</button>
+      <button id="btn-search" class="btn" type="button" title="Find in terminal (Cmd+F / Ctrl+Shift+F)">⌕</button>
+      <button id="btn-theme" class="btn" type="button" title="Cycle theme (Dark / Tokyo / Gruvbox / Solarized / Light)">◐</button>
       <button id="btn-popout" class="btn" type="button" title="Open in full browser tab">↗</button>
     </div>
   </header>
 
   <main id="terminal-wrap" class="terminal-wrap">
     <canvas id="terminal-canvas"></canvas>
+    <div id="search-bar" class="search-bar" hidden>
+      <input id="search-input" type="text" placeholder="Find in screen..." autocomplete="off" spellcheck="false" />
+      <span id="search-count" class="search-count">0/0</span>
+      <button id="btn-search-prev" class="btn" type="button" title="Previous match (Shift+Enter)">↑</button>
+      <button id="btn-search-next" class="btn" type="button" title="Next match (Enter)">↓</button>
+      <button id="btn-search-close" class="btn" type="button" title="Close (Esc)">×</button>
+    </div>
+    <button id="btn-scroll-bottom" class="scroll-bottom" type="button" hidden>↓ Bottom</button>
+    <div id="toast" class="toast" hidden></div>
     <textarea
       id="ime-input"
       class="ime-input"
@@ -114,16 +124,24 @@
 
       <section id="pane-host" class="modal-pane" hidden>
         <p class="hint">
-          Browsers sandbox raw TCP sockets and local shells. Connect to the open-source
-          <code>shellzero-host</code> binary (~7 MB) via Native Messaging or local WebSocket:
+          Browsers sandbox raw TCP sockets and local shells. Attach the open-source
+          <code>shellzero-host</code> binary once to get real macOS <code>zsh</code>, Ubuntu <code>bash</code>,
+          Windows <code>PowerShell</code>, and native SSH:
         </p>
+        <label class="field">
+          <span>1. Run once in terminal (auto-detected Extension ID)</span>
+          <div class="field-row">
+            <input id="host-install-cmd" type="text" readonly />
+            <button id="btn-copy-install" class="btn" type="button">Copy</button>
+          </div>
+        </label>
         <div class="modal-actions">
           <button id="btn-connect-native" class="btn btn-accent" type="button">Reconnect Native Host</button>
         </div>
         <hr class="sep" />
         <form id="ws-form">
           <label class="field">
-            <span>Local WebSocket URL (<code>shellzero-host --ws 127.0.0.1:47321</code>)</span>
+            <span>Or connect via local WebSocket (<code>shellzero-host --ws 127.0.0.1:47321</code>)</span>
             <input id="ws-url" type="text" placeholder="ws://127.0.0.1:47321/ws?token=..." />
           </label>
           <div id="ws-error" class="error-text"></div>

@@ -10,9 +10,16 @@ import {
   GhosttyVT,
   MODE_BRACKETED_PASTE,
   MODE_SYNCHRONIZED_OUTPUT,
+  SCROLL_BOTTOM,
+  SCROLL_DELTA,
   STYLE_BOLD,
+  UNDERLINE_CURLY,
+  UNDERLINE_DOUBLE,
+  UNDERLINE_SINGLE,
+  styleUnderline,
 } from "../../extension/src/ghostty-wasm.js";
 import { IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
+import { THEMES, TerminalRenderer } from "../../extension/src/renderer.js";
 import { HostBridge, PlaygroundSession } from "../../extension/src/transport.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -164,13 +171,62 @@ test("Ghostty VT WASM answers DSR/DA1/DECRQM Mode 2027 queries & Playground hand
 
   // PlaygroundSession strips bracketed paste & handles CRLF without double-executing.
   const chunks = [];
-  const pg = new PlaygroundSession((b) => chunks.push(new TextDecoder().decode(b)));
+  const pg = new PlaygroundSession((b) => chunks.push(new TextDecoder().decode(b)), {
+    installCmd: "./scripts/install-host.sh --chrome-id testid123",
+  });
   chunks.length = 0;
   pg.write(new TextEncoder().encode("\x1b[200~echo Xin chào Phượng\r\n\x1b[201~"));
   const joined = chunks.join("");
   assert.ok(joined.includes("Xin chào Phượng"));
   assert.ok(!joined.includes("200~"));
   assert.equal(chunks.length, 1, "PlaygroundSession should batch pasted output into 1 emit");
+
+  // Typing ssh while offline prints helpful install hint with auto-detected command.
+  chunks.length = 0;
+  pg.write(new TextEncoder().encode("ssh kanto@100.92.112.41\r"));
+  const sshHint = chunks.join("");
+  assert.ok(sshHint.includes("./scripts/install-host.sh --chrome-id testid123"));
+});
+
+test("Ghostty VT WASM extracts underline styles, RGB underline color, scrollbar, search matches, and URLs", () => {
+  const t = vt.createTerminal(60, 6);
+  t.write("\x1b[4mS\x1b[4:2mD\x1b[4:3;58:2::248:81:73mC\x1b[0m Visit https://keyrook.com/shellzero.\r\n");
+  for (let i = 0; i < 12; i++) {
+    t.write(`Line ${i}: Tiếng Việt ệ ữ 中文\r\n`);
+  }
+
+  // Scrollbar reports scrollback > viewport and responds to scrollViewport.
+  let sb = t.scrollbar();
+  assert.ok(sb.total > sb.len, `expected scrollback > len, got ${JSON.stringify(sb)}`);
+  assert.equal(sb.atBottom, true);
+
+  t.scrollViewport(SCROLL_DELTA, -5);
+  sb = t.scrollbar();
+  assert.equal(sb.atBottom, false);
+
+  t.scrollViewport(SCROLL_BOTTOM);
+  assert.equal(t.scrollbar().atBottom, true);
+
+  // Check underline styles + RGB underline color on a fresh terminal row 0.
+  const t2 = vt.createTerminal(60, 4);
+  t2.write("\x1b[4mS\x1b[4:2mD\x1b[4:3;58:2::248:81:73mC\x1b[0m Visit https://keyrook.com/shellzero. 中文 ệ");
+  const snap = t2.snapshot();
+  assert.equal(styleUnderline(snap.grid[0].cells[0].flags), UNDERLINE_SINGLE);
+  assert.equal(styleUnderline(snap.grid[0].cells[1].flags), UNDERLINE_DOUBLE);
+  assert.equal(styleUnderline(snap.grid[0].cells[2].flags), UNDERLINE_CURLY);
+  assert.deepEqual(snap.grid[0].cells[2].ulColor, [248, 81, 73]);
+
+  // Verify URL extraction & search match spanning wide CJK / Vietnamese chars (without DOM canvas).
+  const fakeRenderer = Object.create(TerminalRenderer.prototype);
+  assert.equal(fakeRenderer.urlAtCell(snap, 12, 0), "https://keyrook.com/shellzero");
+  assert.equal(fakeRenderer.urlAtCell(snap, 0, 0), null);
+  const matches = fakeRenderer.findMatchesInSnapshot(snap, "中文");
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].endCol - matches[0].startCol + 1, 4); // 2 wide CJK chars = 4 columns!
+  assert.ok(Object.keys(THEMES).length >= 5);
+
+  t2.close();
+  t.close();
 });
 
 function getFreePort() {

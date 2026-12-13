@@ -36,6 +36,17 @@ export const STYLE_INVISIBLE = 1 << 5;
 export const STYLE_STRIKETHROUGH = 1 << 6;
 export const STYLE_OVERLINE = 1 << 7;
 
+export const UNDERLINE_NONE = 0;
+export const UNDERLINE_SINGLE = 1;
+export const UNDERLINE_DOUBLE = 2;
+export const UNDERLINE_CURLY = 3;
+export const UNDERLINE_DOTTED = 4;
+export const UNDERLINE_DASHED = 5;
+
+export function styleUnderline(flags) {
+  return (flags >> 8) & 0x7;
+}
+
 // GhosttyTerminalOption / Data enums
 const TERM_OPT_MODE = 35;
 const TERM_DATA_COLS = 1;
@@ -44,6 +55,7 @@ const TERM_DATA_CURSOR_X = 3;
 const TERM_DATA_CURSOR_Y = 4;
 const TERM_DATA_ACTIVE_SCREEN = 6;
 const TERM_DATA_CURSOR_VISIBLE = 7;
+const TERM_DATA_SCROLLBAR = 9;
 const TERM_DATA_TITLE = 12;
 const TERM_DATA_MODE = 37;
 
@@ -399,6 +411,27 @@ export class GhosttyTerminal {
     return this.vt._views().dv.getInt32(ptr, true);
   }
 
+  scrollbar() {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    const { u8, dv } = this.vt._views();
+    u8.fill(0, ptr, ptr + 24);
+    const res = this.e.ghostty_terminal_get(this._term, TERM_DATA_SCROLLBAR, ptr);
+    if (res !== RESULT_SUCCESS) {
+      return { total: 0, offset: 0, len: 0, atBottom: true };
+    }
+    const v = this.vt._views().dv;
+    const total = Number(v.getBigUint64(ptr + 0, true));
+    const offset = Number(v.getBigUint64(ptr + 8, true));
+    const len = Number(v.getBigUint64(ptr + 16, true));
+    return {
+      total,
+      offset,
+      len,
+      atBottom: offset + len >= total,
+    };
+  }
+
   title() {
     this._ensureOpen();
     const ptr = this._scratchScalar;
@@ -557,10 +590,19 @@ export class GhosttyTerminal {
           }
         }
 
-        // 3. Read cell style flags & resolved FG/BG RGB colors
+        // 3. Read cell style flags, underline color & resolved FG/BG RGB colors
         let flags = 0;
+        let ulColor = null;
         if (this.e.ghostty_render_state_row_cells_get(this._cells, RS_CELL_STYLE, this._scratchStyle) === RESULT_SUCCESS) {
-          flags = this.vt._views().dv.getUint16(this._scratchStyle + 12, true);
+          ({ u8, dv } = this.vt._views());
+          flags = dv.getUint16(this._scratchStyle + 12, true);
+          if (u8[this._scratchStyle + 8] === 2) {
+            ulColor = [
+              u8[this._scratchStyle + 9],
+              u8[this._scratchStyle + 10],
+              u8[this._scratchStyle + 11],
+            ];
+          }
         }
 
         let fg = null;
@@ -575,7 +617,7 @@ export class GhosttyTerminal {
           bg = [u8[this._scratchRGB], u8[this._scratchRGB + 1], u8[this._scratchRGB + 2]];
         }
 
-        cells.push({ grapheme, wide, flags, fg, bg });
+        cells.push({ grapheme, wide, flags, fg, bg, ulColor });
       }
 
       grid.push({ y: rowIdx, dirty: rowDirty, cells });

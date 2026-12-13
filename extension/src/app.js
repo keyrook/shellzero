@@ -10,7 +10,7 @@ import {
   SCROLL_DELTA,
 } from "./ghostty-wasm.js";
 import { BrowserIME, IMEState, INPUT_MODE_COMPOSE, INPUT_MODE_RAW } from "./ime.js";
-import { TerminalRenderer } from "./renderer.js";
+import { THEME_ORDER, THEMES, TerminalRenderer } from "./renderer.js";
 import { HostBridge, PlaygroundSession } from "./transport.js";
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +34,38 @@ class ShellZeroApp {
     this.lastSnap = null;
     this.draggingSelection = false;
     this.pendingHostKey = null;
+    this.searchMatches = [];
+    this.searchActiveIdx = -1;
+    this._toastTimer = null;
+  }
+
+  _installCommand() {
+    const api = globalThis.chrome || globalThis.browser;
+    const isFirefox = navigator.userAgent.includes("Firefox");
+    if (isFirefox) {
+      return "./scripts/install-host.sh --firefox";
+    }
+    const extId = api?.runtime?.id || "<extension-id>";
+    return `./scripts/install-host.sh --chrome-id ${extId}`;
+  }
+
+  _showToast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 1100);
+  }
+
+  _applyTheme(themeKey) {
+    const key = THEMES[themeKey] ? themeKey : "dark";
+    this.theme = key;
+    const t = THEMES[key];
+    document.documentElement.dataset.theme = t.uiScheme || "dark";
+    this.renderer?.setTheme(key);
+    $("btn-theme").title = `Theme: ${t.name} (click to cycle)`;
   }
 
   _isModalOpen() {
@@ -42,7 +74,6 @@ class ShellZeroApp {
 
   async init() {
     await this._loadSettings();
-    document.documentElement.dataset.theme = this.theme;
 
     const wasmUrl = new URL("../wasm/ghostty-vt.wasm", import.meta.url).href;
     this.vt = await GhosttyVT.load(wasmUrl);
@@ -52,6 +83,8 @@ class ShellZeroApp {
       fontSize: this.fontSize,
       theme: this.theme,
     });
+    this._applyTheme(this.theme);
+    $("host-install-cmd").value = this._installCommand();
 
     this.imeState = new IMEState((s) => this.vt.stringWidth(s));
     this.browserIME = new BrowserIME($("ime-input"), this.imeState, {
@@ -69,6 +102,8 @@ class ShellZeroApp {
       onCopy: () => this._copySelection(),
       onClear: () => this._clearActiveScreen(),
       onZoom: (delta) => this._zoomFont(delta),
+      onSearch: () => this._openSearch(),
+      onSwitchTab: (idx) => this._switchTabByIndex(idx),
       isModalOpen: () => this._isModalOpen(),
     });
 
@@ -97,7 +132,7 @@ class ShellZeroApp {
       const api = globalThis.chrome || globalThis.browser;
       if (api?.storage?.local) {
         const saved = await api.storage.local.get(["theme", "fontSize", "wsUrl"]);
-        if (saved.theme === "light" || saved.theme === "dark") this.theme = saved.theme;
+        if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
         if (typeof saved.fontSize === "number") this.fontSize = saved.fontSize;
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
       }
@@ -129,13 +164,26 @@ class ShellZeroApp {
 
   _openPlaygroundTab() {
     const tab = this._createTabRecord("demo", "Offline");
-    tab.playground = new PlaygroundSession((bytes) => {
-      tab.term.write(bytes);
-      this._syncTitle(tab);
-      if (tab.id === this.activeTabId) this._scheduleRender();
-    });
+    tab.playground = new PlaygroundSession(
+      (bytes) => {
+        tab.term.write(bytes);
+        this._syncTitle(tab);
+        if (tab.id === this.activeTabId) this._scheduleRender();
+      },
+      {
+        installCmd: this._installCommand(),
+        onOpenSetup: () => this._showConnectModal("host"),
+      },
+    );
     this._scheduleRender();
     this.browserIME.focus();
+  }
+
+  _switchTabByIndex(idx) {
+    const ids = [...this.tabs.keys()];
+    if (idx >= 0 && idx < ids.length) {
+      this._activateTab(ids[idx]);
+    }
   }
 
   _openLocalTab(shell = "") {
@@ -328,9 +376,14 @@ class ShellZeroApp {
     if (!tab) return;
     try {
       const snap = tab.term.snapshot();
+      const sb = tab.term.scrollbar();
       this.lastSnap = snap;
+      if (!$("search-bar").hidden) {
+        this._refreshSearchMatches(snap, false);
+      }
       const preedit = this.imeState.preedit();
-      this.renderer.render(snap, preedit, this.focused);
+      this.renderer.render(snap, preedit, this.focused, sb);
+      $("btn-scroll-bottom").hidden = sb.atBottom;
       if (snap.cursor) {
         const pos = this.renderer.cursorPixelPosition(snap.cursor);
         this.browserIME.positionAt(pos.x, pos.y, pos.lineHeight);
@@ -338,6 +391,47 @@ class ShellZeroApp {
     } catch (err) {
       console.error("ShellZero render error:", err);
     }
+  }
+
+  _openSearch() {
+    const bar = $("search-bar");
+    bar.hidden = false;
+    const inp = $("search-input");
+    inp.focus();
+    inp.select();
+    this._refreshSearchMatches(this.lastSnap, true);
+  }
+
+  _closeSearch() {
+    $("search-bar").hidden = true;
+    this.searchMatches = [];
+    this.searchActiveIdx = -1;
+    this.renderer.setSearchHighlights([], -1);
+    this._scheduleRender();
+    this.browserIME.focus();
+  }
+
+  _refreshSearchMatches(snap, resetIdx) {
+    const q = $("search-input").value;
+    this.searchMatches = this.renderer.findMatchesInSnapshot(snap, q);
+    if (this.searchMatches.length === 0) {
+      this.searchActiveIdx = -1;
+    } else if (resetIdx || this.searchActiveIdx < 0 || this.searchActiveIdx >= this.searchMatches.length) {
+      this.searchActiveIdx = 0;
+    }
+    $("search-count").textContent =
+      this.searchMatches.length === 0
+        ? "0/0"
+        : `${this.searchActiveIdx + 1}/${this.searchMatches.length}`;
+    this.renderer.setSearchHighlights(this.searchMatches, this.searchActiveIdx);
+  }
+
+  _stepSearch(delta) {
+    if (this.searchMatches.length === 0) return;
+    this.searchActiveIdx = (this.searchActiveIdx + delta + this.searchMatches.length) % this.searchMatches.length;
+    $("search-count").textContent = `${this.searchActiveIdx + 1}/${this.searchMatches.length}`;
+    this.renderer.setSearchHighlights(this.searchMatches, this.searchActiveIdx);
+    this._scheduleRender();
   }
 
   _setupResizeObserver() {
@@ -397,8 +491,17 @@ class ShellZeroApp {
   _copySelection() {
     const text = this.renderer.extractSelectedText(this.lastSnap);
     if (!text) return false;
-    navigator.clipboard?.writeText(text).catch(() => {});
+    navigator.clipboard?.writeText(text).then(() => this._showToast("Copied")).catch(() => {});
     return true;
+  }
+
+  _openURL(url) {
+    const api = globalThis.chrome || globalThis.browser;
+    if (api?.tabs?.create) {
+      api.tabs.create({ url });
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
   }
 
   _bindCanvasEvents(canvas) {
@@ -407,11 +510,22 @@ class ShellZeroApp {
     // preventDefault() on mousedown is critical: otherwise Chrome immediately
     // blurs #ime-input back to document.body after our focus() call!
     wrap.addEventListener("mousedown", (e) => {
+      if (e.target !== canvas && e.target !== wrap) return;
       if (e.button !== 0) return;
       e.preventDefault();
       this.browserIME.focus();
       const rect = canvas.getBoundingClientRect();
       const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+
+      // Cmd+Click (macOS) or Ctrl+Click (Linux/Windows) opens URLs under the pointer.
+      if (e.metaKey || e.ctrlKey) {
+        const url = this.renderer.urlAtCell(this.lastSnap, pos.col, pos.row);
+        if (url) {
+          this._openURL(url);
+          return;
+        }
+      }
+
       const tab = this._activeTab();
       if (tab && !e.shiftKey && tab.term.isMouseTracking()) {
         this._sendMouseSGR(0, pos.col, pos.row, true);
@@ -425,6 +539,17 @@ class ShellZeroApp {
         endRow: pos.row,
       });
       this._scheduleRender();
+    });
+
+    wrap.addEventListener("mousemove", (e) => {
+      if (this.draggingSelection) return;
+      if (e.metaKey || e.ctrlKey) {
+        const rect = canvas.getBoundingClientRect();
+        const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+        wrap.classList.toggle("link-hover", Boolean(this.renderer.urlAtCell(this.lastSnap, pos.col, pos.row)));
+      } else if (wrap.classList.contains("link-hover")) {
+        wrap.classList.remove("link-hover");
+      }
     });
 
     // Right-click inside terminal: copy selection if active, otherwise paste clipboard
@@ -597,9 +722,43 @@ class ShellZeroApp {
       this._openSSHTab(opts);
     });
 
+    $("btn-copy-install").addEventListener("click", () => {
+      const cmd = $("host-install-cmd").value;
+      navigator.clipboard?.writeText(cmd).then(() => this._showToast("Install command copied")).catch(() => {});
+    });
+
     $("btn-connect-native").addEventListener("click", () => {
       this.bridge.connectNative();
       this._hideConnectModal();
+    });
+
+    // Scroll to bottom floating pill
+    $("btn-scroll-bottom").addEventListener("click", () => {
+      const tab = this._activeTab();
+      if (tab) {
+        tab.term.scrollViewport(SCROLL_BOTTOM);
+        this._scheduleRender();
+      }
+      this.browserIME.focus();
+    });
+
+    // In-terminal search controls
+    $("btn-search").addEventListener("click", () => this._openSearch());
+    $("btn-search-close").addEventListener("click", () => this._closeSearch());
+    $("btn-search-prev").addEventListener("click", () => this._stepSearch(-1));
+    $("btn-search-next").addEventListener("click", () => this._stepSearch(1));
+    $("search-input").addEventListener("input", () => {
+      this._refreshSearchMatches(this.lastSnap, true);
+      this._scheduleRender();
+    });
+    $("search-input").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this._closeSearch();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        this._stepSearch(e.shiftKey ? -1 : 1);
+      }
     });
 
     $("ws-form").addEventListener("submit", async (e) => {
@@ -653,12 +812,13 @@ class ShellZeroApp {
     $("btn-font-dec").addEventListener("click", () => this._zoomFont(-1));
     $("btn-font-inc").addEventListener("click", () => this._zoomFont(1));
 
-    // Theme toggle
+    // Theme cycle (5 open themes)
     $("btn-theme").addEventListener("click", () => {
-      this.theme = this.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = this.theme;
-      this.renderer.setTheme(this.theme);
-      this._saveSettings({ theme: this.theme });
+      const idx = THEME_ORDER.indexOf(this.theme);
+      const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+      this._applyTheme(next);
+      this._saveSettings({ theme: next });
+      this._showToast(THEMES[next].name);
       this._scheduleRender();
       this.browserIME.focus();
     });

@@ -231,8 +231,10 @@ export class HostBridge {
  * Thai, and TrueColor box rendering before installing shellzero-host.
  */
 export class PlaygroundSession {
-  constructor(onOutput) {
+  constructor(onOutput, opts = {}) {
     this.onOutput = onOutput;
+    this.installCmd = opts.installCmd || "./scripts/install-host.sh --chrome-id <extension-id>";
+    this.onOpenSetup = opts.onOpenSetup || null;
     this.line = "";
     this.hasInteracted = false;
     this.banner();
@@ -300,11 +302,22 @@ export class PlaygroundSession {
         return [
           "Built-in offline commands:",
           "  lang     — render multilingual Unicode test card (VI, CJK, Emoji, Thai, Arabic)",
-          "  colors   — test 24-bit TrueColor gradient & vector box borders",
+          "  colors   — test 24-bit TrueColor gradient & underline styles",
           "  echo ... — echo any Unicode / Telex / CJK text back through Ghostty VT",
+          "  setup    — open Host Bridge setup to attach real zsh / bash / PowerShell & SSH",
           "  clear    — clear screen",
           "",
-          "For real zsh/bash & SSH2, start shellzero-host or click '+ Connect'.",
+        ].join("\r\n");
+      case "setup":
+      case "connect":
+        this.onOpenSetup?.();
+        return "Opened Host Bridge setup.\r\n";
+      case "ssh":
+        return [
+          `\x1b[38;2;210;153;34mOffline mode:\x1b[0m browsers block direct TCP/SSH sockets until \x1b[1mshellzero-host\x1b[0m is attached.`,
+          `Attach your real shell (macOS zsh / Ubuntu bash / Windows PowerShell) once:`,
+          `  \x1b[38;2;88;209;235m${this.installCmd}\x1b[0m`,
+          `Or type \x1b[1msetup\x1b[0m (or click \x1b[1mOffline\x1b[0m in the top bar) to copy the command or connect via WebSocket.`,
           "",
         ].join("\r\n");
       case "clear":
@@ -321,6 +334,7 @@ export class PlaygroundSession {
           "│ Emoji ZWJ:  👨‍👩‍👧‍👦 🇻🇳 👍🏽 ❤️‍🔥                     │",
           "│ Thai/Indic: กี๋ กึ้ ภาษาไทย · नमस्ते          │",
           "│ Arabic RTL: مرحبا بالعالم 2026 CLI           │",
+          "│ Link:       https://keyrook.com              │",
           "└──────────────────────────────────────────────┘",
           "",
         ].join("\r\n");
@@ -332,10 +346,18 @@ export class PlaygroundSession {
           const b = Math.round(127 + 127 * Math.sin(i * 0.18 + 4.2));
           bar += `\x1b[48;2;${r};${g};${b}m \x1b[0m`;
         }
-        return `TrueColor 24-bit: ${bar}\r\n`;
+        return [
+          `TrueColor 24-bit: ${bar}`,
+          `Underlines: \x1b[4msingle\x1b[0m  \x1b[4:2mdouble\x1b[0m  \x1b[4:3;58:2::248:81:73mcurly-lsp\x1b[0m  \x1b[4:4mdotted\x1b[0m  \x1b[4:5mdashed\x1b[0m`,
+          "",
+        ].join("\r\n");
       }
       default:
-        return `\x1b[38;2;248;81;73moffline:\x1b[0m command not found: ${head} (type 'help' or connect shellzero-host)\r\n`;
+        return [
+          `\x1b[38;2;248;81;73moffline:\x1b[0m '${head}' requires your real OS shell.`,
+          `Type \x1b[1msetup\x1b[0m to attach shellzero-host (zsh / bash / PowerShell), or \x1b[1mhelp\x1b[0m for offline tests.`,
+          "",
+        ].join("\r\n");
     }
   }
 }
