@@ -27,6 +27,8 @@
   const MAX_STORED_H = 2160;
 
   const THEME_CHROME = {
+    "keyrook-night": { scheme: "dark", bg: "#161513", surface: "#2a2723", border: "#3d3933", fg: "#faf7f0", accent: "#6b94e6" },
+    "keyrook-paper": { scheme: "light", bg: "#faf7f0", surface: "#ffffff", border: "#e5dfd3", fg: "#1e1c19", accent: "#2a54af" },
     dark: { scheme: "dark", bg: "#0e1116", surface: "#1b212a", border: "#2a323d", fg: "#e6edf3", accent: "#58d1eb" },
     tokyo: { scheme: "dark", bg: "#1a1b26", surface: "#24283b", border: "#323850", fg: "#c0caf5", accent: "#7aa2f7" },
     catppuccin: { scheme: "dark", bg: "#1e1e2e", surface: "#28283c", border: "#3b3c54", fg: "#cdd6f4", accent: "#cba6f7" },
@@ -95,7 +97,7 @@
     const scheme = t.scheme || "dark";
     const accent = /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : t.accent;
     const isGlass = bubbleOpacity < 100;
-    const iconPx = Math.round(orbSize * 0.44);
+    const iconPx = Math.round(orbSize * 0.62);
 
     rootEl.style.setProperty("--sz-bg", t.bg);
     rootEl.style.setProperty("--sz-surface", t.surface);
@@ -323,7 +325,6 @@
       .sz-orb svg {
         width: var(--sz-orb-icon);
         height: var(--sz-orb-icon);
-        stroke: var(--sz-accent);
         pointer-events: none;
       }
 
@@ -514,9 +515,11 @@
     orbEl.className = "sz-orb";
     orbEl.title = "ShellZero — Click to open · Drag to move";
     orbEl.innerHTML = `
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polyline points="4 17 10 11 4 5"></polyline>
-        <line x1="12" y1="19" x2="20" y2="19"></line>
+      <svg viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22.5 20.6 C41 19.8 59.5 20.2 77.5 20.8 C83.5 21 86.8 24.4 86.5 30.4 C86 43.5 86.2 56.5 86.7 69.6 C87 75.6 83.6 79 77.6 78.8 C59.2 78.1 40.8 78.5 22.4 79.1 C16.4 79.3 13.2 75.9 13.5 69.8 C14 56.8 13.8 43.6 13.3 30.5 C13 24.5 16.5 20.9 22.5 20.6" stroke="#3465CE" stroke-width="9.2"/>
+        <path d="M27.6 37.6 C32.6 41.8 37.8 46 42.6 49.9 C37.6 54 32.4 58.2 27.4 62.4" stroke="#ECAE1A" stroke-width="8.6"/>
+        <path d="M64.1 36.2 C71.1 36 74.2 42.2 74 50.1 C73.8 58 70.6 63.8 63.8 63.6 C56.8 63.4 53.8 57.5 54 49.8 C54.2 42.1 57.2 36.4 64.1 36.2" stroke="#DD4839" stroke-width="8.2"/>
+        <circle cx="64" cy="50" r="4" fill="#2E9D57"/>
       </svg>
       <span class="sz-dot"></span>
       <button type="button" class="sz-orb-close" title="Hide floating bubble">×</button>

@@ -51,15 +51,45 @@ export function contrastTextForHex(hex) {
 
 export const ACCENT_PRESETS = [
   { id: "", label: "Auto (Theme)" },
+  { id: "#3465ce", label: "Keyrook Blue" },
   { id: "#58d1eb", label: "Cyan" },
-  { id: "#7aa2f7", label: "Indigo" },
+  { id: "#2e9d57", label: "Keyrook Green" },
+  { id: "#ecae1a", label: "Keyrook Yellow" },
+  { id: "#dd4839", label: "Keyrook Red" },
   { id: "#cba6f7", label: "Lavender" },
-  { id: "#3fb950", label: "Emerald" },
-  { id: "#fabd2f", label: "Amber" },
-  { id: "#ff79c6", label: "Rose" },
 ];
 
 export const THEMES = {
+  "keyrook-night": {
+    name: "Keyrook Night",
+    uiScheme: "dark",
+    bg: "#161513",
+    fg: "#faf7f0",
+    cursor: "#99b7f2",
+    selection: "rgba(153, 183, 242, 0.28)",
+    match: "rgba(236, 174, 26, 0.34)",
+    matchActive: "rgba(243, 193, 76, 0.75)",
+    scrollbar: "rgba(250, 247, 240, 0.28)",
+    preeditBg: "#2a2723",
+    preeditFg: "#faf7f0",
+    preeditBorder: "#99b7f2",
+    ui: { bar: "#1f1d1a", surface: "#2a2723", border: "#3d3933", muted: "#a59e91", accent: "#6b94e6" },
+  },
+  "keyrook-paper": {
+    name: "Keyrook Paper",
+    uiScheme: "light",
+    bg: "#faf7f0",
+    fg: "#1e1c19",
+    cursor: "#3465ce",
+    selection: "rgba(52, 101, 206, 0.22)",
+    match: "rgba(236, 174, 26, 0.36)",
+    matchActive: "rgba(200, 146, 21, 0.70)",
+    scrollbar: "rgba(30, 28, 25, 0.26)",
+    preeditBg: "#f2ede3",
+    preeditFg: "#1e1c19",
+    preeditBorder: "#3465ce",
+    ui: { bar: "#f2ede3", surface: "#ffffff", border: "#e5dfd3", muted: "#5a554c", accent: "#2a54af" },
+  },
   dark: {
     name: "ShellZero Dark",
     uiScheme: "dark",
@@ -182,7 +212,18 @@ export const THEMES = {
   },
 };
 
-export const THEME_ORDER = ["dark", "tokyo", "catppuccin", "dracula", "nord", "gruvbox", "solarized", "light"];
+export const THEME_ORDER = [
+  "keyrook-night",
+  "keyrook-paper",
+  "dark",
+  "tokyo",
+  "catppuccin",
+  "dracula",
+  "nord",
+  "gruvbox",
+  "solarized",
+  "light",
+];
 
 const FONT_STACK = [
   '"JetBrains Mono"',

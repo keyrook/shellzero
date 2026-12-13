@@ -65,7 +65,10 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     for (const iconRel of Object.values(m.icons)) {
       assert.ok(fs.existsSync(path.join(ROOT, "extension", iconRel)), `missing ${iconRel}`);
     }
+    assert.equal(m.icons["32"], "icons/icon-32.png", `missing 32px Retina icon in ${name}`);
   }
+  assert.ok(fs.existsSync(path.join(ROOT, "brand/shellzero-mark.svg")));
+  assert.ok(fs.existsSync(path.join(ROOT, "brand/shellzero-mark-512.png")));
   assert.ok(fs.existsSync(path.join(ROOT, "extension/terminal.html")));
   assert.ok(fs.existsSync(path.join(ROOT, "extension/background.js")));
   assert.ok(fs.existsSync(path.join(ROOT, "extension/content/bubble.js")));
@@ -385,7 +388,9 @@ test("Ghostty VT WASM extracts underline styles, RGB underline color, scrollbar,
   const matches = fakeRenderer.findMatchesInSnapshot(snap, "中文");
   assert.equal(matches.length, 1);
   assert.equal(matches[0].endCol - matches[0].startCol + 1, 4); // 2 wide CJK chars = 4 columns!
-  assert.equal(THEME_ORDER.length, 8);
+  assert.equal(THEME_ORDER.length, 10);
+  assert.equal(THEMES["keyrook-night"].bg, "#161513");
+  assert.equal(THEMES["keyrook-paper"].bg, "#faf7f0");
   for (const key of THEME_ORDER) {
     const t = THEMES[key];
     assert.ok(t && t.ui && t.ui.bar && t.ui.surface && t.ui.border && t.ui.muted && t.ui.accent, `theme ${key} missing ui palette`);

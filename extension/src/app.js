@@ -57,7 +57,7 @@ const STARTER_SNIPPETS = [
 const PIN_TAG_COLORS = ["#3fb950", "#58d1eb", "#fabd2f", "#f85149", "#cba6f7"];
 
 const DEFAULT_SETTINGS = {
-  theme: "dark",
+  theme: "keyrook-night",
   accentColor: "",
   fontFamily: "",
   fontSize: 13,

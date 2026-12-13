@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ShellZero — CLI &amp; SSH Terminal</title>
+  <link rel="icon" type="image/png" href="icons/icon-32.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -147,8 +148,17 @@
       <div class="setup-box">
         <div class="setup-top">
           <div>
-            <div class="setup-title">Enable Real Terminal &amp; SSH <span class="setup-badge">10s · once</span></div>
-            <div class="setup-sub">Use real <code>zsh</code> / <code>bash</code> / <code>PowerShell</code> and <code>ssh</code> directly here.</div>
+            <div class="setup-title">
+              <svg class="brand-mark-sm" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22.5 20.6 C41 19.8 59.5 20.2 77.5 20.8 C83.5 21 86.8 24.4 86.5 30.4 C86 43.5 86.2 56.5 86.7 69.6 C87 75.6 83.6 79 77.6 78.8 C59.2 78.1 40.8 78.5 22.4 79.1 C16.4 79.3 13.2 75.9 13.5 69.8 C14 56.8 13.8 43.6 13.3 30.5 C13 24.5 16.5 20.9 22.5 20.6" stroke="#3465CE" stroke-width="9.2"/>
+                <path d="M27.6 37.6 C32.6 41.8 37.8 46 42.6 49.9 C37.6 54 32.4 58.2 27.4 62.4" stroke="#ECAE1A" stroke-width="8.6"/>
+                <path d="M64.1 36.2 C71.1 36 74.2 42.2 74 50.1 C73.8 58 70.6 63.8 63.8 63.6 C56.8 63.4 53.8 57.5 54 49.8 C54.2 42.1 57.2 36.4 64.1 36.2" stroke="#DD4839" stroke-width="8.2"/>
+                <circle cx="64" cy="50" r="4" fill="#2E9D57"/>
+              </svg>
+              <span>Enable Real Terminal &amp; SSH</span>
+              <span class="setup-badge">10s · once</span>
+            </div>
+            <div class="setup-sub">ShellZero by Keyrook — real <code>zsh</code> / <code>bash</code> / <code>PowerShell</code> and <code>ssh</code> directly here.</div>
           </div>
           <button id="btn-setup-dismiss" class="btn" type="button" title="Try Offline Preview">×</button>
         </div>
@@ -431,7 +441,16 @@
   <div id="settings-modal" class="modal-backdrop" hidden>
     <div class="modal modal-wide">
       <div class="modal-header">
-        <strong>Customize ShellZero</strong>
+        <div class="brand-title-row">
+          <svg class="brand-mark-sm" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22.5 20.6 C41 19.8 59.5 20.2 77.5 20.8 C83.5 21 86.8 24.4 86.5 30.4 C86 43.5 86.2 56.5 86.7 69.6 C87 75.6 83.6 79 77.6 78.8 C59.2 78.1 40.8 78.5 22.4 79.1 C16.4 79.3 13.2 75.9 13.5 69.8 C14 56.8 13.8 43.6 13.3 30.5 C13 24.5 16.5 20.9 22.5 20.6" stroke="#3465CE" stroke-width="9.2"/>
+            <path d="M27.6 37.6 C32.6 41.8 37.8 46 42.6 49.9 C37.6 54 32.4 58.2 27.4 62.4" stroke="#ECAE1A" stroke-width="8.6"/>
+            <path d="M64.1 36.2 C71.1 36 74.2 42.2 74 50.1 C73.8 58 70.6 63.8 63.8 63.6 C56.8 63.4 53.8 57.5 54 49.8 C54.2 42.1 57.2 36.4 64.1 36.2" stroke="#DD4839" stroke-width="8.2"/>
+            <circle cx="64" cy="50" r="4" fill="#2E9D57"/>
+          </svg>
+          <strong>Customize ShellZero</strong>
+          <span class="by-keyrook">by Keyrook</span>
+        </div>
         <button id="btn-settings-close" class="icon-btn" type="button" aria-label="Close settings">
           <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
         </button>
@@ -446,7 +465,7 @@
       <!-- Tab 1: Appearance -->
       <section id="stab-appearance" class="settings-pane">
         <div class="field">
-          <span>Color Theme (8 curated palettes)</span>
+          <span>Color Theme (10 curated palettes · incl. Keyrook Night &amp; Paper)</span>
           <div id="theme-grid" class="theme-grid"></div>
         </div>
 

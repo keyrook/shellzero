@@ -63,7 +63,7 @@
 - **Snippets & Macros (`Cmd+Shift+S` / `Ctrl+Shift+S`)**: Save reusable commands with 1-click **Run ↵** or **Paste** mode, instant search filter, and JSON Export/Import
 - **Pinned SSH Servers**: Pin favorite SSH hosts with custom labels and color tags (`Green` / `Cyan` / `Amber` / `Red` / `Purple`), 1-click pin from Quick Reconnect, zero password storage
 - **Export Session Log (`.txt`)**: Save the entire scrollback + active screen output as UTF-8 `.txt` from `⋯` menu
-- **Customize ShellZero Studio (`⋯ → Customize & Settings…`)**: 3-tab live customizer (`Appearance` / `Terminal` / `Floating`) with 8 curated color palettes (Dark, Tokyo Night, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark, Solarized Dark, Light), custom accent color swatches + picker, Nerd Font / monospace picker with live multilingual preview, font size / line height / padding sliders, cursor style (`Block` / `Bar` / `Underline`) & blink toggle, Copy-on-Select, default IME/RAW mode, OSC 52 remote clipboard, floating glass opacity & orb/card size presets, and JSON Export / Import / Reset
+- **Customize ShellZero Studio (`⋯ → Customize & Settings…`)**: 3-tab live customizer (`Appearance` / `Terminal` / `Floating`) with 10 curated color palettes (Keyrook Night, Keyrook Paper, Dark, Tokyo Night, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark, Solarized Dark, Light), Keyrook crayon & custom accent swatches + picker, Nerd Font / monospace picker with live multilingual preview, font size / line height / padding sliders, cursor style (`Block` / `Bar` / `Underline`) & blink toggle, Copy-on-Select, default IME/RAW mode, OSC 52 remote clipboard, floating glass opacity & blur, orb/card size presets & custom W×H, and JSON Export / Import / Reset
 
 ## License
 
