@@ -15,6 +15,11 @@
    - `pkg/session`: Transport-agnostic terminal session tying together VT state, IME/Raw input controller, UTF-8 stream decoder, and pluggable transports (SSH, Mosh, Android local PTY, iOS WASI shell).
    - `capi`: Minimal C ABI bridge (`shellzero.h`) for Swift and Kotlin/JNI consumers.
 
-3. **Native Mobile Layers (Phase 1–3):**
+3. **Browser Extension (`extension/`, Chrome/Edge/Firefox MV3) + `shellzero-host`:**
+   - Uses official prebuilt `ghostty-vt-1.1.0-small.wasm` (855 KB, zero imports) + Retina High-DPI `<canvas>` vector renderer (Box Drawing, Block, Braille, Powerline, Arabic RTL shaping) + self-healing IME pre-edit controller.
+   - `shellzero-host` bridges Native Messaging (and token-protected loopback WebSocket) to real local PTYs on macOS (`zsh`), Ubuntu/Linux (`bash`/`zsh`), and Windows (`pwsh.exe`/`powershell.exe` via ConPTY) plus native SSH2 + `~/.ssh/config`.
+   - Full desktop terminal ergonomics: DSR/DA1/DECRQM Mode 2027 replies, SGR Mouse tracking (`tmux`/`vim`/`btop`), `Cmd+V`/`Cmd+C`/`Cmd+K`/`Cmd +/-/0`, right-click copy/paste.
+
+4. **Native Mobile Layers (Phase 1–3):**
    - **iOS (`ios/`):** Swift + Metal grid renderer + CoreText shaping + `UITextInput` pre-edit overlay + Keychain + in-process WASI local shell.
    - **Android (`android/`):** Kotlin + Hardware Canvas/GLES renderer + TextShaper/HarfBuzz + `InputConnection` pre-edit overlay + Keystore + native local PTY (`nativeLibraryDir`).

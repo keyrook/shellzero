@@ -14,8 +14,9 @@ const decoder = new TextDecoder("utf-8");
 
 export function bytesToBase64(bytes) {
   let bin = "";
-  for (let i = 0; i < bytes.length; i++) {
-    bin += String.fromCharCode(bytes[i]);
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(bin);
 }
@@ -31,11 +32,13 @@ export function base64ToBytes(b64) {
 
 /**
  * Manages a single shared bridge (Native Messaging or WebSocket) to shellzero-host.
+ * Only reports isConnected() === true after a verified hello_ok handshake.
  */
 export class HostBridge {
   constructor(callbacks) {
     this.cb = callbacks; // { onStatus, onHello, onOutput, onOpened, onExit, onError, onHostKeyPrompt }
-    this.mode = "disconnected"; // "native" | "ws" | "disconnected"
+    this.mode = "disconnected"; // "connecting" | "native" | "ws" | "disconnected"
+    this._pendingKind = null;
     this.port = null;
     this.ws = null;
     this.sshHosts = [];
@@ -53,18 +56,23 @@ export class HostBridge {
     try {
       const port = api.runtime.connectNative(NATIVE_HOST_NAME);
       this.port = port;
-      this.mode = "native";
+      this.mode = "connecting";
+      this._pendingKind = "native";
       port.onMessage.addListener((msg) => this._handleMessage(msg));
       port.onDisconnect.addListener(() => {
-        const errMsg = api.runtime.lastError?.message || "Host disconnected";
-        this.port = null;
-        this.mode = "disconnected";
-        this.cb.onStatus?.("disconnected", errMsg);
+        const errMsg = api.runtime.lastError?.message || "Host not installed";
+        if (this.port === port) {
+          this.port = null;
+          this.mode = "disconnected";
+          this._pendingKind = null;
+          this.cb.onStatus?.("disconnected", errMsg);
+        }
       });
-      this.send({ type: "hello" });
+      port.postMessage({ type: "hello" });
       return true;
     } catch (err) {
       this.mode = "disconnected";
+      this._pendingKind = null;
       this.cb.onStatus?.("disconnected", String(err.message || err));
       return false;
     }
@@ -74,14 +82,27 @@ export class HostBridge {
     this.disconnect();
     return new Promise((resolve, reject) => {
       let settled = false;
+      const finish = (fn, arg) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this._helloResolve = null;
+        fn(arg);
+      };
+      const timer = setTimeout(() => {
+        this.disconnect();
+        finish(reject, new Error("Timed out waiting for shellzero-host handshake"));
+      }, 5000);
+
       try {
         const ws = new WebSocket(url);
         this.ws = ws;
+        this.mode = "connecting";
+        this._pendingKind = "ws";
+        this._helloResolve = () => finish(resolve, true);
+
         ws.addEventListener("open", () => {
-          this.mode = "ws";
-          this.send({ type: "hello" });
-          settled = true;
-          resolve(true);
+          ws.send(JSON.stringify({ type: "hello" }));
         });
         ws.addEventListener("message", (ev) => {
           try {
@@ -94,21 +115,18 @@ export class HostBridge {
           if (this.ws === ws) {
             this.ws = null;
             this.mode = "disconnected";
+            this._pendingKind = null;
             this.cb.onStatus?.("disconnected", "WebSocket closed");
           }
-          if (!settled) {
-            settled = true;
-            reject(new Error("WebSocket closed before handshake"));
-          }
+          finish(reject, new Error("WebSocket closed before handshake"));
         });
         ws.addEventListener("error", () => {
-          if (!settled) {
-            settled = true;
-            reject(new Error("WebSocket connection failed"));
-          }
+          finish(reject, new Error("WebSocket connection failed"));
         });
       } catch (err) {
-        reject(err);
+        this.mode = "disconnected";
+        this._pendingKind = null;
+        finish(reject, err);
       }
     });
   }
@@ -127,6 +145,7 @@ export class HostBridge {
       this.ws = null;
     }
     this.mode = "disconnected";
+    this._pendingKind = null;
   }
 
   isConnected() {
@@ -135,8 +154,12 @@ export class HostBridge {
 
   send(msg) {
     if (this.mode === "native" && this.port) {
-      this.port.postMessage(msg);
-      return true;
+      try {
+        this.port.postMessage(msg);
+        return true;
+      } catch {
+        return false;
+      }
     }
     if (this.mode === "ws" && this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
@@ -168,11 +191,18 @@ export class HostBridge {
   _handleMessage(msg) {
     switch (msg.type) {
       case "hello_ok":
+        if (this._pendingKind) {
+          this.mode = this._pendingKind;
+          this._pendingKind = null;
+        }
         this.hostVersion = msg.version || "";
         this.defaultShell = msg.default_shell || "";
         this.sshHosts = Array.isArray(msg.ssh_hosts) ? msg.ssh_hosts : [];
         this.cb.onStatus?.(this.mode, `host v${this.hostVersion}`);
         this.cb.onHello?.(msg);
+        if (this._helloResolve) {
+          this._helloResolve();
+        }
         break;
       case "opened":
         this.cb.onOpened?.(msg.id, msg.kind, msg.label);
@@ -204,15 +234,18 @@ export class PlaygroundSession {
   constructor(onOutput) {
     this.onOutput = onOutput;
     this.line = "";
+    this.hasInteracted = false;
     this.banner();
   }
 
-  _emit(str) {
-    this.onOutput(encoder.encode(str));
+  _promptStr() {
+    return "\x1b[1;38;2;88;209;235mshellzero\x1b[0m \x1b[38;2;139;148;158m(offline)\x1b[0m $ ";
   }
 
-  _prompt() {
-    this._emit("\x1b[1;38;2;88;209;235mshellzero\x1b[0m \x1b[38;2;139;148;158m(offline)\x1b[0m $ ");
+  _emit(str) {
+    if (str) {
+      this.onOutput(encoder.encode(str));
+    }
   }
 
   banner() {
@@ -222,83 +255,75 @@ export class PlaygroundSession {
         "\x1b[1;38;2;88;209;235mShellZero\x1b[0m \x1b[38;2;139;148;158m(libghostty-vt 1.1.0 WASM · Mode 2027 Unicode)\x1b[0m",
         "Type \x1b[1mlang\x1b[0m to test multilingual rendering, \x1b[1mcolors\x1b[0m, \x1b[1mhelp\x1b[0m, or click \x1b[1m+ Connect\x1b[0m for real Local Shell / SSH.",
         "",
-      ].join("\r\n"),
+      ].join("\r\n") + this._promptStr(),
     );
-    this._prompt();
   }
 
   write(bytes) {
-    const str = decoder.decode(bytes);
+    this.hasInteracted = true;
+    // Strip bracketed paste wrappers and normalize CRLF -> LF so large pastes stay fast and clean.
+    let str = decoder.decode(bytes);
+    str = str.replace(/\x1b\[200~/g, "").replace(/\x1b\[201~/g, "").replace(/\r\n/g, "\n");
+
+    let out = "";
     for (const ch of str) {
       if (ch === "\r" || ch === "\n") {
-        this._emit("\r\n");
-        this._run(this.line.trim());
+        out += "\r\n";
+        out += this._run(this.line.trim());
         this.line = "";
-        this._prompt();
+        out += this._promptStr();
       } else if (ch === "\x7f" || ch === "\b") {
         const chars = [...this.line];
         if (chars.length > 0) {
           chars.pop();
           this.line = chars.join("");
-          this._emit("\r\x1b[2K");
-          this._prompt();
-          this._emit(this.line);
+          out += "\r\x1b[2K" + this._promptStr() + this.line;
         }
       } else if (ch === "\x03") {
         this.line = "";
-        this._emit("^C\r\n");
-        this._prompt();
+        out += "^C\r\n" + this._promptStr();
       } else if (ch === "\x0c") {
-        this._emit("\x1b[2J\x1b[H");
-        this._prompt();
-        this._emit(this.line);
+        out += "\x1b[2J\x1b[H" + this._promptStr() + this.line;
       } else if (ch >= " " || ch === "\t") {
         this.line += ch;
-        this._emit(ch);
+        out += ch;
       }
     }
+    this._emit(out);
   }
 
   _run(cmd) {
-    if (!cmd) return;
+    if (!cmd) return "";
     const [head, ...rest] = cmd.split(/\s+/);
     switch (head) {
       case "help":
-        this._emit(
-          [
-            "Built-in offline commands:",
-            "  lang     — render multilingual Unicode test card (VI, CJK, Emoji, Thai, Arabic)",
-            "  colors   — test 24-bit TrueColor gradient & vector box borders",
-            "  echo ... — echo any Unicode / Telex / CJK text back through Ghostty VT",
-            "  clear    — clear screen",
-            "",
-            "For real zsh/bash & SSH2, start shellzero-host or click '+ Connect'.",
-            "",
-          ].join("\r\n"),
-        );
-        break;
+        return [
+          "Built-in offline commands:",
+          "  lang     — render multilingual Unicode test card (VI, CJK, Emoji, Thai, Arabic)",
+          "  colors   — test 24-bit TrueColor gradient & vector box borders",
+          "  echo ... — echo any Unicode / Telex / CJK text back through Ghostty VT",
+          "  clear    — clear screen",
+          "",
+          "For real zsh/bash & SSH2, start shellzero-host or click '+ Connect'.",
+          "",
+        ].join("\r\n");
       case "clear":
-        this._emit("\x1b[2J\x1b[H");
-        break;
+        return "\x1b[2J\x1b[H";
       case "echo":
-        this._emit(rest.join(" ") + "\r\n");
-        break;
+        return rest.join(" ") + "\r\n";
       case "lang":
-        this._emit(
-          [
-            "┌──────────────────────────────────────────────┐",
-            "│ \x1b[1;38;2;88;209;235mShellZero Multilingual Verification Card\x1b[0m     │",
-            "├──────────────────────────────────────────────┤",
-            "│ Tiếng Việt: Nguyễn Thị Mỹ Phượng — ệ ữ ắ ộ ự │",
-            "│ CJK / KR:   中文 / 日本語 / 한국어 OK        │",
-            "│ Emoji ZWJ:  👨‍👩‍👧‍👦 🇻🇳 👍🏽 ❤️‍🔥                     │",
-            "│ Thai/Indic: กี๋ กึ้ ภาษาไทย · नमस्ते          │",
-            "│ Arabic RTL: مرحبا بالعالم 2026 CLI           │",
-            "└──────────────────────────────────────────────┘",
-            "",
-          ].join("\r\n"),
-        );
-        break;
+        return [
+          "┌──────────────────────────────────────────────┐",
+          "│ \x1b[1;38;2;88;209;235mShellZero Multilingual Verification Card\x1b[0m     │",
+          "├──────────────────────────────────────────────┤",
+          "│ Tiếng Việt: Nguyễn Thị Mỹ Phượng — ệ ữ ắ ộ ự │",
+          "│ CJK / KR:   中文 / 日本語 / 한국어 OK        │",
+          "│ Emoji ZWJ:  👨‍👩‍👧‍👦 🇻🇳 👍🏽 ❤️‍🔥                     │",
+          "│ Thai/Indic: กี๋ กึ้ ภาษาไทย · नमस्ते          │",
+          "│ Arabic RTL: مرحبا بالعالم 2026 CLI           │",
+          "└──────────────────────────────────────────────┘",
+          "",
+        ].join("\r\n");
       case "colors": {
         let bar = "";
         for (let i = 0; i < 36; i++) {
@@ -307,11 +332,10 @@ export class PlaygroundSession {
           const b = Math.round(127 + 127 * Math.sin(i * 0.18 + 4.2));
           bar += `\x1b[48;2;${r};${g};${b}m \x1b[0m`;
         }
-        this._emit(`TrueColor 24-bit: ${bar}\r\n`);
-        break;
+        return `TrueColor 24-bit: ${bar}\r\n`;
       }
       default:
-        this._emit(`\x1b[38;2;248;81;73moffline:\x1b[0m command not found: ${head} (type 'help' or connect shellzero-host)\r\n`);
+        return `\x1b[38;2;248;81;73moffline:\x1b[0m command not found: ${head} (type 'help' or connect shellzero-host)\r\n`;
     }
   }
 }

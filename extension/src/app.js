@@ -36,6 +36,10 @@ class ShellZeroApp {
     this.pendingHostKey = null;
   }
 
+  _isModalOpen() {
+    return !$("connect-modal").hidden || !$("hostkey-modal").hidden;
+  }
+
   async init() {
     await this._loadSettings();
     document.documentElement.dataset.theme = this.theme;
@@ -63,6 +67,9 @@ class ShellZeroApp {
         return tab ? tab.term.getMode(MODE_BRACKETED_PASTE, false) : false;
       },
       onCopy: () => this._copySelection(),
+      onClear: () => this._clearActiveScreen(),
+      onZoom: (delta) => this._zoomFont(delta),
+      isModalOpen: () => this._isModalOpen(),
     });
 
     this.bridge = new HostBridge({
@@ -79,22 +86,10 @@ class ShellZeroApp {
     this._bindCanvasEvents(canvas);
     this._setupResizeObserver();
 
-    // Try Native Messaging silently on startup; fall back cleanly to offline playground.
-    const nativeStarted = this.bridge.connectNative();
-    if (!nativeStarted) {
-      this._openPlaygroundTab();
-    } else {
-      // Give Native Host 400ms to answer hello; if not installed yet, show offline playground.
-      setTimeout(() => {
-        if (this.tabs.size === 0) {
-          if (this.bridge.isConnected()) {
-            this._openLocalTab();
-          } else {
-            this._openPlaygroundTab();
-          }
-        }
-      }, 450);
-    }
+    // Open immediately (0ms startup, never blank/frozen). If Native Host answers
+    // hello_ok before the user interacts with Offline Playground, seamlessly switch to Local Shell.
+    this._openPlaygroundTab();
+    this.bridge.connectNative();
   }
 
   async _loadSettings() {
@@ -204,11 +199,15 @@ class ShellZeroApp {
   _sendInputToActive(bytes) {
     const tab = this._activeTab();
     if (!tab || !bytes || bytes.length === 0) return;
-    tab.term.scrollViewport(SCROLL_BOTTOM);
-    if (tab.playground) {
-      tab.playground.write(bytes);
-    } else if (this.bridge.isConnected()) {
-      this.bridge.sendInput(tab.id, bytes);
+    try {
+      tab.term.scrollViewport(SCROLL_BOTTOM);
+      if (tab.playground) {
+        tab.playground.write(bytes);
+      } else if (this.bridge.isConnected()) {
+        this.bridge.sendInput(tab.id, bytes);
+      }
+    } catch (err) {
+      console.error("ShellZero input error:", err);
     }
   }
 
@@ -221,8 +220,15 @@ class ShellZeroApp {
       opt.textContent = `${h.Alias} (${h.User ? h.User + "@" : ""}${h.HostName}:${h.Port || 22})`;
       select.appendChild(opt);
     }
-    if (this.tabs.size === 0) {
-      this._openLocalTab();
+    // If only the untouched initial Offline tab is open, upgrade seamlessly to a real Local Shell.
+    if (this.tabs.size === 1) {
+      const only = this.tabs.values().next().value;
+      if (only && only.kind === "demo" && only.playground && !only.playground.hasInteracted) {
+        only.term.close();
+        this.tabs.delete(only.id);
+        this.activeTabId = null;
+        this._openLocalTab();
+      }
     }
   }
 
@@ -237,7 +243,11 @@ class ShellZeroApp {
   _onRemoteOutput(id, bytes) {
     const tab = this.tabs.get(id);
     if (!tab) return;
-    tab.term.write(bytes);
+    tab.term.write(bytes, (reply) => {
+      if (this.bridge.isConnected()) {
+        this.bridge.sendInput(id, reply);
+      }
+    });
     this._syncTitle(tab);
     if (id === this.activeTabId) {
       this._scheduleRender();
@@ -316,13 +326,17 @@ class ShellZeroApp {
   _renderNow() {
     const tab = this._activeTab();
     if (!tab) return;
-    const snap = tab.term.snapshot();
-    this.lastSnap = snap;
-    const preedit = this.imeState.preedit();
-    this.renderer.render(snap, preedit, this.focused);
-    if (snap.cursor) {
-      const pos = this.renderer.cursorPixelPosition(snap.cursor);
-      this.browserIME.positionAt(pos.x, pos.y, pos.lineHeight);
+    try {
+      const snap = tab.term.snapshot();
+      this.lastSnap = snap;
+      const preedit = this.imeState.preedit();
+      this.renderer.render(snap, preedit, this.focused);
+      if (snap.cursor) {
+        const pos = this.renderer.cursorPixelPosition(snap.cursor);
+        this.browserIME.positionAt(pos.x, pos.y, pos.lineHeight);
+      }
+    } catch (err) {
+      console.error("ShellZero render error:", err);
     }
   }
 
@@ -350,6 +364,36 @@ class ShellZeroApp {
     fit();
   }
 
+  _clearActiveScreen() {
+    const tab = this._activeTab();
+    if (!tab) return;
+    tab.term.write("\x1b[2J\x1b[3J\x1b[H");
+    this._sendInputToActive(new Uint8Array([0x0c])); // Ctrl+L to redraw prompt
+    this._scheduleRender();
+  }
+
+  _zoomFont(delta) {
+    this.fontSize = delta === 0 ? 13 : Math.max(9, Math.min(26, this.fontSize + delta));
+    this.renderer.setFontSize(this.fontSize);
+    this._saveSettings({ fontSize: this.fontSize });
+    const rect = $("terminal-wrap").getBoundingClientRect();
+    const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
+    this.cols = cols;
+    this.rows = rows;
+    for (const tab of this.tabs.values()) {
+      tab.term.resize(cols, rows, cellW, cellH);
+      if (tab.kind === "local" || tab.kind === "ssh") this.bridge.resize(tab.id, cols, rows);
+    }
+    this._scheduleRender();
+    this.browserIME.focus();
+  }
+
+  _sendMouseSGR(btn, col, row, pressed) {
+    const suffix = pressed ? "M" : "m";
+    const seq = `\x1b[<${btn};${col + 1};${row + 1}${suffix}`;
+    this._sendInputToActive(new TextEncoder().encode(seq));
+  }
+
   _copySelection() {
     const text = this.renderer.extractSelectedText(this.lastSnap);
     if (!text) return false;
@@ -359,11 +403,20 @@ class ShellZeroApp {
 
   _bindCanvasEvents(canvas) {
     const wrap = $("terminal-wrap");
+
+    // preventDefault() on mousedown is critical: otherwise Chrome immediately
+    // blurs #ime-input back to document.body after our focus() call!
     wrap.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
+      e.preventDefault();
       this.browserIME.focus();
       const rect = canvas.getBoundingClientRect();
       const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+      const tab = this._activeTab();
+      if (tab && !e.shiftKey && tab.term.isMouseTracking()) {
+        this._sendMouseSGR(0, pos.col, pos.row, true);
+        return;
+      }
       this.draggingSelection = true;
       this.renderer.setSelection({
         startCol: pos.col,
@@ -372,6 +425,29 @@ class ShellZeroApp {
         endRow: pos.row,
       });
       this._scheduleRender();
+    });
+
+    // Right-click inside terminal: copy selection if active, otherwise paste clipboard
+    // (standard desktop terminal / PowerShell ergonomics).
+    wrap.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      this.browserIME.focus();
+      if (this._copySelection()) {
+        this.renderer.setSelection(null);
+        this._scheduleRender();
+      } else {
+        this.browserIME.pasteFromClipboard();
+      }
+    });
+
+    wrap.addEventListener("click", () => {
+      this.browserIME.focus();
+    });
+
+    window.addEventListener("focus", () => {
+      if (!this._isModalOpen()) {
+        this.browserIME.focus();
+      }
     });
 
     window.addEventListener("mousemove", (e) => {
@@ -386,7 +462,14 @@ class ShellZeroApp {
       }
     });
 
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", (e) => {
+      const tab = this._activeTab();
+      if (tab && !this.draggingSelection && !e.shiftKey && e.button === 0 && tab.term.isMouseTracking()) {
+        const rect = canvas.getBoundingClientRect();
+        const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+        this._sendMouseSGR(0, pos.col, pos.row, false);
+        return;
+      }
       if (!this.draggingSelection) return;
       this.draggingSelection = false;
       const sel = this.renderer.selection;
@@ -394,6 +477,7 @@ class ShellZeroApp {
         this.renderer.setSelection(null);
         this._scheduleRender();
       }
+      this.browserIME.focus();
     });
 
     wrap.addEventListener(
@@ -402,6 +486,12 @@ class ShellZeroApp {
         const tab = this._activeTab();
         if (!tab) return;
         e.preventDefault();
+        if (!e.shiftKey && tab.term.isMouseTracking()) {
+          const rect = canvas.getBoundingClientRect();
+          const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+          this._sendMouseSGR(e.deltaY > 0 ? 65 : 64, pos.col, pos.row, true);
+          return;
+        }
         const delta = e.deltaY > 0 ? 3 : -3;
         tab.term.scrollViewport(SCROLL_DELTA, delta);
         this._scheduleRender();
@@ -426,11 +516,17 @@ class ShellZeroApp {
 
   _showConnectModal(pane = "local") {
     $("connect-modal").hidden = false;
+    $("ws-error").textContent = "";
     for (const btn of document.querySelectorAll(".modal-tab")) {
       btn.classList.toggle("active", btn.dataset.pane === pane);
     }
     for (const el of document.querySelectorAll(".modal-pane")) {
       el.hidden = el.id !== `pane-${pane}`;
+    }
+    if (pane === "host") {
+      setTimeout(() => $("ws-url").focus(), 0);
+    } else if (pane === "ssh") {
+      setTimeout(() => $("ssh-host").focus(), 0);
     }
   }
 
@@ -448,7 +544,15 @@ class ShellZeroApp {
   }
 
   _bindUI() {
-    $("btn-new").addEventListener("click", () => this._showConnectModal(this.bridge.isConnected() ? "local" : "host"));
+    // "+" opens a new real local shell tab immediately when host is connected (just like desktop Terminal).
+    $("btn-new").addEventListener("click", () => {
+      if (this.bridge.isConnected()) {
+        this._openLocalTab();
+      } else {
+        this._showConnectModal("host");
+      }
+    });
+    $("btn-ssh").addEventListener("click", () => this._showConnectModal(this.bridge.isConnected() ? "ssh" : "host"));
     $("host-status").addEventListener("click", () => this._showConnectModal("host"));
     $("btn-modal-close").addEventListener("click", () => this._hideConnectModal());
 
@@ -515,6 +619,7 @@ class ShellZeroApp {
     $("btn-hk-cancel").addEventListener("click", () => {
       $("hostkey-modal").hidden = true;
       this.pendingHostKey = null;
+      this.browserIME.focus();
     });
 
     $("btn-hk-trust").addEventListener("click", () => {
@@ -531,6 +636,7 @@ class ShellZeroApp {
           rows: this.rows,
         });
       }
+      this.browserIME.focus();
     });
 
     // IME Compose <-> Raw toggle
@@ -544,23 +650,8 @@ class ShellZeroApp {
     });
 
     // Font size controls
-    const updateFont = (delta) => {
-      this.fontSize = Math.max(9, Math.min(26, this.fontSize + delta));
-      this.renderer.setFontSize(this.fontSize);
-      this._saveSettings({ fontSize: this.fontSize });
-      const rect = $("terminal-wrap").getBoundingClientRect();
-      const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
-      this.cols = cols;
-      this.rows = rows;
-      for (const tab of this.tabs.values()) {
-        tab.term.resize(cols, rows, cellW, cellH);
-        if (tab.kind === "local" || tab.kind === "ssh") this.bridge.resize(tab.id, cols, rows);
-      }
-      this._scheduleRender();
-      this.browserIME.focus();
-    };
-    $("btn-font-dec").addEventListener("click", () => updateFont(-1));
-    $("btn-font-inc").addEventListener("click", () => updateFont(1));
+    $("btn-font-dec").addEventListener("click", () => this._zoomFont(-1));
+    $("btn-font-inc").addEventListener("click", () => this._zoomFont(1));
 
     // Theme toggle
     $("btn-theme").addEventListener("click", () => {

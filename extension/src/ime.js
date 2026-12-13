@@ -6,7 +6,10 @@
  *     sent to the PTY; text stays in the pre-edit overlay rendered at cursor.
  *   - On commit (compositionend / direct input), text is normalized to UTF-8 NFC
  *     so macOS/Linux shells and readline receive canonical diacritics.
- *   - Supports 1-click toggle between Compose mode and Raw key mode (for vim).
+ *   - Self-heals aborted compositions (on blur, paste, Enter/Esc/Backspace, or
+ *     non-composing input events) so the terminal can NEVER deadlock.
+ *   - Supports document-level paste + auto-refocus so Cmd+V / Ctrl+Shift+V and
+ *     typing always work in Chrome Side Panel and Full Tab.
  */
 
 export const INPUT_MODE_COMPOSE = "compose";
@@ -37,6 +40,11 @@ export class IMEState {
       return flushed;
     }
     return null;
+  }
+
+  resetComposition() {
+    this.isComposing = false;
+    this.preeditText = "";
   }
 
   compositionStart() {
@@ -81,6 +89,8 @@ export class IMEState {
   }
 
   encodePaste(text, bracketedPaste) {
+    // Any paste immediately ends any stale composition state so typing never locks up.
+    this.resetComposition();
     if (!text) return null;
     const norm = this.normalizeNFC ? text.normalize("NFC") : text;
     if (bracketedPaste) {
@@ -120,16 +130,20 @@ export class IMEState {
     switch (key) {
       case "Enter":
         consumeSticky();
+        this.resetComposition();
         return encoder.encode(alt ? "\x1b\r" : "\r");
       case "Backspace":
         consumeSticky();
+        this.resetComposition();
         return encoder.encode(alt ? "\x1b\x7f" : "\x7f");
       case "Tab":
         consumeSticky();
+        this.resetComposition();
         if (shift) return encoder.encode("\x1b[Z");
         return encoder.encode("\t");
       case "Escape":
         consumeSticky();
+        this.resetComposition();
         return encoder.encode("\x1b");
       case "ArrowUp":
         consumeSticky();
@@ -209,6 +223,7 @@ export class IMEState {
     // Ctrl+key combinations (A..Z, [, \, ], ^, _, Space)
     if (ctrl && key && key.length === 1) {
       consumeSticky();
+      this.resetComposition();
       const ch = key.toLowerCase();
       const code = ch.charCodeAt(0);
       if (code >= 97 && code <= 122) {
@@ -226,12 +241,14 @@ export class IMEState {
     // Alt+printable key -> ESC prefix
     if (alt && key && key.length === 1) {
       consumeSticky();
+      this.resetComposition();
       return encoder.encode(`\x1b${key}`);
     }
 
     // In Raw mode, forward single ASCII printable keys directly on keydown
     // without waiting for IME composition (ideal for vim Normal mode).
     if (this.mode === INPUT_MODE_RAW && key && key.length === 1 && key.charCodeAt(0) < 0x80) {
+      this.resetComposition();
       return encoder.encode(key);
     }
 
@@ -244,6 +261,12 @@ export class IMEState {
   }
 }
 
+function isOtherFormControl(el, imeEl) {
+  if (!el || el === imeEl) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+}
+
 /**
  * Binds an IMEState instance to a hidden <textarea> positioned over the
  * active terminal cursor cell for native browser IME (Telex/VNI/CJK/Hangul).
@@ -252,13 +275,18 @@ export class BrowserIME {
   constructor(textarea, state, callbacks) {
     this.el = textarea;
     this.state = state;
-    this.cb = callbacks; // { onData(Uint8Array), onPreeditChange(), getAppCursorKeys(), getBracketedPaste(), onCopy() }
+    // callbacks: { onData, onPreeditChange, onStickyChange, getAppCursorKeys, getBracketedPaste, onCopy, isModalOpen }
+    this.cb = callbacks;
     this._suppressNextInput = false;
+    this._lastPasteHandledAt = 0;
     this._bind();
   }
 
   focus() {
-    this.el.focus({ preventScroll: true });
+    if (this.cb.isModalOpen?.()) return;
+    if (document.activeElement !== this.el) {
+      this.el.focus({ preventScroll: true });
+    }
   }
 
   positionAt(xPx, yPx, lineHeightPx) {
@@ -271,6 +299,34 @@ export class BrowserIME {
     if (bytes && bytes.length > 0 && this.cb.onData) {
       this.cb.onData(bytes);
     }
+  }
+
+  _handlePasteText(text) {
+    this.state.resetComposition();
+    this.el.value = "";
+    this._suppressNextInput = true;
+    queueMicrotask(() => {
+      this._suppressNextInput = false;
+    });
+    if (text) {
+      const out = this.state.encodePaste(text, Boolean(this.cb.getBracketedPaste?.()));
+      this._emit(out);
+    }
+    this.cb.onPreeditChange?.();
+    this.focus();
+  }
+
+  pasteFromClipboard() {
+    if (!navigator.clipboard?.readText) return;
+    navigator.clipboard
+      .readText()
+      .then((txt) => {
+        if (txt) {
+          this._lastPasteHandledAt = performance.now();
+          this._handlePasteText(txt);
+        }
+      })
+      .catch(() => {});
   }
 
   _bind() {
@@ -300,8 +356,22 @@ export class BrowserIME {
       this.cb.onPreeditChange?.();
     });
 
+    this.el.addEventListener("blur", () => {
+      // Self-heal if browser aborts IME composition without firing compositionend.
+      if (this.state.isComposing || this.state.preeditText) {
+        this.state.resetComposition();
+        this.el.value = "";
+        this.cb.onPreeditChange?.();
+      }
+    });
+
     this.el.addEventListener("input", (e) => {
-      if (this.state.isComposing || e.isComposing) return;
+      if (e.isComposing) return;
+      // Self-heal stale composition state when browser emits a non-composing input event.
+      if (this.state.isComposing) {
+        this.state.resetComposition();
+        this.cb.onPreeditChange?.();
+      }
       if (this._suppressNextInput) {
         this._suppressNextInput = false;
         this.el.value = "";
@@ -314,16 +384,76 @@ export class BrowserIME {
       this._emit(out);
     });
 
-    this.el.addEventListener("keydown", (e) => {
-      // Ctrl+Shift+C / Cmd+C copies terminal selection when present.
-      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && e.key.toLowerCase() === "c") {
+    // Document-level paste handler ensures Cmd+V / Ctrl+Shift+V ALWAYS works in
+    // Chrome Side Panel even if focus temporarily drifted to document.body.
+    document.addEventListener("paste", (e) => {
+      if (this.cb.isModalOpen?.() || isOtherFormControl(document.activeElement, this.el)) {
+        return;
+      }
+      const now = performance.now();
+      if (now - this._lastPasteHandledAt < 30) {
+        e.preventDefault();
+        return;
+      }
+      this._lastPasteHandledAt = now;
+      e.preventDefault();
+      const text = e.clipboardData?.getData("text/plain") || "";
+      this._handlePasteText(text);
+    });
+
+    // Document-level keydown auto-refocuses #ime-input if focus drifted away
+    // from the terminal (and no modal/form field is open).
+    document.addEventListener("keydown", (e) => {
+      if (this.cb.isModalOpen?.() || isOtherFormControl(document.activeElement, this.el)) {
+        return;
+      }
+      if (document.activeElement !== this.el) {
+        this.focus();
+      }
+
+      const keyLower = (e.key || "").toLowerCase();
+
+      // Cmd+C / Ctrl+Shift+C copies terminal selection when present.
+      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "c") {
         if (this.cb.onCopy?.()) {
           e.preventDefault();
           return;
         }
       }
-      // Ctrl+Shift+V lets browser paste event handle clipboard.
-      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && e.key.toLowerCase() === "v") {
+
+      // Cmd+K clears screen like macOS Terminal / Ghostty.
+      if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "k") {
+        e.preventDefault();
+        this.cb.onClear?.();
+        return;
+      }
+
+      // Cmd+= / Cmd+- / Cmd+0 zooms font size like desktop terminals.
+      if (e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
+        e.preventDefault();
+        this.cb.onZoom?.(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
+        return;
+      }
+
+      // Cmd+V / Ctrl+Shift+V: let native document paste fire first; if Chrome Side Panel
+      // swallows the native paste event, fall back to navigator.clipboard.readText().
+      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "v") {
+        this.state.resetComposition();
+        this.cb.onPreeditChange?.();
+        const before = this._lastPasteHandledAt;
+        setTimeout(() => {
+          if (this._lastPasteHandledAt === before && navigator.clipboard?.readText) {
+            navigator.clipboard
+              .readText()
+              .then((txt) => {
+                if (txt && this._lastPasteHandledAt === before) {
+                  this._lastPasteHandledAt = performance.now();
+                  this._handlePasteText(txt);
+                }
+              })
+              .catch(() => {});
+          }
+        }, 40);
         return;
       }
 
@@ -332,16 +462,9 @@ export class BrowserIME {
         e.preventDefault();
         this.el.value = "";
         this._emit(encoded);
+        this.cb.onPreeditChange?.();
         this.cb.onStickyChange?.();
       }
-    });
-
-    this.el.addEventListener("paste", (e) => {
-      e.preventDefault();
-      const text = e.clipboardData?.getData("text/plain") || "";
-      const out = this.state.encodePaste(text, Boolean(this.cb.getBracketedPaste?.()));
-      this.el.value = "";
-      this._emit(out);
     });
   }
 }

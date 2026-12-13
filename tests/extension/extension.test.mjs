@@ -13,6 +13,7 @@ import {
   STYLE_BOLD,
 } from "../../extension/src/ghostty-wasm.js";
 import { IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
+import { HostBridge, PlaygroundSession } from "../../extension/src/transport.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -134,6 +135,42 @@ test("Browser IMEState handles Vietnamese Telex pre-edit, NFC commit, Raw mode, 
   const flushed = ime.setMode(INPUT_MODE_RAW);
   assert.equal(new TextDecoder().decode(flushed), "Việt".normalize("NFC"));
   assert.equal(new TextDecoder().decode(ime.encodeKey({ key: "j" })), "j");
+
+  // Regression: paste or Enter mid-composition must reset isComposing so typing never freezes.
+  ime.setMode("compose");
+  ime.compositionStart();
+  ime.compositionUpdate("ắ");
+  assert.equal(ime.isComposing, true);
+  ime.encodePaste("echo Phượng\r\n", false);
+  assert.equal(ime.isComposing, false);
+  assert.equal(ime.preedit().active, false);
+
+  ime.compositionStart();
+  ime.compositionUpdate("a");
+  ime.encodeKey({ key: "Enter" });
+  assert.equal(ime.isComposing, false);
+});
+
+test("Ghostty VT WASM answers DSR/DA1/DECRQM Mode 2027 queries & Playground handles CRLF/bracketed paste", () => {
+  const replies = [];
+  const t = vt.createTerminal(80, 24);
+  t.write("Hello\x1b[6n\x1b[c\x1b[?2027$p", (r) => replies.push(new TextDecoder().decode(r)));
+  assert.deepEqual(replies, ["\x1b[1;6R", "\x1b[?62;22c", "\x1b[?2027;1$y"]);
+  t.close();
+
+  // HostBridge must stay disconnected until hello_ok completes.
+  const bridge = new HostBridge({});
+  assert.equal(bridge.isConnected(), false);
+
+  // PlaygroundSession strips bracketed paste & handles CRLF without double-executing.
+  const chunks = [];
+  const pg = new PlaygroundSession((b) => chunks.push(new TextDecoder().decode(b)));
+  chunks.length = 0;
+  pg.write(new TextEncoder().encode("\x1b[200~echo Xin chào Phượng\r\n\x1b[201~"));
+  const joined = chunks.join("");
+  assert.ok(joined.includes("Xin chào Phượng"));
+  assert.ok(!joined.includes("200~"));
+  assert.equal(chunks.length, 1, "PlaygroundSession should batch pasted output into 1 emit");
 });
 
 function getFreePort() {

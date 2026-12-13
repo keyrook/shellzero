@@ -11,6 +11,10 @@ const RESULT_OUT_OF_SPACE = -3;
 // DEC Private Modes
 export const MODE_CURSOR_KEYS = 1;
 export const MODE_CURSOR_VISIBLE = 25;
+export const MODE_MOUSE_NORMAL = 1000;
+export const MODE_MOUSE_BUTTON = 1002;
+export const MODE_MOUSE_ANY = 1003;
+export const MODE_MOUSE_SGR = 1006;
 export const MODE_ALT_SCREEN = 1049;
 export const MODE_BRACKETED_PASTE = 2004;
 export const MODE_SYNCHRONIZED_OUTPUT = 2026;
@@ -239,7 +243,13 @@ export class GhosttyTerminal {
     if (this.closed) throw new Error("GhosttyTerminal is closed");
   }
 
-  write(data) {
+  /**
+   * Feeds raw VT/UTF-8 bytes into libghostty-vt. When onReply is provided,
+   * responds immediately to standard desktop terminal queries (CSI 6n DSR,
+   * CSI 5n status, CSI c DA1, CSI >c DA2, DECRQM ?mode$p) so shells like zsh,
+   * fish, PowerShell, nvim, tmux, and AI CLIs never stall waiting for a reply.
+   */
+  write(data, onReply = null) {
     this._ensureOpen();
     const bytes = typeof data === "string" ? encoder.encode(data) : data;
     if (!bytes || bytes.length === 0) return;
@@ -250,6 +260,63 @@ export class GhosttyTerminal {
     } finally {
       this.vt._free(ptr, bytes.length);
     }
+    if (onReply) {
+      this._scanAndReplyQueries(bytes, onReply);
+    }
+  }
+
+  _scanAndReplyQueries(bytes, onReply) {
+    // Fast path: bail immediately if chunk contains no ESC (0x1b).
+    if (!bytes.includes(0x1b)) return;
+    const text = decoder.decode(bytes);
+    // Match CSI queries: DSR (5n / 6n), DA1 (c / 0c), DA2 (>c / >0c), DECRQM (?N$p)
+    const re = /\x1b\[(\?(\d+)\$p|>0?c|0?c|5n|6n)/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const seq = m[1];
+      if (seq === "6n") {
+        const cur = this.cursor();
+        onReply(encoder.encode(`\x1b[${cur.y + 1};${cur.x + 1}R`));
+      } else if (seq === "5n") {
+        onReply(encoder.encode("\x1b[0n"));
+      } else if (seq === "c" || seq === "0c") {
+        // VT220 with ANSI color & UTF-8 capability
+        onReply(encoder.encode("\x1b[?62;22c"));
+      } else if (seq === ">c" || seq === ">0c") {
+        // Secondary DA: xterm-compatible ShellZero 1.1.0
+        onReply(encoder.encode("\x1b[>1;110;0c"));
+      } else if (m[2]) {
+        const modeNum = parseInt(m[2], 10);
+        const supported =
+          modeNum === MODE_GRAPHEME_CLUSTER ||
+          modeNum === MODE_SYNCHRONIZED_OUTPUT ||
+          modeNum === MODE_BRACKETED_PASTE ||
+          modeNum === MODE_CURSOR_KEYS ||
+          modeNum === MODE_CURSOR_VISIBLE ||
+          modeNum === MODE_ALT_SCREEN ||
+          modeNum === MODE_MOUSE_NORMAL ||
+          modeNum === MODE_MOUSE_BUTTON ||
+          modeNum === MODE_MOUSE_ANY ||
+          modeNum === MODE_MOUSE_SGR;
+        if (!supported) {
+          onReply(encoder.encode(`\x1b[?${modeNum};0$y`));
+        } else {
+          const isSet = this.getMode(modeNum, false);
+          onReply(encoder.encode(`\x1b[?${modeNum};${isSet ? 1 : 2}$y`));
+        }
+      }
+    }
+  }
+
+  /**
+   * Returns true if the remote TUI (tmux, vim, btop) has requested mouse tracking.
+   */
+  isMouseTracking() {
+    return (
+      this.getMode(MODE_MOUSE_NORMAL, false) ||
+      this.getMode(MODE_MOUSE_BUTTON, false) ||
+      this.getMode(MODE_MOUSE_ANY, false)
+    );
   }
 
   resize(cols, rows, cellWidthPx = 10, cellHeightPx = 20) {
