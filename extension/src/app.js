@@ -558,6 +558,7 @@ class ShellZeroApp {
         const api = globalThis.chrome || globalThis.browser;
         if (api?.sidePanel && api?.tabs?.getCurrent) {
           api.tabs.getCurrent((tab) => {
+            void api.runtime?.lastError;
             this.isSidePanel = !tab;
           });
         }
@@ -764,7 +765,7 @@ class ShellZeroApp {
   _saveSettings(patch) {
     try {
       const api = globalThis.chrome || globalThis.browser;
-      api?.storage?.local?.set(patch);
+      api?.storage?.local?.set?.(patch)?.catch?.(() => {});
     } catch {}
   }
 
@@ -1541,7 +1542,12 @@ class ShellZeroApp {
     try {
       let openerWinId = null;
       if (api.tabs?.getCurrent) {
-        const selfTab = await new Promise((resolve) => api.tabs.getCurrent((t) => resolve(t || null)));
+        const selfTab = await new Promise((resolve) =>
+          api.tabs.getCurrent((t) => {
+            void api.runtime?.lastError;
+            resolve(t || null);
+          }),
+        );
         openerWinId = selfTab?.windowId ?? null;
       }
       const wins = await api.windows.getAll({ populate: false });

@@ -62,6 +62,7 @@ export class HostBridge {
       this._pendingKind = "native";
       port.onMessage.addListener((msg) => this._handleMessage(msg));
       port.onDisconnect.addListener(() => {
+        void api.runtime?.lastError;
         if (this.port === port) {
           this.port = null;
           this._isSharedHub = false;

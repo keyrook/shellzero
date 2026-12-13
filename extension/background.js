@@ -16,11 +16,26 @@ const BUBBLE_SCRIPT_ID = "shellzero-bubble-script";
 const BUBBLE_ORIGINS = ["http://*/*", "https://*/*"];
 const MAX_SESSION_BUFFER_BYTES = 131072; // 128 KiB ring buffer per live bubble session
 
+function isInjectableUrl(url) {
+  if (typeof url !== "string" || !/^https?:\/\//i.test(url)) return false;
+  if (/^https?:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com|microsoftedge\.microsoft\.com\/addons)/i.test(url)) {
+    return false;
+  }
+  return true;
+}
+
+function safeTabsSendMessage(tabId, msg) {
+  if (!tabId || !api?.tabs?.sendMessage) return;
+  try {
+    Promise.resolve(api.tabs.sendMessage(tabId, msg)).catch(() => {});
+  } catch {}
+}
+
 if (api?.sidePanel?.setPanelBehavior) {
   api.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 } else if (api?.action?.onClicked) {
   api.action.onClicked.addListener(() => {
-    api.tabs.create({ url: api.runtime.getURL("terminal.html?view=tab") });
+    api.tabs.create({ url: api.runtime.getURL("terminal.html?view=tab") }).catch?.(() => {});
   });
 }
 
@@ -72,8 +87,8 @@ function broadcastToBubbleClients(msg) {
 async function notifyActiveTabActivity() {
   try {
     const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-    if (tab?.id) {
-      api.tabs.sendMessage(tab.id, { type: "bubble_activity", active: true }).catch?.(() => {});
+    if (tab?.id && !tab.discarded && isInjectableUrl(tab.url)) {
+      safeTabsSendMessage(tab.id, { type: "bubble_activity", active: true });
     }
   } catch {}
 }
@@ -112,8 +127,8 @@ function ensureHubNativeConnected() {
     });
 
     port.onDisconnect.addListener(() => {
+      const errMsg = api.runtime?.lastError?.message || "Host not installed";
       if (hub.port !== port) return;
-      const errMsg = api.runtime.lastError?.message || "Host not installed";
       hub.port = null;
       hub.mode = "disconnected";
       hub.detail = errMsg;
@@ -227,6 +242,7 @@ api?.runtime?.onConnect?.addListener((port) => {
   hub.clients.add(port);
 
   port.onDisconnect.addListener(() => {
+    void api.runtime?.lastError;
     hub.clients.delete(port);
   });
 
@@ -328,13 +344,19 @@ async function syncBubbleRegistration(enabled, openActiveTab = false) {
 
   if (!enabled) {
     try {
-      await api.scripting.unregisterContentScripts({ ids: [BUBBLE_SCRIPT_ID] });
+      const existing = await api.scripting.getRegisteredContentScripts({ ids: [BUBBLE_SCRIPT_ID] });
+      if (existing && existing.length > 0) {
+        await api.scripting.unregisterContentScripts({ ids: [BUBBLE_SCRIPT_ID] });
+      }
     } catch {}
     try {
-      const tabs = await api.tabs.query({});
-      for (const t of tabs) {
-        if (t.id) {
-          api.tabs.sendMessage(t.id, { type: "bubble_set_enabled", enabled: false }).catch?.(() => {});
+      const permitted = await hasBubbleHostPermission();
+      if (permitted) {
+        const tabs = await api.tabs.query({});
+        for (const t of tabs) {
+          if (t.id && !t.discarded && isInjectableUrl(t.url)) {
+            safeTabsSendMessage(t.id, { type: "bubble_set_enabled", enabled: false });
+          }
         }
       }
     } catch {}
@@ -362,22 +384,20 @@ async function syncBubbleRegistration(enabled, openActiveTab = false) {
 
   try {
     const tabs = await api.tabs.query({ currentWindow: true });
-    let activeId = null;
+    let activeInjected = false;
     for (const t of tabs) {
-      if (!t.id) continue;
-      if (t.active) activeId = t.id;
+      if (!t.id || t.discarded || !isInjectableUrl(t.url)) continue;
       const injected = await injectBubbleIntoTab(t.id);
       if (injected) {
-        api.tabs
-          .sendMessage(t.id, {
-            type: "bubble_set_enabled",
-            enabled: true,
-            open: Boolean(openActiveTab && t.active),
-          })
-          .catch?.(() => {});
+        if (t.active) activeInjected = true;
+        safeTabsSendMessage(t.id, {
+          type: "bubble_set_enabled",
+          enabled: true,
+          open: Boolean(openActiveTab && t.active),
+        });
       }
     }
-    return Boolean(activeId);
+    return activeInjected;
   } catch {
     return false;
   }
@@ -436,24 +456,40 @@ async function closeSidePanelCleanly() {
   } catch {}
 }
 
+let _registeringMenus = false;
 function registerContextMenus() {
-  if (!api?.contextMenus) return;
+  if (!api?.contextMenus || _registeringMenus) return;
+  _registeringMenus = true;
+  const ignoreErr = () => {
+    void api.runtime?.lastError;
+  };
   api.contextMenus.removeAll(() => {
-    api.contextMenus.create({
-      id: "shellzero-bubble",
-      title: "Toggle Floating Bubble (Web Pages)",
-      contexts: ["action"],
-    });
-    api.contextMenus.create({
-      id: "shellzero-float",
-      title: "Float Always-on-Top Window (All Apps)",
-      contexts: ["action"],
-    });
-    api.contextMenus.create({
-      id: "shellzero-tab",
-      title: "Open in Full Tab",
-      contexts: ["action"],
-    });
+    void api.runtime?.lastError;
+    _registeringMenus = false;
+    api.contextMenus.create(
+      {
+        id: "shellzero-bubble",
+        title: "Toggle Floating Bubble (Web Pages)",
+        contexts: ["action"],
+      },
+      ignoreErr,
+    );
+    api.contextMenus.create(
+      {
+        id: "shellzero-float",
+        title: "Float Always-on-Top Window (All Apps)",
+        contexts: ["action"],
+      },
+      ignoreErr,
+    );
+    api.contextMenus.create(
+      {
+        id: "shellzero-tab",
+        title: "Open in Full Tab",
+        contexts: ["action"],
+      },
+      ignoreErr,
+    );
   });
 }
 
@@ -521,9 +557,9 @@ api?.contextMenus?.onClicked?.addListener(async (info, tab) => {
       await syncBubbleRegistration(next, next);
     } catch {}
   } else if (info.menuItemId === "shellzero-float") {
-    openFloatingLauncher(tab?.id);
+    openFloatingLauncher(tab?.id).catch?.(() => {});
   } else if (info.menuItemId === "shellzero-tab") {
-    api.tabs.create({ url: api.runtime.getURL("terminal.html?view=tab") });
+    api.tabs.create({ url: api.runtime.getURL("terminal.html?view=tab") }).catch?.(() => {});
   }
 });
 

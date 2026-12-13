@@ -176,9 +176,33 @@
     sizeHudEl?.classList.add("sz-hidden");
   }
 
-  function saveLayout(patch) {
+  function isExtAlive() {
     try {
-      api.storage?.local?.set?.(patch);
+      return Boolean(api?.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+
+  function safeSendRuntime(msg) {
+    if (!isExtAlive()) {
+      enabled = false;
+      unmountDOM();
+      return;
+    }
+    try {
+      const p = api.runtime.sendMessage(msg);
+      p?.catch?.(() => {});
+    } catch {
+      enabled = false;
+      unmountDOM();
+    }
+  }
+
+  function saveLayout(patch) {
+    if (!isExtAlive()) return;
+    try {
+      api.storage?.local?.set?.(patch)?.catch?.(() => {});
     } catch {}
   }
 
@@ -503,7 +527,7 @@
     closeBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
     closeBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      api.runtime.sendMessage({ type: "bubble_set_global", enabled: false }).catch?.(() => {});
+      safeSendRuntime({ type: "bubble_set_global", enabled: false });
     });
 
     // Smooth pointer-capture drag + magnetic left/right edge snap on the circular orb.
@@ -724,7 +748,7 @@
         setOpen(false);
         break;
       case "bubble_hide":
-        api.runtime.sendMessage({ type: "bubble_set_global", enabled: false }).catch?.(() => {});
+        safeSendRuntime({ type: "bubble_set_global", enabled: false });
         break;
       case "bubble_drag_start": {
         if (!panelEl) return;
@@ -830,7 +854,7 @@
 
   // React to background messages (toggle, activity pulse).
   api.runtime.onMessage.addListener((msg) => {
-    if (!msg || !msg.type) return;
+    if (!isExtAlive() || !msg || !msg.type) return;
     if (msg.type === "bubble_set_enabled") {
       if (msg.enabled) {
         enableAndMount(Boolean(msg.open));
@@ -847,7 +871,7 @@
 
   // Sync orb side/position and enable state across tabs automatically.
   api.storage?.onChanged?.addListener((changes, area) => {
-    if (area !== "local") return;
+    if (!isExtAlive() || area !== "local") return;
     if (changes.bubbleEnabled) {
       if (changes.bubbleEnabled.newValue) {
         enableAndMount(false);
