@@ -19,8 +19,8 @@
   if (!api?.runtime?.id) return;
 
   const EXT_ORIGIN = new URL(api.runtime.getURL("")).origin;
-  const ORB_SIZE = 48;
-  const EDGE_GAP = 18;
+  const ORB_SIZE = 54;
+  const EDGE_GAP = 20;
 
   let host = null;
   let shadow = null;
@@ -36,8 +36,8 @@
 
   let orbSide = "right"; // "left" | "right"
   let orbYRatio = 0.78;
-  let panelW = 540;
-  let panelH = 360;
+  let panelW = 680;
+  let panelH = 440;
   let panelX = null;
   let panelY = null;
 
@@ -192,17 +192,17 @@
         transform: scale(1.04);
       }
       .sz-orb svg {
-        width: 22px;
-        height: 22px;
+        width: 24px;
+        height: 24px;
         pointer-events: none;
       }
 
       .sz-dot {
         position: absolute;
-        right: 2px;
-        bottom: 2px;
-        width: 10px;
-        height: 10px;
+        right: 3px;
+        bottom: 3px;
+        width: 11px;
+        height: 11px;
         border-radius: 50%;
         background: #3fb950;
         border: 2px solid #0e1116;
@@ -220,15 +220,15 @@
 
       .sz-orb-close {
         position: absolute;
-        top: -5px;
-        right: -5px;
-        width: 18px;
-        height: 18px;
+        top: -6px;
+        right: -6px;
+        width: 22px;
+        height: 22px;
         border-radius: 50%;
         border: 1px solid #30363d;
         background: #1c2128;
-        color: #8b949e;
-        font-size: 12px;
+        color: #c9d1d9;
+        font-size: 14px;
         line-height: 1;
         display: flex;
         align-items: center;
@@ -469,9 +469,9 @@
         break;
       case "bubble_toggle_size": {
         if (!panelEl) return;
-        const expanded = panelW > 680;
-        panelW = expanded ? 540 : 820;
-        panelH = expanded ? 360 : 500;
+        const expanded = panelW > 780;
+        panelW = expanded ? 680 : 920;
+        panelH = expanded ? 440 : 580;
         applyPanelBounds();
         saveLayout({ bubblePanelW: panelW, bubblePanelH: panelH });
         break;

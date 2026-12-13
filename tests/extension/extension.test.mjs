@@ -73,6 +73,7 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "btn-more",
     "more-menu",
     "btn-bubble",
+    "btn-bubble-close",
     "btn-menu-bubble",
     "btn-pip-collapse",
     "btn-pip-expand",

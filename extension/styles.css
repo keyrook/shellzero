@@ -109,8 +109,8 @@ body {
 }
 
 .ic {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   display: block;
   flex-shrink: 0;
 }
@@ -124,10 +124,10 @@ body {
 }
 
 .icon-btn {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
@@ -145,11 +145,17 @@ body {
   border-color: var(--border);
 }
 
+.icon-btn-danger:hover {
+  color: var(--err);
+  border-color: rgba(248, 81, 73, 0.45);
+  background: rgba(248, 81, 73, 0.12);
+}
+
 .icon-btn.active,
 .icon-btn-accent {
   background: rgba(88, 209, 235, 0.16);
   color: var(--accent);
-  border-color: rgba(88, 209, 235, 0.4);
+  border-color: rgba(88, 209, 235, 0.45);
 }
 
 .icon-btn-accent:hover {
@@ -159,13 +165,13 @@ body {
 }
 
 .status-pill {
-  height: 26px;
-  padding: 0 9px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--fg);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
@@ -205,12 +211,14 @@ body {
   background: var(--warn);
 }
 
-.icon-btn.float-only {
+.icon-btn.float-only,
+.icon-btn.bubble-only {
   display: none;
 }
 
 .app-root.is-floating .icon-btn.float-only,
-.app-root.is-bubble .icon-btn.float-only {
+.app-root.is-bubble .icon-btn.float-only,
+.app-root.is-bubble .icon-btn.bubble-only {
   display: inline-flex;
 }
 
@@ -222,14 +230,14 @@ body {
 
 .more-menu {
   position: absolute;
-  top: 40px;
+  top: 44px;
   right: 8px;
-  width: 236px;
+  width: 244px;
   z-index: 30;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 5px;
+  border-radius: 10px;
+  padding: 6px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
   display: flex;
   flex-direction: column;
@@ -242,13 +250,13 @@ body {
 
 .menu-item {
   width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  height: 32px;
+  padding: 0 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--fg);
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -418,9 +426,9 @@ body {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 26px;
-  border-radius: 6px;
+  width: 28px;
+  height: 30px;
+  border-radius: 7px;
   color: var(--muted);
   cursor: grab;
   flex-shrink: 0;
@@ -458,8 +466,8 @@ body {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   z-index: 14;
   cursor: nwse-resize;
   touch-action: none;
@@ -468,14 +476,14 @@ body {
 .pip-resize-grip::after {
   content: "";
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
+  right: 5px;
+  bottom: 5px;
+  width: 10px;
+  height: 10px;
   border-right: 2px solid var(--muted);
   border-bottom: 2px solid var(--muted);
   border-radius: 0 0 2px 0;
-  opacity: 0.6;
+  opacity: 0.72;
 }
 
 .pip-resize-grip:hover::after {
@@ -490,7 +498,7 @@ body {
 
 .topbar {
   position: relative;
-  height: 36px;
+  height: 40px;
   background: var(--bar);
   border-bottom: 1px solid var(--border);
   display: flex;

@@ -237,6 +237,9 @@ class ShellZeroApp {
     const btn = $("btn-bubble");
     if (btn) {
       btn.classList.toggle("active", this.bubbleEnabled);
+      btn.title = this.bubbleEnabled
+        ? "Turn off floating bubble on web pages"
+        : "Turn on floating circular bubble on web pages";
     }
   }
 
@@ -395,6 +398,12 @@ class ShellZeroApp {
       const api = globalThis.chrome || globalThis.browser;
       api?.permissions?.contains?.({ origins: ["http://*/*", "https://*/*"] })?.then?.((granted) => {
         this.hasBubblePermission = Boolean(granted);
+      });
+      api?.storage?.onChanged?.addListener?.((changes, area) => {
+        if (area === "local" && changes.bubbleEnabled) {
+          this.bubbleEnabled = Boolean(changes.bubbleEnabled.newValue);
+          this._syncBubbleMenuUI();
+        }
       });
     } catch {}
     this._syncBubbleMenuUI();
@@ -1251,9 +1260,17 @@ class ShellZeroApp {
     }
   }
 
-  _toggleBubbleMode(openNow = true) {
+  _toggleBubbleMode(enable) {
     const api = globalThis.chrome || globalThis.browser;
     if (!api?.runtime?.sendMessage) return;
+
+    if (!enable) {
+      this.bubbleEnabled = false;
+      this._syncBubbleMenuUI();
+      api.runtime.sendMessage({ type: "bubble_set_global", enabled: false }).catch?.(() => {});
+      this._showToast("Floating bubble turned off");
+      return;
+    }
 
     const enableAndOpen = () => {
       this.bubbleEnabled = true;
@@ -1262,27 +1279,18 @@ class ShellZeroApp {
         .sendMessage({
           type: "bubble_set_global",
           enabled: true,
-          openNow,
-          closeSidePanel: Boolean(openNow && this.isSidePanel),
+          openNow: true,
+          closeSidePanel: Boolean(this.isSidePanel),
         })
         .then((res) => {
           if (res?.ok) {
-            this._showToast("Floating bubble ready on web tabs");
+            this._showToast("Floating bubble enabled");
           } else {
-            this._showToast("Bubble active — switch to any http/https tab");
+            this._showToast("Bubble enabled — switch to any http/https tab");
           }
         })
         .catch(() => {});
     };
-
-    // If disabling from menu toggle (openNow === false and currently enabled)
-    if (!openNow && this.bubbleEnabled) {
-      this.bubbleEnabled = false;
-      this._syncBubbleMenuUI();
-      api.runtime.sendMessage({ type: "bubble_set_global", enabled: false }).catch?.(() => {});
-      this._showToast("Floating bubble hidden");
-      return;
-    }
 
     if (this.hasBubblePermission || !api.permissions?.request) {
       enableAndOpen();
@@ -2534,7 +2542,11 @@ class ShellZeroApp {
 
     $("btn-bubble").addEventListener("click", () => {
       this._closeMoreMenu();
-      this._toggleBubbleMode(true);
+      this._toggleBubbleMode(!this.bubbleEnabled);
+    });
+    $("btn-bubble-close").addEventListener("click", () => {
+      this._closeMoreMenu();
+      this._postToBubbleParent({ type: "bubble_hide" });
     });
     $("btn-menu-bubble").addEventListener("click", () => {
       this._closeMoreMenu();
