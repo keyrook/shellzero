@@ -8,7 +8,21 @@
 </head>
 <body>
   <div id="app-root" class="app-root">
-  <header class="topbar">
+  <!-- Ultra-compact collapsed mini-chip view (shown when floating terminal is minimized) -->
+  <div id="pip-mini-chip" class="pip-mini-chip">
+    <div id="pip-mini-drag" class="pip-mini-drag" title="Drag to move · Click title to expand">
+      <span class="pip-mini-grip">⠿</span>
+      <span id="pip-mini-dot" class="pip-mini-dot"></span>
+      <span id="pip-mini-title" class="pip-mini-title">ShellZero</span>
+      <span id="pip-mini-badge" class="pip-mini-badge" hidden></span>
+    </div>
+    <div class="pip-mini-actions">
+      <button id="btn-pip-expand" class="btn btn-accent" type="button" title="Expand terminal">⤢</button>
+      <button id="btn-pip-mini-dock" class="btn" type="button" title="Dock back into browser tab">📌</button>
+    </div>
+  </div>
+  <header class="topbar" id="topbar">
+    <div id="pip-drag-handle" class="pip-drag-handle" title="Drag to move floating window (double-click to toggle size)">⠿</div>
     <div id="tab-list" class="tab-list" role="tablist"></div>
     <div class="toolbar">
       <button id="btn-new" class="btn btn-accent" type="button" title="New terminal tab (+)">+</button>
@@ -22,6 +36,7 @@
       <button id="btn-search" class="btn" type="button" title="Find in scrollback (Cmd+F / Ctrl+Shift+F)">⌕</button>
       <button id="btn-theme" class="btn hide-compact" type="button" title="Cycle theme (Dark / Tokyo / Gruvbox / Solarized / Light)">◐</button>
       <button id="btn-settings" class="btn" type="button" title="Settings (Font, Nerd Font, Theme, OSC 52)">⚙</button>
+      <button id="btn-pip-collapse" class="btn pip-only" type="button" title="Collapse floating terminal into a tiny mini box">−</button>
       <button id="btn-float" class="btn" type="button" title="Float always-on-top mini window over every tab & app (Shift+Click for popup)">📌</button>
       <button id="btn-popout" class="btn hide-compact" type="button" title="Open in full browser tab">↗</button>
     </div>
@@ -45,6 +60,7 @@
       <button id="btn-search-close" class="btn" type="button" title="Close (Esc)">×</button>
     </div>
     <button id="btn-scroll-bottom" class="scroll-bottom" type="button" hidden>↓ Bottom</button>
+    <div id="pip-resize-grip" class="pip-resize-grip" title="Drag corner to resize floating window"></div>
     <div id="toast" class="toast" hidden></div>
 
     <!-- Effortless 10-Second First-Run Setup Overlay (auto-dismisses once shellzero-host connects) -->

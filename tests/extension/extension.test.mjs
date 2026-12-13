@@ -59,6 +59,14 @@ test("extension manifests are valid MV3 and all assets exist", () => {
   const html = fs.readFileSync(path.join(ROOT, "extension/terminal.html"), "utf8");
   for (const id of [
     "app-root",
+    "topbar",
+    "pip-drag-handle",
+    "pip-resize-grip",
+    "pip-mini-chip",
+    "pip-mini-drag",
+    "btn-pip-collapse",
+    "btn-pip-expand",
+    "btn-pip-mini-dock",
     "btn-float",
     "pip-placeholder",
     "btn-pip-return",

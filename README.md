@@ -47,7 +47,7 @@
 
 ## Shortcuts & Desktop Features
 
-- `📌` Float Always-on-Top (or right-click the ShellZero toolbar icon → **Float Always-on-Top Mini Window**): Pop ShellZero into a compact, draggable, resizable **always-on-top mini window** over every browser tab and desktop app (Document Picture-in-Picture on Chrome/Edge via pinned launcher tab with automatic tab return; mini popup fallback on Firefox; `Shift+Click` on `📌` for an independent popup window)
+- `📌` Float Always-on-Top (or right-click the ShellZero toolbar icon → **Float Always-on-Top Mini Window**): Pop ShellZero into a compact, draggable, resizable **always-on-top mini window** over every browser tab and desktop app — drag `⠿` or any empty area on the top bar (or `Alt+Drag` anywhere) to move smoothly, drag the bottom-right `⌟` grip to resize, double-click the top bar to toggle compact/expanded size, and click `−` to collapse into a tiny `280×86` always-on-top mini box (with live output pulse) without dropping SSH/`zsh` sessions
 - `Cmd+Shift+Y` (macOS) / `Alt+Shift+T` (Linux & Windows): Toggle ShellZero Side Panel from any tab
 - `Cmd+D` / `Cmd+Shift+D` / `◫`: Split pane side-by-side or top/bottom
 - `Enter` on an ended SSH/Local session: Reconnect immediately in the same tab

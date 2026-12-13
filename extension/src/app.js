@@ -52,9 +52,18 @@ class ShellZeroApp {
 
     this.activeWin = window;
     this.pipWin = null;
+    this.pipChromeWinId = null;
+    this.pipCollapsed = false;
+    this._preCollapseBounds = null;
+    this._pipEnteredAt = 0;
+    this._pendingWinBounds = null;
+    this._winUpdateInFlight = false;
+    this._remoteResizeTimers = new Map();
     this.isSidePanel = false;
     this.pipWidth = 560;
     this.pipHeight = 360;
+    this.pipLeft = null;
+    this.pipTop = null;
     this._pipResizeTimer = null;
     this._resizeObserver = null;
     this._onWinMouseMove = null;
@@ -262,6 +271,7 @@ class ShellZeroApp {
     this._bindUI();
     this._bindPaneEvents();
     this._bindDragDrop();
+    this._bindFloatingDragAndResize();
     this._attachWindowContext(document, window);
 
     window.addEventListener("beforeunload", () => {
@@ -314,6 +324,8 @@ class ShellZeroApp {
           "wsUrl",
           "pipWidth",
           "pipHeight",
+          "pipLeft",
+          "pipTop",
           "pendingFloatSSH",
         ]);
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
@@ -323,8 +335,10 @@ class ShellZeroApp {
         if (typeof saved.osc52Enabled === "boolean") this.osc52Enabled = saved.osc52Enabled;
         if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
-        if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(320, Math.min(1600, saved.pipWidth));
-        if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(200, Math.min(1200, saved.pipHeight));
+        if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(360, Math.min(1600, saved.pipWidth));
+        if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(240, Math.min(1200, saved.pipHeight));
+        if (typeof saved.pipLeft === "number") this.pipLeft = Math.round(saved.pipLeft);
+        if (typeof saved.pipTop === "number") this.pipTop = Math.round(saved.pipTop);
         if (
           this.autoFloatMode &&
           saved.pendingFloatSSH?.ssh &&
@@ -756,7 +770,9 @@ class ShellZeroApp {
       : null;
     ref.pane.term.write(bytes, onReply, onOsc52);
     this._syncPaneTitle(ref.tab, ref.pane);
-    if (ref.tab.id === this.activeTabId) {
+    if (this.pipCollapsed) {
+      $("pip-mini-dot")?.classList.add("has-activity");
+    } else if (ref.tab.id === this.activeTabId) {
       this._scheduleRender();
     }
   }
@@ -832,6 +848,22 @@ class ShellZeroApp {
       btn.append(label, close);
       list.appendChild(btn);
     }
+    this._syncMiniChip();
+  }
+
+  _syncMiniChip() {
+    const titleEl = $("pip-mini-title");
+    const badgeEl = $("pip-mini-badge");
+    if (!titleEl || !badgeEl) return;
+    const tab = this._activeTab();
+    titleEl.textContent = tab?.title || "ShellZero";
+    const extra = this.tabs.size - 1;
+    if (extra > 0) {
+      badgeEl.textContent = `+${extra}`;
+      badgeEl.hidden = false;
+    } else {
+      badgeEl.hidden = true;
+    }
   }
 
   _scheduleRender() {
@@ -890,6 +922,7 @@ class ShellZeroApp {
   }
 
   _fitVisiblePanes() {
+    if (this.pipCollapsed) return;
     const tab = this._activeTab();
     const visibleCount = tab && tab.panes.length === 2 ? 2 : 1;
     for (let i = 0; i < visibleCount; i++) {
@@ -903,7 +936,17 @@ class ShellZeroApp {
           pane.rows = rows;
           pane.term.resize(cols, rows, cellW, cellH);
           if (pane.kind === "local" || pane.kind === "ssh") {
-            this.bridge.resize(pane.sessionId, cols, rows);
+            const sid = pane.sessionId;
+            clearTimeout(this._remoteResizeTimers.get(sid));
+            this._remoteResizeTimers.set(
+              sid,
+              setTimeout(() => {
+                this._remoteResizeTimers.delete(sid);
+                if (this.panesBySession.has(sid)) {
+                  this.bridge.resize(sid, pane.cols, pane.rows);
+                }
+              }, 80),
+            );
           }
         }
       }
@@ -970,6 +1013,7 @@ class ShellZeroApp {
         .requestWindow({
           width: this.pipWidth,
           height: this.pipHeight,
+          disallowReturnToOpener: true,
         })
         .then((pipWin) => this._enterPiP(pipWin))
         .catch(() => this._launchPinnedPiPTab());
@@ -977,6 +1021,223 @@ class ShellZeroApp {
     }
 
     this._openPopupFallback();
+  }
+
+  _queuePiPBounds(bounds) {
+    if (!this.pipChromeWinId) return;
+    const api = globalThis.chrome || globalThis.browser;
+    if (!api?.windows?.update) return;
+    this._pendingWinBounds = { ...(this._pendingWinBounds || {}), ...bounds };
+    if (this._winUpdateInFlight) return;
+    this._flushPiPBounds();
+  }
+
+  _flushPiPBounds() {
+    if (!this._pendingWinBounds || !this.pipChromeWinId) {
+      this._winUpdateInFlight = false;
+      return;
+    }
+    const api = globalThis.chrome || globalThis.browser;
+    const next = this._pendingWinBounds;
+    this._pendingWinBounds = null;
+    this._winUpdateInFlight = true;
+    api.windows
+      .update(this.pipChromeWinId, next)
+      .catch(() => {})
+      .finally(() => {
+        this._winUpdateInFlight = false;
+        if (this._pendingWinBounds) {
+          this._flushPiPBounds();
+        }
+      });
+  }
+
+  async _resolvePiPChromeWindowId(pipWin) {
+    const api = globalThis.chrome || globalThis.browser;
+    if (!api?.windows?.getAll) return null;
+    try {
+      let openerWinId = null;
+      if (api.tabs?.getCurrent) {
+        const selfTab = await new Promise((resolve) => api.tabs.getCurrent((t) => resolve(t || null)));
+        openerWinId = selfTab?.windowId ?? null;
+      }
+      const wins = await api.windows.getAll({ populate: false });
+      const pipTagged = wins.find((w) => w.alwaysOnTop && (openerWinId == null || w.id !== openerWinId));
+      if (pipTagged) return pipTagged.id;
+
+      let best = null;
+      let bestScore = Infinity;
+      for (const w of wins) {
+        if (openerWinId != null && w.id === openerWinId) continue;
+        const score =
+          Math.abs((w.left ?? 0) - pipWin.screenX) +
+          Math.abs((w.top ?? 0) - pipWin.screenY) +
+          Math.abs((w.width ?? 0) - pipWin.outerWidth) +
+          Math.abs((w.height ?? 0) - pipWin.outerHeight);
+        if (score < bestScore) {
+          bestScore = score;
+          best = w;
+        }
+      }
+      return best ? best.id : null;
+    } catch {
+      return null;
+    }
+  }
+
+  _bindFloatingDragAndResize() {
+    const topbar = $("topbar");
+    const dragHandle = $("pip-drag-handle");
+    const miniDrag = $("pip-mini-drag");
+    const resizeGrip = $("pip-resize-grip");
+    const wrap = $("terminal-wrap");
+
+    const startMoveDrag = (e, captureEl, opts = {}) => {
+      if (!this.pipWin || this.pipWin.closed || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const pipWin = this.pipWin;
+      const startScreenX = e.screenX;
+      const startScreenY = e.screenY;
+      const startWinX = pipWin.screenX;
+      const startWinY = pipWin.screenY;
+      let lastLeft = startWinX;
+      let lastTop = startWinY;
+      let moved = false;
+
+      if (!this.pipChromeWinId) {
+        this._resolvePiPChromeWindowId(pipWin).then((id) => {
+          if (id) this.pipChromeWinId = id;
+        });
+      }
+
+      $("app-root")?.classList.add("is-dragging");
+      try {
+        captureEl.setPointerCapture(e.pointerId);
+      } catch {}
+
+      const onMove = (ev) => {
+        const dx = ev.screenX - startScreenX;
+        const dy = ev.screenY - startScreenY;
+        if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+        moved = true;
+        const scr = pipWin.screen || window.screen;
+        const minTop = scr?.availTop ?? 0;
+        lastLeft = Math.round(startWinX + dx);
+        lastTop = Math.max(minTop, Math.round(startWinY + dy));
+        this._queuePiPBounds({ left: lastLeft, top: lastTop });
+      };
+
+      const onEnd = (ev) => {
+        captureEl.removeEventListener("pointermove", onMove);
+        captureEl.removeEventListener("pointerup", onEnd);
+        captureEl.removeEventListener("pointercancel", onEnd);
+        $("app-root")?.classList.remove("is-dragging");
+        try {
+          captureEl.releasePointerCapture(ev.pointerId);
+        } catch {}
+        if (moved) {
+          if (!this.pipCollapsed) {
+            this.pipLeft = lastLeft;
+            this.pipTop = lastTop;
+            this._saveSettings({ pipLeft: lastLeft, pipTop: lastTop });
+          } else if (this._preCollapseBounds) {
+            this._preCollapseBounds.chipMoved = true;
+          }
+        } else if (opts.onClickWithoutDrag) {
+          opts.onClickWithoutDrag();
+          return;
+        }
+        this.browserIME.focus();
+      };
+
+      captureEl.addEventListener("pointermove", onMove);
+      captureEl.addEventListener("pointerup", onEnd);
+      captureEl.addEventListener("pointercancel", onEnd);
+    };
+
+    dragHandle.addEventListener("pointerdown", (e) => startMoveDrag(e, dragHandle));
+    miniDrag.addEventListener("pointerdown", (e) =>
+      startMoveDrag(e, miniDrag, {
+        onClickWithoutDrag: () => this._setPiPCollapsed(false),
+      }),
+    );
+
+    // Drag from any empty space in the top bar (not on buttons/tabs).
+    topbar.addEventListener("pointerdown", (e) => {
+      if (!this.pipWin || this.pipWin.closed || e.button !== 0) return;
+      if (e.target.closest("button, input, select, .tab-item, #pip-drag-handle")) return;
+      startMoveDrag(e, topbar);
+    });
+
+    // Double-click empty top bar or drag handle while floating to toggle Compact <-> Expanded.
+    const toggleSize = (e) => {
+      if (!this.pipWin || this.pipWin.closed || !this.pipChromeWinId) return;
+      if (e.target.closest("button, input, select, .tab-item")) return;
+      const expanded = this.pipWin.outerWidth > 700;
+      const nextW = expanded ? 560 : 860;
+      const nextH = expanded ? 360 : 520;
+      this.pipWidth = nextW;
+      this.pipHeight = nextH;
+      this._queuePiPBounds({ width: nextW, height: nextH });
+      this._saveSettings({ pipWidth: nextW, pipHeight: nextH });
+    };
+    topbar.addEventListener("dblclick", toggleSize);
+    dragHandle.addEventListener("dblclick", toggleSize);
+
+    // Bonus: Alt/Option + Drag anywhere on the terminal area moves the floating window too.
+    wrap.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (this.pipWin && !this.pipWin.closed && e.altKey && e.button === 0) {
+          startMoveDrag(e, wrap);
+        }
+      },
+      true,
+    );
+
+    // Effortless bottom-right corner resize grip while floating.
+    resizeGrip.addEventListener("pointerdown", (e) => {
+      if (!this.pipWin || this.pipWin.closed || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const pipWin = this.pipWin;
+      const startScreenX = e.screenX;
+      const startScreenY = e.screenY;
+      const startW = pipWin.outerWidth;
+      const startH = pipWin.outerHeight;
+      let lastW = startW;
+      let lastH = startH;
+
+      try {
+        resizeGrip.setPointerCapture(e.pointerId);
+      } catch {}
+
+      const onMove = (ev) => {
+        lastW = Math.max(360, Math.min(1600, Math.round(startW + (ev.screenX - startScreenX))));
+        lastH = Math.max(240, Math.min(1200, Math.round(startH + (ev.screenY - startScreenY))));
+        this._queuePiPBounds({ width: lastW, height: lastH });
+      };
+
+      const onEnd = (ev) => {
+        resizeGrip.removeEventListener("pointermove", onMove);
+        resizeGrip.removeEventListener("pointerup", onEnd);
+        resizeGrip.removeEventListener("pointercancel", onEnd);
+        try {
+          resizeGrip.releasePointerCapture(ev.pointerId);
+        } catch {}
+        this.pipWidth = lastW;
+        this.pipHeight = lastH;
+        this._saveSettings({ pipWidth: lastW, pipHeight: lastH });
+        this.browserIME.focus();
+      };
+
+      resizeGrip.addEventListener("pointermove", onMove);
+      resizeGrip.addEventListener("pointerup", onEnd);
+      resizeGrip.addEventListener("pointercancel", onEnd);
+    });
   }
 
   /**
@@ -1014,12 +1275,27 @@ class ShellZeroApp {
 
       const activeTabs = api.tabs.query ? await api.tabs.query({ active: true, currentWindow: true }) : [];
       const curTabId = activeTabs?.[0]?.id;
+      const base = api.runtime.getURL("terminal.html");
       const suffix = curTabId ? `?float=1&returnTab=${curTabId}` : "?float=1";
-      await api.tabs.create({
-        url: api.runtime.getURL(`terminal.html${suffix}`),
-        pinned: true,
-        active: true,
-      });
+      const targetUrl = `${base}${suffix}`;
+
+      // Reuse existing pinned ShellZero launcher tab if one is already open.
+      let reused = false;
+      try {
+        const pinned = await api.tabs.query({ pinned: true, currentWindow: true });
+        const existing = pinned.find((t) => typeof t.url === "string" && t.url.startsWith(base));
+        if (existing?.id) {
+          await api.tabs.update(existing.id, { url: targetUrl, active: true });
+          reused = true;
+        }
+      } catch {}
+      if (!reused) {
+        await api.tabs.create({
+          url: targetUrl,
+          pinned: true,
+          active: true,
+        });
+      }
       // Never call window.close() inside Side Panel — ask background worker to close cleanly.
       api.runtime?.sendMessage?.({ type: "close_side_panel" })?.catch?.(() => {});
     } catch {
@@ -1061,9 +1337,72 @@ class ShellZeroApp {
     }
   }
 
+  async _setPiPCollapsed(collapsed) {
+    const pipWin = this.pipWin;
+    if (!pipWin || pipWin.closed) return;
+    if (this.pipCollapsed === collapsed) return;
+
+    if (!this.pipChromeWinId) {
+      this.pipChromeWinId = await this._resolvePiPChromeWindowId(pipWin);
+    }
+
+    const appRoot = $("app-root");
+    const scr = pipWin.screen || window.screen;
+    const availL = scr?.availLeft ?? 0;
+    const availT = scr?.availTop ?? 0;
+    const availW = scr?.availWidth ?? 1440;
+    const availH = scr?.availHeight ?? 900;
+
+    if (collapsed) {
+      const curW = Math.max(360, Math.round(pipWin.outerWidth || this.pipWidth));
+      const curH = Math.max(240, Math.round(pipWin.outerHeight || this.pipHeight));
+      const curL = Math.round(pipWin.screenX);
+      const curT = Math.round(pipWin.screenY);
+      this._preCollapseBounds = { left: curL, top: curT, width: curW, height: curH, chipMoved: false };
+      this.pipCollapsed = true;
+      this._syncMiniChip();
+      appRoot?.classList.add("is-collapsed");
+
+      const miniW = 280;
+      const miniH = 86;
+      // Tuck toward the right edge if currently on the right half of the display.
+      const onRightHalf = curL + curW / 2 > availL + availW / 2;
+      const miniL = onRightHalf ? Math.max(availL, curL + curW - miniW) : curL;
+      this._queuePiPBounds({ left: miniL, top: curT, width: miniW, height: miniH });
+    } else {
+      const pre = this._preCollapseBounds;
+      this.pipCollapsed = false;
+      this._preCollapseBounds = null;
+      appRoot?.classList.remove("is-collapsed");
+      $("pip-mini-dot")?.classList.remove("has-activity");
+
+      const targetW = pre?.width || this.pipWidth;
+      const targetH = pre?.height || this.pipHeight;
+      let targetL = pre && !pre.chipMoved ? pre.left : Math.round(pipWin.screenX);
+      let targetT = pre && !pre.chipMoved ? pre.top : Math.round(pipWin.screenY);
+      // Keep expanded terminal comfortably inside visible display bounds.
+      targetL = Math.max(availL, Math.min(availL + availW - targetW, targetL));
+      targetT = Math.max(availT, Math.min(availT + availH - targetH, targetT));
+
+      this._queuePiPBounds({ left: targetL, top: targetT, width: targetW, height: targetH });
+      for (const r of this.renderers) r?.invalidate();
+      setTimeout(() => {
+        this._fitVisiblePanes();
+        this._scheduleRender();
+        this.browserIME.focus();
+      }, 60);
+    }
+  }
+
   _enterPiP(pipWin) {
     if (!pipWin) return;
     this.pipWin = pipWin;
+    this.pipChromeWinId = null;
+    this.pipCollapsed = false;
+    this._preCollapseBounds = null;
+    this._pipEnteredAt = Date.now();
+    this._pendingWinBounds = null;
+    this._winUpdateInFlight = false;
     this.draggingPaneIdx = -1;
     const pipDoc = pipWin.document;
     this._copyStylesToPiP(pipDoc);
@@ -1074,10 +1413,12 @@ class ShellZeroApp {
     const appRoot = $("app-root");
     const placeholder = document.getElementById("pip-placeholder");
     appRoot.classList.add("is-floating");
+    appRoot.classList.remove("is-collapsed");
     pipDoc.body.append(appRoot);
     if (placeholder) placeholder.hidden = false;
 
     this._attachWindowContext(pipDoc, pipWin);
+    this._syncMiniChip();
 
     const btnFloat = $("btn-float");
     if (btnFloat) {
@@ -1087,6 +1428,30 @@ class ShellZeroApp {
 
     pipWin.addEventListener("pagehide", () => {
       this._dockFromPiP(false);
+    });
+
+    // Identify the underlying Chrome window ID for smooth 60fps topbar drag & corner resize,
+    // and restore the user's last floating position clamped to the current display.
+    this._resolvePiPChromeWindowId(pipWin).then((winId) => {
+      if (!winId || this.pipWin !== pipWin || pipWin.closed) return;
+      this.pipChromeWinId = winId;
+      const patch = {};
+      if (typeof this.pipLeft === "number" && typeof this.pipTop === "number") {
+        const scr = pipWin.screen || window.screen;
+        const minL = scr?.availLeft ?? 0;
+        const maxL = minL + (scr?.availWidth ?? 1440) - 160;
+        const minT = scr?.availTop ?? 0;
+        const maxT = minT + (scr?.availHeight ?? 900) - 120;
+        patch.left = Math.max(minL, Math.min(maxL, this.pipLeft));
+        patch.top = Math.max(minT, Math.min(maxT, this.pipTop));
+      }
+      if (pipWin.outerHeight < this.pipHeight - 30) {
+        patch.width = this.pipWidth;
+        patch.height = this.pipHeight;
+      }
+      if (Object.keys(patch).length > 0) {
+        this._queuePiPBounds(patch);
+      }
     });
 
     if (this.returnTabId) {
@@ -1099,7 +1464,7 @@ class ShellZeroApp {
     if (!this.bridge.isConnected()) {
       this._showSetupCard();
     } else {
-      this._showToast("Floating always-on-top");
+      this._showToast("Drag ⠿ or top bar to move · corner to resize");
     }
     pipWin.focus();
     this.browserIME.focus();
@@ -1109,16 +1474,22 @@ class ShellZeroApp {
     const pipWin = this.pipWin;
     if (!pipWin) return;
     this.pipWin = null;
+    this.pipChromeWinId = null;
+    this.pipCollapsed = false;
+    this._preCollapseBounds = null;
+    this._pendingWinBounds = null;
+    this._winUpdateInFlight = false;
     this.draggingPaneIdx = -1;
 
     const appRoot = pipWin.document.getElementById("app-root") || document.getElementById("app-root");
     const placeholder = document.getElementById("pip-placeholder");
     if (appRoot) {
-      appRoot.classList.remove("is-floating");
+      appRoot.classList.remove("is-floating", "is-dragging", "is-collapsed");
       if (appRoot.parentNode !== document.body) {
         document.body.insertBefore(appRoot, placeholder);
       }
     }
+    $("pip-mini-dot")?.classList.remove("has-activity");
     if (placeholder) placeholder.hidden = true;
 
     this._attachWindowContext(document, window);
@@ -1330,6 +1701,7 @@ class ShellZeroApp {
       paneEl.addEventListener("mousedown", (e) => {
         if (e.target !== canvas && e.target !== paneEl) return;
         if (e.button !== 0) return;
+        if (e.altKey && this.pipWin && !this.pipWin.closed) return;
         e.preventDefault();
         this._focusPane(idx);
 
@@ -1484,12 +1856,12 @@ class ShellZeroApp {
     };
 
     this._onWinResize = () => {
-      if (this.pipWin && this.activeWin === this.pipWin) {
+      if (this.pipWin && this.activeWin === this.pipWin && !this.pipCollapsed && Date.now() - this._pipEnteredAt > 800) {
         clearTimeout(this._pipResizeTimer);
         this._pipResizeTimer = setTimeout(() => {
-          if (!this.pipWin || this.pipWin.closed) return;
-          const w = Math.max(320, Math.min(1600, Math.round(this.pipWin.innerWidth)));
-          const h = Math.max(200, Math.min(1200, Math.round(this.pipWin.innerHeight)));
+          if (!this.pipWin || this.pipWin.closed || this.pipCollapsed) return;
+          const w = Math.max(360, Math.min(1600, Math.round(this.pipWin.outerWidth)));
+          const h = Math.max(240, Math.min(1200, Math.round(this.pipWin.outerHeight)));
           this.pipWidth = w;
           this.pipHeight = h;
           this._saveSettings({ pipWidth: w, pipHeight: h });
@@ -1843,6 +2215,9 @@ class ShellZeroApp {
       this.browserIME.focus();
     });
 
+    $("btn-pip-collapse").addEventListener("click", () => this._setPiPCollapsed(true));
+    $("btn-pip-expand").addEventListener("click", () => this._setPiPCollapsed(false));
+    $("btn-pip-mini-dock").addEventListener("click", () => this._dockFromPiP(true));
     $("btn-float").addEventListener("click", (e) => this._toggleFloat(e.shiftKey));
     $("btn-float-now").addEventListener("click", () => this._toggleFloat(false));
     $("btn-float-stay").addEventListener("click", () => {

@@ -15,11 +15,21 @@ if (api?.sidePanel?.setPanelBehavior) {
 }
 
 async function openFloatingLauncher(returnTabId) {
-  // Chrome/Edge: open tiny pinned launcher tab for true OS-level Always-on-Top Document PiP.
+  // Chrome/Edge: reuse or open tiny pinned launcher tab for true Always-on-Top Document PiP.
   if (api?.sidePanel) {
+    const base = api.runtime.getURL("terminal.html");
     const suffix = returnTabId ? `?float=1&returnTab=${returnTabId}` : "?float=1";
+    const targetUrl = `${base}${suffix}`;
+    try {
+      const pinned = await api.tabs.query({ pinned: true, currentWindow: true });
+      const existing = pinned.find((t) => typeof t.url === "string" && t.url.startsWith(base));
+      if (existing?.id) {
+        await api.tabs.update(existing.id, { url: targetUrl, active: true });
+        return;
+      }
+    } catch {}
     await api.tabs.create({
-      url: api.runtime.getURL(`terminal.html${suffix}`),
+      url: targetUrl,
       pinned: true,
       active: true,
     });

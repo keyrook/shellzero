@@ -112,6 +112,175 @@ body {
   display: none;
 }
 
+.btn.pip-only {
+  display: none;
+}
+
+.app-root.is-floating .btn.pip-only {
+  display: inline-flex;
+}
+
+.pip-mini-chip {
+  display: none;
+  width: 100%;
+  height: 100%;
+  padding: 0 8px;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bar);
+  color: var(--fg);
+  user-select: none;
+  touch-action: none;
+}
+
+.app-root.is-floating.is-collapsed .pip-mini-chip {
+  display: flex;
+}
+
+.app-root.is-floating.is-collapsed .topbar,
+.app-root.is-floating.is-collapsed .terminal-wrap,
+.app-root.is-floating.is-collapsed .quick-keys,
+.app-root.is-floating.is-collapsed .pip-resize-grip {
+  display: none !important;
+}
+
+.pip-mini-drag {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.app-root.is-dragging .pip-mini-drag {
+  cursor: grabbing;
+}
+
+.pip-mini-grip {
+  color: var(--muted);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.pip-mini-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex-shrink: 0;
+}
+
+.pip-mini-dot.has-activity {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(88, 209, 235, 0.25);
+  animation: sz-pulse 1.2s infinite;
+}
+
+.pip-mini-title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-mini-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.pip-mini-badge[hidden] {
+  display: none;
+}
+
+.pip-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pip-drag-handle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 22px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: grab;
+  flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.pip-drag-handle:hover {
+  color: var(--accent);
+  background: var(--surface);
+}
+
+.app-root.is-floating .pip-drag-handle {
+  display: inline-flex;
+}
+
+.app-root.is-floating .topbar {
+  cursor: grab;
+  touch-action: none;
+}
+
+.app-root.is-floating.is-dragging,
+.app-root.is-floating.is-dragging .topbar,
+.app-root.is-floating.is-dragging .pip-drag-handle {
+  cursor: grabbing;
+}
+
+.pip-resize-grip {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  z-index: 14;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.pip-resize-grip::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  border-radius: 0 0 2px 0;
+  opacity: 0.65;
+}
+
+.pip-resize-grip:hover::after {
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+.app-root.is-floating .pip-resize-grip {
+  display: block;
+}
+
 @media (max-width: 580px) {
   .toolbar .hide-compact {
     display: none;
