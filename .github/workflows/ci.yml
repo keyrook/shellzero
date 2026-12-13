@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core-macos:
+    name: Go Core + libghostty-vt (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: core/go.sum
+
+      - name: Fetch prebuilt libghostty-vt (SHA-256 verified)
+        run: ./vendor/libghostty-vt/fetch.sh
+
+      - name: Run vet, race tests, multilingual suite, and C-ABI archive build
+        run: ./scripts/test.sh

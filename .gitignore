@@ -1,0 +1,32 @@
+# macOS & editor artifacts
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+
+# Scratch & temporary build output
+.tmp/
+dist/
+build/
+
+# Downloaded prebuilt vendor binaries (fetched via vendor/libghostty-vt/fetch.sh)
+vendor/libghostty-vt/dist/
+vendor/libghostty-vt/*.zip
+vendor/libghostty-vt/*.tar.gz
+
+# Go build outputs
+*.test
+*.out
+*.a
+*.so
+*.dylib
+*.xcframework/
+*.aar
+
+# iOS & Android local build outputs
+ios/.build/
+ios/DerivedData/
+android/.gradle/
+android/local.properties
+android/**/build/

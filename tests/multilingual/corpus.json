@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "description": "Shared ShellGo multilingual golden test corpus for Go Core, iOS (Swift/Metal), and Android (Kotlin/Canvas).",
+  "cases": [
+    {
+      "id": "vietnamese_nfc",
+      "script": "Vietnamese (NFC)",
+      "text": "Nguyễn Thị Mỹ Phượng — ệ ữ ắ ộ ự ẵ ỷ",
+      "expected_width": 36,
+      "expect_rtl": false
+    },
+    {
+      "id": "vietnamese_nfd",
+      "script": "Vietnamese (macOS NFD decomposed)",
+      "text": "Nguye\u0302\u0303n Thi\u0323 My\u0303 Phu\u031bo\u031b\u0323ng — e\u0302\u0323 u\u031b\u0303 a\u0306\u0301 o\u0302\u0323 u\u031b\u0323 a\u0306\u0303 y\u0309",
+      "expected_width": 36,
+      "expect_rtl": false
+    },
+    {
+      "id": "cjk_mixed",
+      "script": "Chinese / Japanese / Korean + ASCII",
+      "text": "中文 / 日本語 / 한국어 OK",
+      "expected_width": 25,
+      "expect_rtl": false
+    },
+    {
+      "id": "emoji_zwj_flags_skintone",
+      "script": "Emoji ZWJ, Flag, Skin Tone, VS16",
+      "text": "👨‍👩‍👧‍👦 🇻🇳 👍🏽 ❤️‍🔥",
+      "expected_width": 11,
+      "expect_rtl": false
+    },
+    {
+      "id": "thai_combining",
+      "script": "Thai stacked vowels & tone marks",
+      "text": "กี๋ กึ้ ภาษาไทย",
+      "expected_width": 11,
+      "expect_rtl": false
+    },
+    {
+      "id": "devanagari",
+      "script": "Devanagari combining marks",
+      "text": "नमस्ते",
+      "expected_width": 4,
+      "expect_rtl": false
+    },
+    {
+      "id": "arabic_bidi",
+      "script": "Arabic RTL mixed with digits & Latin",
+      "text": "مرحبا بالعالم 2026 CLI",
+      "expected_width": 22,
+      "expect_rtl": true
+    },
+    {
+      "id": "hebrew_bidi",
+      "script": "Hebrew RTL mixed with digits",
+      "text": "שלום 123",
+      "expected_width": 8,
+      "expect_rtl": true
+    }
+  ]
+}
