@@ -208,16 +208,6 @@ class ShellZeroApp {
   async init() {
     await this._loadSettings();
 
-    try {
-      const api = globalThis.chrome || globalThis.browser;
-      if (api?.sidePanel && api?.tabs?.getCurrent) {
-        const selfTab = await api.tabs.getCurrent();
-        this.isSidePanel = !selfTab;
-      }
-    } catch {
-      this.isSidePanel = false;
-    }
-
     const wasmUrl = new URL("../wasm/ghostty-vt.wasm", import.meta.url).href;
     this.vt = await GhosttyVT.load(wasmUrl);
 
@@ -293,6 +283,21 @@ class ShellZeroApp {
         this._showSetupCard();
       }
     }, 350);
+
+    // Non-blocking check to know if we are inside Chrome's Side Panel (never awaits during init).
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "tab" || this.autoFloatMode) {
+      this.isSidePanel = false;
+    } else {
+      try {
+        const api = globalThis.chrome || globalThis.browser;
+        if (api?.sidePanel && api?.tabs?.getCurrent) {
+          api.tabs.getCurrent((tab) => {
+            this.isSidePanel = !tab;
+          });
+        }
+      } catch {}
+    }
   }
 
   async _loadSettings() {
@@ -1850,7 +1855,7 @@ class ShellZeroApp {
     $("btn-popout").addEventListener("click", () => {
       const api = globalThis.chrome || globalThis.browser;
       if (api?.tabs?.create) {
-        api.tabs.create({ url: api.runtime.getURL("terminal.html") });
+        api.tabs.create({ url: api.runtime.getURL("terminal.html?view=tab") });
       } else {
         window.open(window.location.href, "_blank");
       }

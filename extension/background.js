@@ -60,10 +60,7 @@ function registerContextMenus() {
   });
 }
 
-api?.runtime?.onInstalled?.addListener(() => {
-  registerContextMenus();
-  closeSidePanelCleanly();
-});
+api?.runtime?.onInstalled?.addListener(registerContextMenus);
 api?.runtime?.onStartup?.addListener(registerContextMenus);
 
 api?.runtime?.onMessage?.addListener((msg, _sender, sendResponse) => {
@@ -78,7 +75,7 @@ api?.contextMenus?.onClicked?.addListener((info, tab) => {
   if (info.menuItemId === "shellzero-float") {
     openFloatingLauncher(tab?.id);
   } else if (info.menuItemId === "shellzero-tab") {
-    api.tabs.create({ url: api.runtime.getURL("terminal.html") });
+    api.tabs.create({ url: api.runtime.getURL("terminal.html?view=tab") });
   }
 });
 
