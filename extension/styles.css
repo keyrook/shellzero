@@ -357,6 +357,10 @@ body {
   flex-shrink: 0;
 }
 
+.quick-keys[hidden] {
+  display: none;
+}
+
 .quick-keys button {
   height: 26px;
   min-width: 30px;

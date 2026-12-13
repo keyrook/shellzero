@@ -1077,13 +1077,13 @@ class ShellZeroApp {
     pipDoc.body.append(appRoot);
     if (placeholder) placeholder.hidden = false;
 
+    this._attachWindowContext(pipDoc, pipWin);
+
     const btnFloat = $("btn-float");
     if (btnFloat) {
       btnFloat.classList.add("btn-accent");
       btnFloat.title = "Dock ShellZero back into browser tab";
     }
-
-    this._attachWindowContext(pipDoc, pipWin);
 
     pipWin.addEventListener("pagehide", () => {
       this._dockFromPiP(false);
