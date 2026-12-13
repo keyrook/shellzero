@@ -52,14 +52,20 @@ class ShellZeroApp {
 
     this.activeWin = window;
     this.pipWin = null;
-    this.pipWidth = 680;
-    this.pipHeight = 420;
+    this.pipWidth = 560;
+    this.pipHeight = 360;
     this._pipResizeTimer = null;
     this._resizeObserver = null;
     this._onWinMouseMove = null;
     this._onWinMouseUp = null;
     this._onWinFocus = null;
     this._onWinResize = null;
+
+    const params = new URLSearchParams(window.location.search);
+    this.autoFloatMode = params.get("float") === "1";
+    const rt = parseInt(params.get("returnTab") || "", 10);
+    this.returnTabId = Number.isFinite(rt) && rt > 0 ? rt : null;
+    this.pendingFloatSSH = null;
 
     this.rafPending = false;
     this.focused = true;
@@ -193,7 +199,8 @@ class ShellZeroApp {
       !$("connect-modal").hidden ||
       !$("hostkey-modal").hidden ||
       !$("setup-card").hidden ||
-      !$("settings-modal").hidden
+      !$("settings-modal").hidden ||
+      !$("float-launch-card").hidden
     );
   }
 
@@ -265,9 +272,13 @@ class ShellZeroApp {
     });
 
     this._openPlaygroundTab();
+    if (this.autoFloatMode && window.documentPictureInPicture?.requestWindow) {
+      $("float-launch-card").hidden = false;
+      setTimeout(() => $("btn-float-now")?.focus(), 0);
+    }
     this.bridge.connectNative();
     setTimeout(() => {
-      if (!this.bridge.isConnected()) {
+      if (!this.bridge.isConnected() && $("float-launch-card").hidden) {
         this._showSetupCard();
       }
     }, 350);
@@ -287,6 +298,7 @@ class ShellZeroApp {
           "wsUrl",
           "pipWidth",
           "pipHeight",
+          "pendingFloatSSH",
         ]);
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
         if (typeof saved.fontFamily === "string") this.fontFamily = saved.fontFamily;
@@ -295,8 +307,16 @@ class ShellZeroApp {
         if (typeof saved.osc52Enabled === "boolean") this.osc52Enabled = saved.osc52Enabled;
         if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
-        if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(360, Math.min(1600, saved.pipWidth));
-        if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(240, Math.min(1200, saved.pipHeight));
+        if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(320, Math.min(1600, saved.pipWidth));
+        if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(200, Math.min(1200, saved.pipHeight));
+        if (
+          this.autoFloatMode &&
+          saved.pendingFloatSSH?.ssh &&
+          Date.now() - (saved.pendingFloatSSH.ts || 0) < 15000
+        ) {
+          this.pendingFloatSSH = saved.pendingFloatSSH.ssh;
+          api.storage.local.remove("pendingFloatSSH").catch?.(() => {});
+        }
       }
     } catch {
       // storage optional outside extension context
@@ -680,7 +700,13 @@ class ShellZeroApp {
           this.activeTabId = null;
         }
       }
-      this._openLocalTab();
+      if (this.pendingFloatSSH) {
+        const sshOpts = this.pendingFloatSSH;
+        this.pendingFloatSSH = null;
+        this._openSSHTab(sshOpts);
+      } else {
+        this._openLocalTab();
+      }
     }
   }
 
@@ -905,7 +931,12 @@ class ShellZeroApp {
     this._scheduleRender();
   }
 
-  _toggleFloat() {
+  _toggleFloat(forcePopup = false) {
+    if (forcePopup) {
+      this._openPopupFallback();
+      return;
+    }
+
     if (this.pipWin && !this.pipWin.closed) {
       this._dockFromPiP(true);
       return;
@@ -920,11 +951,57 @@ class ShellZeroApp {
           height: this.pipHeight,
         })
         .then((pipWin) => this._enterPiP(pipWin))
-        .catch(() => this._openPopupFallback());
+        .catch(() => this._launchPinnedPiPTab());
       return;
     }
 
     this._openPopupFallback();
+  }
+
+  /**
+   * Chrome restricts Document Picture-in-Picture to top-level tabs (rejecting calls
+   * from inside chrome.sidePanel). When triggered from Side Panel, hand off cleanly
+   * to a tiny pinned tab that opens the true always-on-top PiP window and returns
+   * the user straight back to their previous tab.
+   */
+  async _launchPinnedPiPTab() {
+    const api = globalThis.chrome || globalThis.browser;
+    if (!api?.tabs?.create) {
+      this._openPopupFallback();
+      return;
+    }
+    try {
+      const selfTab = api.tabs.getCurrent ? await api.tabs.getCurrent() : null;
+      if (selfTab) {
+        // Already in a top-level tab yet PiP still failed — fall back to mini popup.
+        this._openPopupFallback();
+        return;
+      }
+
+      // Preserve active SSH host target (never password) across the handoff.
+      const pane = this._activePane();
+      if (pane?.kind === "ssh" && pane.lastSSH && api.storage?.local) {
+        const { alias, host, port, user, key_path, proxy_jump } = pane.lastSSH;
+        await api.storage.local.set({
+          pendingFloatSSH: {
+            ts: Date.now(),
+            ssh: { alias, host, port, user, key_path, proxy_jump },
+          },
+        });
+      }
+
+      const activeTabs = api.tabs.query ? await api.tabs.query({ active: true, currentWindow: true }) : [];
+      const curTabId = activeTabs?.[0]?.id;
+      const suffix = curTabId ? `?float=1&returnTab=${curTabId}` : "?float=1";
+      await api.tabs.create({
+        url: api.runtime.getURL(`terminal.html${suffix}`),
+        pinned: true,
+        active: true,
+      });
+      window.close();
+    } catch {
+      this._openPopupFallback();
+    }
   }
 
   _copyStylesToPiP(pipDoc) {
@@ -958,15 +1035,19 @@ class ShellZeroApp {
     const pipDoc = pipWin.document;
     this._copyStylesToPiP(pipDoc);
 
+    const launchCard = $("float-launch-card");
+    if (launchCard) launchCard.hidden = true;
+
     const appRoot = $("app-root");
     const placeholder = document.getElementById("pip-placeholder");
+    appRoot.classList.add("is-floating");
     pipDoc.body.append(appRoot);
     if (placeholder) placeholder.hidden = false;
 
     const btnFloat = $("btn-float");
     if (btnFloat) {
       btnFloat.classList.add("btn-accent");
-      btnFloat.title = "Dock ShellZero back into browser panel";
+      btnFloat.title = "Dock ShellZero back into browser tab";
     }
 
     this._attachWindowContext(pipDoc, pipWin);
@@ -975,7 +1056,18 @@ class ShellZeroApp {
       this._dockFromPiP(false);
     });
 
-    this._showToast("Floating always-on-top");
+    if (this.returnTabId) {
+      const tabToRestore = this.returnTabId;
+      this.returnTabId = null;
+      const api = globalThis.chrome || globalThis.browser;
+      api?.tabs?.update?.(tabToRestore, { active: true })?.catch?.(() => {});
+    }
+
+    if (!this.bridge.isConnected()) {
+      this._showSetupCard();
+    } else {
+      this._showToast("Floating always-on-top");
+    }
     pipWin.focus();
     this.browserIME.focus();
   }
@@ -988,8 +1080,11 @@ class ShellZeroApp {
 
     const appRoot = pipWin.document.getElementById("app-root") || document.getElementById("app-root");
     const placeholder = document.getElementById("pip-placeholder");
-    if (appRoot && appRoot.parentNode !== document.body) {
-      document.body.insertBefore(appRoot, placeholder);
+    if (appRoot) {
+      appRoot.classList.remove("is-floating");
+      if (appRoot.parentNode !== document.body) {
+        document.body.insertBefore(appRoot, placeholder);
+      }
     }
     if (placeholder) placeholder.hidden = true;
 
@@ -998,7 +1093,7 @@ class ShellZeroApp {
     const btnFloat = $("btn-float");
     if (btnFloat) {
       btnFloat.classList.remove("btn-accent");
-      btnFloat.title = "Float always-on-top over any tab (Picture-in-Picture)";
+      btnFloat.title = "Float always-on-top mini window over every tab & app (Shift+Click for popup)";
     }
 
     if (closeWindow && !pipWin.closed) {
@@ -1360,8 +1455,8 @@ class ShellZeroApp {
         clearTimeout(this._pipResizeTimer);
         this._pipResizeTimer = setTimeout(() => {
           if (!this.pipWin || this.pipWin.closed) return;
-          const w = Math.max(360, Math.min(1600, Math.round(this.pipWin.innerWidth)));
-          const h = Math.max(240, Math.min(1200, Math.round(this.pipWin.innerHeight)));
+          const w = Math.max(320, Math.min(1600, Math.round(this.pipWin.innerWidth)));
+          const h = Math.max(200, Math.min(1200, Math.round(this.pipWin.innerHeight)));
           this.pipWidth = w;
           this.pipHeight = h;
           this._saveSettings({ pipWidth: w, pipHeight: h });
@@ -1715,7 +1810,13 @@ class ShellZeroApp {
       this.browserIME.focus();
     });
 
-    $("btn-float").addEventListener("click", () => this._toggleFloat());
+    $("btn-float").addEventListener("click", (e) => this._toggleFloat(e.shiftKey));
+    $("btn-float-now").addEventListener("click", () => this._toggleFloat(false));
+    $("btn-float-stay").addEventListener("click", () => {
+      $("float-launch-card").hidden = true;
+      if (!this.bridge.isConnected()) this._showSetupCard();
+      this.browserIME.focus();
+    });
     $("btn-pip-return").addEventListener("click", () => this._dockFromPiP(true));
 
     $("btn-popout").addEventListener("click", () => {

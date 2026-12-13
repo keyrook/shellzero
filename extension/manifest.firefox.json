@@ -12,7 +12,8 @@
   },
   "permissions": [
     "nativeMessaging",
-    "storage"
+    "storage",
+    "contextMenus"
   ],
   "background": {
     "scripts": ["background.js"],
@@ -42,6 +43,9 @@
         "mac": "Command+Shift+Y"
       },
       "description": "Toggle ShellZero Terminal Sidebar"
+    },
+    "open-float": {
+      "description": "Launch ShellZero Floating Mini Window"
     }
   },
   "icons": {

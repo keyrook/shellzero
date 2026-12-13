@@ -7,7 +7,8 @@
   "permissions": [
     "sidePanel",
     "nativeMessaging",
-    "storage"
+    "storage",
+    "contextMenus"
   ],
   "background": {
     "service_worker": "background.js",
@@ -31,6 +32,9 @@
         "mac": "Command+Shift+Y"
       },
       "description": "Toggle ShellZero Terminal Side Panel"
+    },
+    "open-float": {
+      "description": "Launch ShellZero Always-on-Top Floating Mini Window"
     }
   },
   "icons": {

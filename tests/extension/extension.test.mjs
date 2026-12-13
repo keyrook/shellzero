@@ -48,6 +48,8 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     assert.ok(m.name.includes("ShellZero"));
     assert.ok(m.content_security_policy.extension_pages.includes("wasm-unsafe-eval"));
     assert.ok(m.commands && Object.keys(m.commands).length > 0, `missing global commands in ${name}`);
+    assert.ok(m.commands["open-float"], `missing open-float command in ${name}`);
+    assert.ok(m.permissions.includes("contextMenus"), `missing contextMenus permission in ${name}`);
     for (const iconRel of Object.values(m.icons)) {
       assert.ok(fs.existsSync(path.join(ROOT, "extension", iconRel)), `missing ${iconRel}`);
     }
@@ -55,7 +57,15 @@ test("extension manifests are valid MV3 and all assets exist", () => {
   assert.ok(fs.existsSync(path.join(ROOT, "extension/terminal.html")));
   assert.ok(fs.existsSync(path.join(ROOT, "extension/background.js")));
   const html = fs.readFileSync(path.join(ROOT, "extension/terminal.html"), "utf8");
-  for (const id of ["app-root", "btn-float", "pip-placeholder", "btn-pip-return"]) {
+  for (const id of [
+    "app-root",
+    "btn-float",
+    "pip-placeholder",
+    "btn-pip-return",
+    "float-launch-card",
+    "btn-float-now",
+    "btn-float-stay",
+  ]) {
     assert.ok(html.includes(`id="${id}"`), `terminal.html missing #${id}`);
   }
 });
