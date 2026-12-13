@@ -1,4 +1,4 @@
-// Package config loads and saves ShellGo's open plain-text configuration
+// Package config loads and saves ShellZero's open plain-text configuration
 // (config.toml) and parses standard OpenSSH ~/.ssh/config files.
 package config
 
@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Config holds ShellGo's user-editable, open-format settings.
+// Config holds ShellZero's user-editable, open-format settings.
 type Config struct {
 	FontFamily       string
 	FontSize         float64
@@ -23,12 +23,12 @@ type Config struct {
 	ExtraKeys        []string
 }
 
-// Default returns ShellGo's sensible, fast, multilingual-safe defaults.
+// Default returns ShellZero's sensible, fast, multilingual-safe defaults.
 func Default() Config {
 	return Config{
 		FontFamily:       "JetBrains Mono",
 		FontSize:         13.0,
-		Theme:            "shellgo-dark",
+		Theme:            "shellzero-dark",
 		ScrollbackLines:  5000,
 		DefaultInputMode: "compose",
 		NormalizeNFC:     true,
@@ -38,7 +38,7 @@ func Default() Config {
 	}
 }
 
-// ParseTOML reads a flat ShellGo config.toml stream, overlaying values onto Default().
+// ParseTOML reads a flat ShellZero config.toml stream, overlaying values onto Default().
 func ParseTOML(r io.Reader) (Config, error) {
 	cfg := Default()
 	sc := bufio.NewScanner(r)
@@ -113,7 +113,7 @@ func ParseTOML(r io.Reader) (Config, error) {
 // MarshalTOML renders Config as clean, human-editable TOML.
 func (c Config) MarshalTOML() string {
 	var b strings.Builder
-	b.WriteString("# ShellGo configuration (open plain-text format)\n")
+	b.WriteString("# ShellZero configuration (open plain-text format)\n")
 	fmt.Fprintf(&b, "font_family = %q\n", c.FontFamily)
 	fmt.Fprintf(&b, "font_size = %.1f\n", c.FontSize)
 	fmt.Fprintf(&b, "theme = %q\n", c.Theme)

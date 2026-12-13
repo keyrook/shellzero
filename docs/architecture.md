@@ -1,4 +1,4 @@
-# ShellGo Architecture
+# ShellZero Architecture
 
 ## Stack Summary
 
@@ -13,7 +13,7 @@
    - `pkg/config`: Open `config.toml` + OpenSSH `~/.ssh/config` parser.
    - `pkg/sshclient`: Native SSH2 client (`golang.org/x/crypto/ssh`) with Ed25519/RSA/ECDSA keys, TOFU/known_hosts verification, UTF-8 PTY setup, resize, and keepalive.
    - `pkg/session`: Transport-agnostic terminal session tying together VT state, IME/Raw input controller, UTF-8 stream decoder, and pluggable transports (SSH, Mosh, Android local PTY, iOS WASI shell).
-   - `capi`: Minimal C ABI bridge (`shellgo.h`) for Swift and Kotlin/JNI consumers.
+   - `capi`: Minimal C ABI bridge (`shellzero.h`) for Swift and Kotlin/JNI consumers.
 
 3. **Native Mobile Layers (Phase 1–3):**
    - **iOS (`ios/`):** Swift + Metal grid renderer + CoreText shaping + `UITextInput` pre-edit overlay + Keychain + in-process WASI local shell.

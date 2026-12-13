@@ -7,19 +7,19 @@ import (
 
 func TestCABIHandleLifecycleAndIME(t *testing.T) {
 	verStr := callVersion()
-	if !strings.Contains(verStr, "shellgo/") || !strings.Contains(verStr, "ghostty-vt/1.1.0") {
+	if !strings.Contains(verStr, "shellzero/") || !strings.Contains(verStr, "ghostty-vt/1.1.0") {
 		t.Fatalf("unexpected version string: %q", verStr)
 	}
 
 	h := callSessionNew(80, 24)
 	if h == 0 {
-		t.Fatal("shellgo_session_new failed")
+		t.Fatal("shellzero_session_new failed")
 	}
 	defer callSessionFree(h)
 
 	// Measure multilingual width via C ABI
 	if w := callStringWidth("Nguyễn 中文 🇻🇳"); w != 14 {
-		t.Fatalf("shellgo_string_width = %d, want 14", w)
+		t.Fatalf("shellzero_string_width = %d, want 14", w)
 	}
 
 	// Test IME preedit + NFC commit via C ABI
@@ -32,9 +32,9 @@ func TestCABIHandleLifecycleAndIME(t *testing.T) {
 	}
 
 	// Feed UTF-8 bytes into VT and read plain text back via C ABI
-	msg := "ShellGo Tiếng Việt 🇻🇳"
+	msg := "ShellZero Tiếng Việt 🇻🇳"
 	if rc := callSessionFeed(h, []byte(msg)); rc != 0 {
-		t.Fatalf("shellgo_session_feed rc = %d", rc)
+		t.Fatalf("shellzero_session_feed rc = %d", rc)
 	}
 	if got := callSessionPlainText(h, true, true); got != msg {
 		t.Fatalf("plain_text mismatch: got %q, want %q", got, msg)

@@ -1,6 +1,6 @@
 # Prebuilt `libghostty-vt`
 
-ShellGo consumes official prebuilt releases of [`libghostty-vt`](https://ghostty.org/) (MIT License) without requiring a local Zig toolchain.
+ShellZero consumes official prebuilt releases of [`libghostty-vt`](https://ghostty.org/) (MIT License) without requiring a local Zig toolchain.
 
 - **Pinned version:** `1.1.0`
 - **Apple artifact:** `ghostty-vt-1.1.0.xcframework.zip` (`macos-arm64_x86_64`, `ios-arm64`, `ios-arm64-simulator`)

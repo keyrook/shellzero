@@ -1,5 +1,5 @@
 // Package session connects a pluggable Transport (SSH, Mosh, Android local PTY,
-// or iOS WASI shell) to libghostty-vt and ShellGo's multilingual IME controller.
+// or iOS WASI shell) to libghostty-vt and ShellZero's multilingual IME controller.
 package session
 
 import (
@@ -7,8 +7,8 @@ import (
 	"io"
 	"sync"
 
-	sgunicode "github.com/keyrook/shellgo/core/pkg/unicode"
-	"github.com/keyrook/shellgo/core/pkg/vt"
+	sgunicode "github.com/keyrook/shellzero/core/pkg/unicode"
+	"github.com/keyrook/shellzero/core/pkg/vt"
 )
 
 // Transport abstracts the underlying shell I/O channel (SSH2, Mosh, local PTY, WASI).

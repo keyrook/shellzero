@@ -16,9 +16,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/keyrook/shellgo/core/pkg/session"
-	"github.com/keyrook/shellgo/core/pkg/sshclient"
-	sgunicode "github.com/keyrook/shellgo/core/pkg/unicode"
+	"github.com/keyrook/shellzero/core/pkg/session"
+	"github.com/keyrook/shellzero/core/pkg/sshclient"
+	sgunicode "github.com/keyrook/shellzero/core/pkg/unicode"
 )
 
 type testSSHServer struct {
@@ -145,7 +145,7 @@ func (s *testSSHServer) handleConn(raw net.Conn, cfg *ssh.ServerConfig) {
 					_ = req.Reply(true, nil)
 					// Echo input back with ANSI TrueColor styling and UTF-8 prompt.
 					go func() {
-						_, _ = ch.Write([]byte("\x1b[38;2;80;250;123mshellgo$\x1b[0m "))
+						_, _ = ch.Write([]byte("\x1b[38;2;80;250;123mshellzero$\x1b[0m "))
 						buf := make([]byte, 4096)
 						for {
 							n, err := ch.Read(buf)

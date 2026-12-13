@@ -1,4 +1,4 @@
-// Package unicode implements ShellGo's multilingual text safety layer:
+// Package unicode implements ShellZero's multilingual text safety layer:
 //   - Mobile IME pre-edit state machine (Compose vs Raw mode) so Telex/VNI,
 //     CJK, and Korean composition never corrupts the remote PTY stream.
 //   - UTF-8 NFC normalization on IME commit so macOS/Linux shells and readline

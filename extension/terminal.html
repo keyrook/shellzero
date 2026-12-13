@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShellZero — CLI &amp; SSH Terminal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div id="tab-list" class="tab-list" role="tablist"></div>
+    <div class="toolbar">
+      <button id="btn-new" class="btn btn-accent" type="button" title="New Local / SSH / Host connection">+ Connect</button>
+      <button id="host-status" class="pill pill-muted" type="button" title="Host status">Offline</button>
+      <button id="btn-ime-mode" class="pill" type="button" title="Toggle IME Compose (Telex/VNI/CJK) vs Raw key mode (vim)">IME</button>
+      <button id="btn-keys" class="btn" type="button" title="Toggle quick-key bar">Keys</button>
+      <button id="btn-font-dec" class="btn" type="button" title="Decrease font size">A-</button>
+      <button id="btn-font-inc" class="btn" type="button" title="Increase font size">A+</button>
+      <button id="btn-theme" class="btn" type="button" title="Toggle light/dark theme">◐</button>
+      <button id="btn-popout" class="btn" type="button" title="Open in full browser tab">↗</button>
+    </div>
+  </header>
+
+  <main id="terminal-wrap" class="terminal-wrap">
+    <canvas id="terminal-canvas"></canvas>
+    <textarea
+      id="ime-input"
+      class="ime-input"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
+      aria-label="Terminal keyboard input"
+    ></textarea>
+  </main>
+
+  <footer id="quick-keys" class="quick-keys" hidden>
+    <button type="button" data-key="esc">Esc</button>
+    <button type="button" data-key="tab">Tab</button>
+    <button type="button" id="key-ctrl" data-key="ctrl">Ctrl</button>
+    <button type="button" id="key-alt" data-key="alt">Alt</button>
+    <button type="button" data-key="left">←</button>
+    <button type="button" data-key="down">↓</button>
+    <button type="button" data-key="up">↑</button>
+    <button type="button" data-key="right">→</button>
+    <button type="button" data-key="pipe">|</button>
+    <button type="button" data-key="slash">/</button>
+    <button type="button" data-key="tilde">~</button>
+    <button type="button" data-key="dash">-</button>
+  </footer>
+
+  <!-- Connection Modal -->
+  <div id="connect-modal" class="modal-backdrop" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <strong>ShellZero Connect</strong>
+        <button id="btn-modal-close" class="btn" type="button">×</button>
+      </div>
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-pane="local">Local Shell</button>
+        <button type="button" class="modal-tab" data-pane="ssh">SSH</button>
+        <button type="button" class="modal-tab" data-pane="host">Host Bridge</button>
+      </div>
+
+      <section id="pane-local" class="modal-pane">
+        <label class="field">
+          <span>Shell path (leave empty for default $SHELL)</span>
+          <input id="local-shell" type="text" placeholder="/bin/zsh" />
+        </label>
+        <div class="modal-actions">
+          <button id="btn-open-local" class="btn btn-accent" type="button">Open Local Shell</button>
+          <button id="btn-open-demo" class="btn" type="button">Open Offline Playground</button>
+        </div>
+      </section>
+
+      <section id="pane-ssh" class="modal-pane" hidden>
+        <form id="ssh-form">
+          <label class="field">
+            <span>From ~/.ssh/config</span>
+            <select id="ssh-alias-select">
+              <option value="">— Custom host —</option>
+            </select>
+          </label>
+          <div class="field-row">
+            <label class="field grow">
+              <span>Host</span>
+              <input id="ssh-host" type="text" placeholder="192.168.1.10" required />
+            </label>
+            <label class="field small">
+              <span>Port</span>
+              <input id="ssh-port" type="number" value="22" min="1" max="65535" />
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field grow">
+              <span>User</span>
+              <input id="ssh-user" type="text" placeholder="root" required />
+            </label>
+            <label class="field grow">
+              <span>Key path (optional)</span>
+              <input id="ssh-key" type="text" placeholder="~/.ssh/id_ed25519" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Password (optional, never stored)</span>
+            <input id="ssh-pass" type="password" autocomplete="off" />
+          </label>
+          <div class="modal-actions">
+            <button class="btn btn-accent" type="submit">Connect SSH</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="pane-host" class="modal-pane" hidden>
+        <p class="hint">
+          Browsers sandbox raw TCP sockets and local shells. Connect to the open-source
+          <code>shellzero-host</code> binary (~7 MB) via Native Messaging or local WebSocket:
+        </p>
+        <div class="modal-actions">
+          <button id="btn-connect-native" class="btn btn-accent" type="button">Reconnect Native Host</button>
+        </div>
+        <hr class="sep" />
+        <form id="ws-form">
+          <label class="field">
+            <span>Local WebSocket URL (<code>shellzero-host --ws 127.0.0.1:47321</code>)</span>
+            <input id="ws-url" type="text" placeholder="ws://127.0.0.1:47321/ws?token=..." />
+          </label>
+          <div id="ws-error" class="error-text"></div>
+          <div class="modal-actions">
+            <button class="btn" type="submit">Connect WebSocket</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <!-- TOFU SSH Host Key Verification Modal -->
+  <div id="hostkey-modal" class="modal-backdrop" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <strong>Verify SSH Host Key</strong>
+      </div>
+      <p class="hint">The authenticity of host <code id="hk-host"></code> could not be verified via <code>~/.ssh/known_hosts</code>.</p>
+      <div class="fp-box">
+        <div>Key type: <code id="hk-type"></code></div>
+        <div>Fingerprint: <code id="hk-fp"></code></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-hk-cancel" class="btn" type="button">Cancel</button>
+        <button id="btn-hk-trust" class="btn btn-accent" type="button">Trust &amp; Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	sgunicode "github.com/keyrook/shellgo/core/pkg/unicode"
-	"github.com/keyrook/shellgo/core/pkg/vt"
+	sgunicode "github.com/keyrook/shellzero/core/pkg/unicode"
+	"github.com/keyrook/shellzero/core/pkg/vt"
 )
 
 func TestVietnameseTelexIMEWorkflow(t *testing.T) {
@@ -97,7 +97,7 @@ func TestGraphemeSafeSelectionBoundaries(t *testing.T) {
 }
 
 func TestBiDiAndBoxDrawingClassification(t *testing.T) {
-	if sgunicode.AnalyzeBiDi("Xin chào ShellGo 中文").HasRTL {
+	if sgunicode.AnalyzeBiDi("Xin chào ShellZero 中文").HasRTL {
 		t.Fatal("LTR string falsely flagged as RTL")
 	}
 

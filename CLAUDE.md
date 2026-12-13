@@ -1,13 +1,13 @@
-# Working rules for ShellGo
+# Working rules for ShellZero
 
-ShellGo is a standalone, open-source (MIT) mobile terminal for iOS and Android,
+ShellZero is a standalone, open-source (MIT) mobile terminal for iOS and Android,
 published publicly under Keyrook (BRICK IT ALL LLC) with zero Keyrook account
 or ecosystem lock-in.
 
 ## Stay inside the project
 
 - Keep all source, scripts, downloaded vendor archives, and temporary outputs
-  inside `shellgo/`. Put temporary files in `.tmp/` (gitignored).
+  inside `shellzero/`. Put temporary files in `.tmp/` (gitignored).
 - Keep local dev footprint lightweight (target macOS dev machine has 16 GB RAM
   and limited free SSD space): avoid unnecessary toolchains, emulators, or
   multi-gigabyte local build caches; offload multi-arch mobile release builds

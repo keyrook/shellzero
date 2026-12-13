@@ -1,0 +1,221 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  GhosttyVT,
+  MODE_BRACKETED_PASTE,
+  MODE_SYNCHRONIZED_OUTPUT,
+  STYLE_BOLD,
+} from "../../extension/src/ghostty-wasm.js";
+import { IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "../..");
+const WASM_PATH = path.join(ROOT, "extension/wasm/ghostty-vt.wasm");
+const CORPUS_PATH = path.join(ROOT, "tests/multilingual/corpus.json");
+
+const wasmBytes = fs.readFileSync(WASM_PATH);
+const vt = await GhosttyVT.load(wasmBytes);
+const corpus = JSON.parse(fs.readFileSync(CORPUS_PATH, "utf8"));
+
+test("extension manifests are valid MV3 and all assets exist", () => {
+  for (const name of ["manifest.json", "manifest.firefox.json"]) {
+    const manifestPath = path.join(ROOT, "extension", name);
+    const m = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    assert.equal(m.manifest_version, 3);
+    assert.ok(m.name.includes("ShellZero"));
+    assert.ok(m.content_security_policy.extension_pages.includes("wasm-unsafe-eval"));
+    for (const iconRel of Object.values(m.icons)) {
+      assert.ok(fs.existsSync(path.join(ROOT, "extension", iconRel)), `missing ${iconRel}`);
+    }
+  }
+  assert.ok(fs.existsSync(path.join(ROOT, "extension/terminal.html")));
+  assert.ok(fs.existsSync(path.join(ROOT, "extension/background.js")));
+});
+
+test("Ghostty VT WASM passes shared multilingual golden corpus + fragmented UTF-8", () => {
+  for (const tc of corpus.cases) {
+    assert.equal(vt.stringWidth(tc.text), tc.expected_width, `width mismatch for ${tc.id}`);
+
+    const term = vt.createTerminal(80, 24);
+    term.write(tc.text);
+    assert.equal(term.cursor().x, tc.expected_width, `cursor.x mismatch for ${tc.id}`);
+    assert.equal(term.plainText(true, true), tc.text, `plainText mismatch for ${tc.id}`);
+    term.close();
+
+    // Feed 1 byte at a time to simulate mobile/WebSocket UTF-8 fragmentation.
+    const raw = new TextEncoder().encode(tc.text);
+    const frag = vt.createTerminal(80, 24);
+    for (let i = 0; i < raw.length; i++) {
+      frag.write(raw.subarray(i, i + 1));
+    }
+    assert.equal(frag.plainText(true, true), tc.text, `fragmented UTF-8 failed for ${tc.id}`);
+    frag.close();
+  }
+});
+
+test("Ghostty VT WASM cell-by-cell NFC vs NFD Vietnamese parity & TrueColor TUI box", () => {
+  const nfc = "Nguyễn Thị Mỹ Phượng — ệ ữ ắ ộ ự";
+  const nfd = nfc.normalize("NFD");
+
+  const tNFC = vt.createTerminal(60, 8);
+  const tNFD = vt.createTerminal(60, 8);
+  tNFC.write(nfc);
+  tNFD.write(nfd);
+  const sNFC = tNFC.snapshot();
+  const sNFD = tNFD.snapshot();
+  assert.equal(sNFC.cursor.x, sNFD.cursor.x);
+  for (let c = 0; c < sNFC.cursor.x; c++) {
+    assert.equal(sNFD.grid[0].cells[c].grapheme.normalize("NFC"), sNFC.grid[0].cells[c].grapheme);
+    assert.equal(sNFD.grid[0].cells[c].wide, sNFC.grid[0].cells[c].wide);
+  }
+  tNFC.close();
+  tNFD.close();
+
+  const table = [
+    "┌────────────────────┐",
+    "│\x1b[1;38;2;255;128;64mTiếng Việt: ệ ữ ắ ộ \x1b[0m│",
+    "│中文 日本語 한국어  │",
+    "│Emoji: 👨‍👩‍👧‍👦 🇻🇳 👍🏽     │",
+    "└────────────────────┘",
+  ].join("\r\n");
+
+  const t = vt.createTerminal(40, 10);
+  t.write(table);
+  const snap = t.snapshot();
+  for (let r = 0; r < 5; r++) {
+    const want = r === 0 ? "┐" : r === 4 ? "┘" : "│";
+    assert.equal(snap.grid[r].cells[21].grapheme, want, `row ${r} border misaligned`);
+  }
+  const styled = snap.grid[1].cells[1];
+  assert.ok((styled.flags & STYLE_BOLD) !== 0);
+  assert.deepEqual(styled.fg, [255, 128, 64]);
+
+  // Verify alt screen, modes, OSC title, and resize reflow
+  t.write("\x1b]2;ShellZero Tiếng Việt\x07\x1b[?2004h\x1b[?2026h");
+  assert.equal(t.title(), "ShellZero Tiếng Việt");
+  assert.equal(t.getMode(MODE_BRACKETED_PASTE), true);
+  assert.equal(t.getMode(MODE_SYNCHRONIZED_OUTPUT), true);
+  t.close();
+});
+
+test("Browser IMEState handles Vietnamese Telex pre-edit, NFC commit, Raw mode, and VT keys", () => {
+  const ime = new IMEState((s) => vt.stringWidth(s));
+  ime.compositionStart();
+  for (const stage of ["a", "ă", "ắ", "ắng"]) {
+    assert.equal(ime.compositionUpdate(stage), null, "composing must not leak bytes to PTY");
+    assert.equal(ime.preedit().active, true);
+    assert.equal(ime.preedit().cellWidth, [...stage].length);
+  }
+
+  const nfd = "Phượng ".normalize("NFD");
+  const committed = ime.compositionEnd(nfd);
+  assert.equal(new TextDecoder().decode(committed), "Phượng ".normalize("NFC"));
+  assert.equal(ime.preedit().active, false);
+
+  // VT key encoding
+  assert.deepEqual(ime.encodeKey({ key: "c", ctrlKey: true }), new Uint8Array([0x03]));
+  assert.equal(new TextDecoder().decode(ime.encodeKey({ key: "ArrowUp" }, false)), "\x1b[A");
+  assert.equal(new TextDecoder().decode(ime.encodeKey({ key: "ArrowUp" }, true)), "\x1bOA");
+  assert.equal(new TextDecoder().decode(ime.encodeKey({ key: "Tab", shiftKey: true })), "\x1b[Z");
+
+  // Bracketed paste + NFC normalization
+  const pasted = ime.encodePaste("e\u0302\u0323", true);
+  assert.equal(new TextDecoder().decode(pasted), "\x1b[200~ệ\x1b[201~");
+
+  // Raw mode flushes pending preedit and passes vim keys directly
+  ime.compositionStart();
+  ime.compositionUpdate("Việt".normalize("NFD"));
+  const flushed = ime.setMode(INPUT_MODE_RAW);
+  assert.equal(new TextDecoder().decode(flushed), "Việt".normalize("NFC"));
+  assert.equal(new TextDecoder().decode(ime.encodeKey({ key: "j" })), "j");
+});
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+    srv.on("error", reject);
+  });
+}
+
+test("live end-to-end shellzero-host --ws auth + local PTY -> Ghostty VT WASM", async () => {
+  const hostBin = path.join(ROOT, ".tmp/shellzero-host");
+  assert.ok(fs.existsSync(hostBin), `build ${hostBin} before running extension tests`);
+
+  const port = await getFreePort();
+  const token = "shellzero-test-token-0123456789abcdef";
+  const proc = spawn(hostBin, ["--ws", `127.0.0.1:${port}`, "--token", token], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  try {
+    // Wait for host readiness line on stderr
+    await new Promise((resolve, reject) => {
+      let buf = "";
+      const timer = setTimeout(() => reject(new Error("shellzero-host start timeout")), 5000);
+      proc.stderr.on("data", (chunk) => {
+        buf += chunk.toString();
+        if (buf.includes("WebSocket ready")) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      proc.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`shellzero-host exited early with ${code}: ${buf}`));
+      });
+    });
+
+    // 1. Wrong token must be rejected (HTTP 401)
+    const badResp = await fetch(`http://127.0.0.1:${port}/ws?token=wrong`);
+    assert.equal(badResp.status, 401);
+
+    // 2. Authorized WebSocket -> real local PTY -> Ghostty VT WASM screen
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`);
+    const term = vt.createTerminal(80, 24);
+    const marker = "WASM_HOST_OK_Phượng_中文_🇻🇳";
+
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("WS PTY echo timeout")), 6000);
+      ws.addEventListener("open", () => {
+        ws.send(JSON.stringify({ type: "hello" }));
+      });
+      ws.addEventListener("message", (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "hello_ok") {
+          ws.send(JSON.stringify({ type: "open_local", id: "e2e", cols: 80, rows: 24, shell: "/bin/sh" }));
+        } else if (msg.type === "opened" && msg.id === "e2e") {
+          const cmd = `printf '${marker}\\n'\n`;
+          const b64 = Buffer.from(cmd, "utf8").toString("base64");
+          ws.send(JSON.stringify({ type: "input", id: "e2e", data: b64 }));
+        } else if (msg.type === "output" && msg.id === "e2e") {
+          term.write(Buffer.from(msg.data, "base64"));
+          if (term.plainText(true, true).includes(marker)) {
+            clearTimeout(timer);
+            resolve();
+          }
+        }
+      });
+      ws.addEventListener("error", (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+
+    assert.ok(term.plainText(true, true).includes(marker));
+    ws.send(JSON.stringify({ type: "close", id: "e2e" }));
+    ws.close();
+    term.close();
+  } finally {
+    proc.kill("SIGTERM");
+  }
+});

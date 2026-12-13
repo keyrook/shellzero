@@ -1,4 +1,4 @@
-// Package sshclient implements ShellGo's native SSH2 transport on top of
+// Package sshclient implements ShellZero's native SSH2 transport on top of
 // golang.org/x/crypto/ssh with UTF-8 PTY defaults, strict host-key verification,
 // key/password authentication, window resizing, and mobile-friendly keepalives.
 package sshclient
@@ -35,7 +35,7 @@ type Options struct {
 }
 
 // Client is an active interactive SSH2 PTY session implementing io.ReadWriteCloser
-// and Resize(cols, rows) for ShellGo's session layer.
+// and Resize(cols, rows) for ShellZero's session layer.
 type Client struct {
 	conn     *ssh.Client
 	session  *ssh.Session
@@ -108,7 +108,7 @@ func Connect(ctx context.Context, opts Options) (*Client, error) {
 		Auth:            authMethods,
 		HostKeyCallback: opts.HostKeyCallback,
 		Timeout:         opts.DialTimeout,
-		ClientVersion:   "SSH-2.0-ShellGo",
+		ClientVersion:   "SSH-2.0-ShellZero",
 	}
 
 	addr := net.JoinHostPort(opts.Host, fmt.Sprintf("%d", opts.Port))

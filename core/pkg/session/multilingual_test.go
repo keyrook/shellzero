@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keyrook/shellgo/core/pkg/session"
-	sgunicode "github.com/keyrook/shellgo/core/pkg/unicode"
-	"github.com/keyrook/shellgo/core/pkg/vt"
+	"github.com/keyrook/shellzero/core/pkg/session"
+	sgunicode "github.com/keyrook/shellzero/core/pkg/unicode"
+	"github.com/keyrook/shellzero/core/pkg/vt"
 )
 
 type corpusFile struct {
@@ -215,8 +215,8 @@ func TestDesktopFeaturesAltScreenTitleModesAndReflow(t *testing.T) {
 	defer sess.Close()
 
 	// 1. Primary text + OSC 2 title
-	_ = sess.Feed([]byte("\x1b]2;ShellGo — Tiếng Việt\x07Xin chào ShellGo từ điện thoại với tiếng Việt đầy đủ dấu!"))
-	if len(titles) == 0 || titles[len(titles)-1] != "ShellGo — Tiếng Việt" {
+	_ = sess.Feed([]byte("\x1b]2;ShellZero — Tiếng Việt\x07Xin chào ShellZero từ điện thoại với tiếng Việt đầy đủ dấu!"))
+	if len(titles) == 0 || titles[len(titles)-1] != "ShellZero — Tiếng Việt" {
 		t.Fatalf("OSC title callback missed: %v", titles)
 	}
 
@@ -249,7 +249,7 @@ func TestDesktopFeaturesAltScreenTitleModesAndReflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlainText after resize: %v", err)
 	}
-	wantLine := "Xin chào ShellGo từ điện thoại với tiếng Việt đầy đủ dấu!"
+	wantLine := "Xin chào ShellZero từ điện thoại với tiếng Việt đầy đủ dấu!"
 	if strings.TrimSpace(plain) != wantLine {
 		t.Fatalf("reflow after portrait->landscape resize failed:\ngot:  %q\nwant: %q", plain, wantLine)
 	}

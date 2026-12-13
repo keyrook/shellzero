@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keyrook/shellgo/core/pkg/config"
+	"github.com/keyrook/shellzero/core/pkg/config"
 )
 
 func TestTOMLRoundTrip(t *testing.T) {

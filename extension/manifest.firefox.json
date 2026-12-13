@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "ShellZero: CLI & SSH Terminal",
+  "short_name": "ShellZero",
+  "version": "0.1.0",
+  "description": "Fast, lightweight open-source CLI & SSH terminal powered by libghostty-vt WASM with full Unicode and IME support.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "shellzero@keyrook.com",
+      "strict_min_version": "121.0"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "storage"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open ShellZero Terminal",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "sidebar_action": {
+    "default_title": "ShellZero",
+    "default_panel": "terminal.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  }
+}

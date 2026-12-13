@@ -1,0 +1,625 @@
+/**
+ * ShellZero Extension Application Controller (Side Panel & Full Tab)
+ */
+
+import {
+  GhosttyVT,
+  MODE_BRACKETED_PASTE,
+  MODE_CURSOR_KEYS,
+  SCROLL_BOTTOM,
+  SCROLL_DELTA,
+} from "./ghostty-wasm.js";
+import { BrowserIME, IMEState, INPUT_MODE_COMPOSE, INPUT_MODE_RAW } from "./ime.js";
+import { TerminalRenderer } from "./renderer.js";
+import { HostBridge, PlaygroundSession } from "./transport.js";
+
+const $ = (id) => document.getElementById(id);
+
+class ShellZeroApp {
+  constructor() {
+    this.vt = null;
+    this.renderer = null;
+    this.imeState = null;
+    this.browserIME = null;
+    this.bridge = null;
+    this.tabs = new Map(); // id -> { id, title, kind, term, playground, pendingSSH }
+    this.activeTabId = null;
+    this.nextTabSeq = 1;
+    this.rafPending = false;
+    this.focused = true;
+    this.theme = "dark";
+    this.fontSize = 13;
+    this.cols = 80;
+    this.rows = 24;
+    this.lastSnap = null;
+    this.draggingSelection = false;
+    this.pendingHostKey = null;
+  }
+
+  async init() {
+    await this._loadSettings();
+    document.documentElement.dataset.theme = this.theme;
+
+    const wasmUrl = new URL("../wasm/ghostty-vt.wasm", import.meta.url).href;
+    this.vt = await GhosttyVT.load(wasmUrl);
+
+    const canvas = $("terminal-canvas");
+    this.renderer = new TerminalRenderer(canvas, {
+      fontSize: this.fontSize,
+      theme: this.theme,
+    });
+
+    this.imeState = new IMEState((s) => this.vt.stringWidth(s));
+    this.browserIME = new BrowserIME($("ime-input"), this.imeState, {
+      onData: (bytes) => this._sendInputToActive(bytes),
+      onPreeditChange: () => this._scheduleRender(),
+      onStickyChange: () => this._syncStickyButtons(),
+      getAppCursorKeys: () => {
+        const tab = this._activeTab();
+        return tab ? tab.term.getMode(MODE_CURSOR_KEYS, false) : false;
+      },
+      getBracketedPaste: () => {
+        const tab = this._activeTab();
+        return tab ? tab.term.getMode(MODE_BRACKETED_PASTE, false) : false;
+      },
+      onCopy: () => this._copySelection(),
+    });
+
+    this.bridge = new HostBridge({
+      onStatus: (mode, detail) => this._updateHostBadge(mode, detail),
+      onHello: (msg) => this._onHostHello(msg),
+      onOpened: (id, kind, label) => this._onRemoteOpened(id, kind, label),
+      onOutput: (id, bytes) => this._onRemoteOutput(id, bytes),
+      onExit: (id, reason) => this._onRemoteExit(id, reason),
+      onError: (id, message) => this._onRemoteError(id, message),
+      onHostKeyPrompt: (prompt) => this._showHostKeyModal(prompt),
+    });
+
+    this._bindUI();
+    this._bindCanvasEvents(canvas);
+    this._setupResizeObserver();
+
+    // Try Native Messaging silently on startup; fall back cleanly to offline playground.
+    const nativeStarted = this.bridge.connectNative();
+    if (!nativeStarted) {
+      this._openPlaygroundTab();
+    } else {
+      // Give Native Host 400ms to answer hello; if not installed yet, show offline playground.
+      setTimeout(() => {
+        if (this.tabs.size === 0) {
+          if (this.bridge.isConnected()) {
+            this._openLocalTab();
+          } else {
+            this._openPlaygroundTab();
+          }
+        }
+      }, 450);
+    }
+  }
+
+  async _loadSettings() {
+    try {
+      const api = globalThis.chrome || globalThis.browser;
+      if (api?.storage?.local) {
+        const saved = await api.storage.local.get(["theme", "fontSize", "wsUrl"]);
+        if (saved.theme === "light" || saved.theme === "dark") this.theme = saved.theme;
+        if (typeof saved.fontSize === "number") this.fontSize = saved.fontSize;
+        if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
+      }
+    } catch {
+      // storage optional outside extension context
+    }
+  }
+
+  _saveSettings(patch) {
+    try {
+      const api = globalThis.chrome || globalThis.browser;
+      api?.storage?.local?.set(patch);
+    } catch {}
+  }
+
+  _activeTab() {
+    return this.activeTabId ? this.tabs.get(this.activeTabId) || null : null;
+  }
+
+  _createTabRecord(kind, title) {
+    const id = `t${this.nextTabSeq++}`;
+    const term = this.vt.createTerminal(this.cols, this.rows);
+    const tab = { id, kind, title, term, playground: null, pendingSSH: null };
+    this.tabs.set(id, tab);
+    this._activateTab(id);
+    this._renderTabBar();
+    return tab;
+  }
+
+  _openPlaygroundTab() {
+    const tab = this._createTabRecord("demo", "Offline");
+    tab.playground = new PlaygroundSession((bytes) => {
+      tab.term.write(bytes);
+      this._syncTitle(tab);
+      if (tab.id === this.activeTabId) this._scheduleRender();
+    });
+    this._scheduleRender();
+    this.browserIME.focus();
+  }
+
+  _openLocalTab(shell = "") {
+    if (!this.bridge.isConnected()) {
+      this._showConnectModal("host");
+      return;
+    }
+    const tab = this._createTabRecord("local", "Local");
+    this.bridge.openLocal(tab.id, this.cols, this.rows, shell);
+    this.browserIME.focus();
+  }
+
+  _openSSHTab(opts) {
+    if (!this.bridge.isConnected()) {
+      this._showConnectModal("host");
+      return;
+    }
+    const label = opts.alias || `${opts.user || "ssh"}@${opts.host}`;
+    const tab = this._createTabRecord("ssh", label);
+    tab.pendingSSH = { ...opts };
+    tab.term.write(`\x1b[38;2;139;148;158mConnecting to ${label}...\x1b[0m\r\n`);
+    this._scheduleRender();
+    this.bridge.openSSH(tab.id, { ...opts, cols: this.cols, rows: this.rows });
+    this.browserIME.focus();
+  }
+
+  _activateTab(id) {
+    if (!this.tabs.has(id)) return;
+    this.activeTabId = id;
+    this.renderer.setSelection(null);
+    const tab = this.tabs.get(id);
+    tab.term.resize(this.cols, this.rows, this.renderer.cellW, this.renderer.cellH);
+    if (tab.kind === "local" || tab.kind === "ssh") {
+      this.bridge.resize(tab.id, this.cols, this.rows);
+    }
+    this._renderTabBar();
+    this._scheduleRender();
+    this.browserIME.focus();
+  }
+
+  _closeTab(id) {
+    const tab = this.tabs.get(id);
+    if (!tab) return;
+    if (tab.kind === "local" || tab.kind === "ssh") {
+      this.bridge.closeSession(id);
+    }
+    tab.term.close();
+    this.tabs.delete(id);
+    if (this.activeTabId === id) {
+      const next = this.tabs.keys().next().value || null;
+      this.activeTabId = next;
+      if (!next) {
+        this._openPlaygroundTab();
+        return;
+      }
+    }
+    this._renderTabBar();
+    this._scheduleRender();
+  }
+
+  _sendInputToActive(bytes) {
+    const tab = this._activeTab();
+    if (!tab || !bytes || bytes.length === 0) return;
+    tab.term.scrollViewport(SCROLL_BOTTOM);
+    if (tab.playground) {
+      tab.playground.write(bytes);
+    } else if (this.bridge.isConnected()) {
+      this.bridge.sendInput(tab.id, bytes);
+    }
+  }
+
+  _onHostHello(msg) {
+    const select = $("ssh-alias-select");
+    select.innerHTML = '<option value="">— Custom host —</option>';
+    for (const h of msg.ssh_hosts || []) {
+      const opt = document.createElement("option");
+      opt.value = h.Alias;
+      opt.textContent = `${h.Alias} (${h.User ? h.User + "@" : ""}${h.HostName}:${h.Port || 22})`;
+      select.appendChild(opt);
+    }
+    if (this.tabs.size === 0) {
+      this._openLocalTab();
+    }
+  }
+
+  _onRemoteOpened(id, kind, label) {
+    const tab = this.tabs.get(id);
+    if (!tab) return;
+    tab.kind = kind;
+    tab.title = label || kind;
+    this._renderTabBar();
+  }
+
+  _onRemoteOutput(id, bytes) {
+    const tab = this.tabs.get(id);
+    if (!tab) return;
+    tab.term.write(bytes);
+    this._syncTitle(tab);
+    if (id === this.activeTabId) {
+      this._scheduleRender();
+    }
+  }
+
+  _onRemoteExit(id, reason) {
+    const tab = this.tabs.get(id);
+    if (!tab) return;
+    tab.term.write(`\r\n\x1b[38;2;139;148;158m[session ended: ${reason}]\x1b[0m\r\n`);
+    if (id === this.activeTabId) this._scheduleRender();
+  }
+
+  _onRemoteError(id, message) {
+    const tab = id ? this.tabs.get(id) : this._activeTab();
+    if (tab) {
+      tab.term.write(`\r\n\x1b[38;2;248;81;73m[error: ${message}]\x1b[0m\r\n`);
+      if (tab.id === this.activeTabId) this._scheduleRender();
+    }
+  }
+
+  _syncTitle(tab) {
+    const t = tab.term.title();
+    if (t && t !== tab.title) {
+      tab.title = t;
+      this._renderTabBar();
+    }
+  }
+
+  _updateHostBadge(mode, detail) {
+    const badge = $("host-status");
+    if (mode === "native" || mode === "ws") {
+      badge.textContent = mode === "native" ? "Native" : "WS";
+      badge.title = `Connected (${detail})`;
+      badge.className = "pill pill-ok";
+    } else {
+      badge.textContent = "Offline";
+      badge.title = detail || "Click + Connect to attach shellzero-host";
+      badge.className = "pill pill-muted";
+    }
+  }
+
+  _renderTabBar() {
+    const list = $("tab-list");
+    list.innerHTML = "";
+    for (const tab of this.tabs.values()) {
+      const btn = document.createElement("div");
+      btn.className = `tab-item${tab.id === this.activeTabId ? " active" : ""}`;
+      const label = document.createElement("span");
+      label.className = "tab-label";
+      label.textContent = tab.title;
+      const close = document.createElement("button");
+      close.className = "tab-close";
+      close.type = "button";
+      close.textContent = "×";
+      close.title = "Close tab";
+      close.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._closeTab(tab.id);
+      });
+      btn.addEventListener("click", () => this._activateTab(tab.id));
+      btn.append(label, close);
+      list.appendChild(btn);
+    }
+  }
+
+  _scheduleRender() {
+    if (this.rafPending) return;
+    this.rafPending = true;
+    requestAnimationFrame(() => {
+      this.rafPending = false;
+      this._renderNow();
+    });
+  }
+
+  _renderNow() {
+    const tab = this._activeTab();
+    if (!tab) return;
+    const snap = tab.term.snapshot();
+    this.lastSnap = snap;
+    const preedit = this.imeState.preedit();
+    this.renderer.render(snap, preedit, this.focused);
+    if (snap.cursor) {
+      const pos = this.renderer.cursorPixelPosition(snap.cursor);
+      this.browserIME.positionAt(pos.x, pos.y, pos.lineHeight);
+    }
+  }
+
+  _setupResizeObserver() {
+    const wrap = $("terminal-wrap");
+    const fit = () => {
+      const rect = wrap.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40) return;
+      const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
+      const changed = cols !== this.cols || rows !== this.rows;
+      this.cols = cols;
+      this.rows = rows;
+      if (changed) {
+        for (const tab of this.tabs.values()) {
+          tab.term.resize(cols, rows, cellW, cellH);
+          if (tab.kind === "local" || tab.kind === "ssh") {
+            this.bridge.resize(tab.id, cols, rows);
+          }
+        }
+      }
+      this._scheduleRender();
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(wrap);
+    fit();
+  }
+
+  _copySelection() {
+    const text = this.renderer.extractSelectedText(this.lastSnap);
+    if (!text) return false;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    return true;
+  }
+
+  _bindCanvasEvents(canvas) {
+    const wrap = $("terminal-wrap");
+    wrap.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      this.browserIME.focus();
+      const rect = canvas.getBoundingClientRect();
+      const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+      this.draggingSelection = true;
+      this.renderer.setSelection({
+        startCol: pos.col,
+        startRow: pos.row,
+        endCol: pos.col,
+        endRow: pos.row,
+      });
+      this._scheduleRender();
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!this.draggingSelection) return;
+      const rect = canvas.getBoundingClientRect();
+      const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+      const sel = this.renderer.selection;
+      if (sel) {
+        sel.endCol = pos.col;
+        sel.endRow = pos.row;
+        this._scheduleRender();
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!this.draggingSelection) return;
+      this.draggingSelection = false;
+      const sel = this.renderer.selection;
+      if (sel && sel.startCol === sel.endCol && sel.startRow === sel.endRow) {
+        this.renderer.setSelection(null);
+        this._scheduleRender();
+      }
+    });
+
+    wrap.addEventListener(
+      "wheel",
+      (e) => {
+        const tab = this._activeTab();
+        if (!tab) return;
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? 3 : -3;
+        tab.term.scrollViewport(SCROLL_DELTA, delta);
+        this._scheduleRender();
+      },
+      { passive: false },
+    );
+
+    $("ime-input").addEventListener("focus", () => {
+      this.focused = true;
+      this._scheduleRender();
+    });
+    $("ime-input").addEventListener("blur", () => {
+      this.focused = false;
+      this._scheduleRender();
+    });
+  }
+
+  _syncStickyButtons() {
+    $("key-ctrl").classList.toggle("active", this.imeState.stickyCtrl);
+    $("key-alt").classList.toggle("active", this.imeState.stickyAlt);
+  }
+
+  _showConnectModal(pane = "local") {
+    $("connect-modal").hidden = false;
+    for (const btn of document.querySelectorAll(".modal-tab")) {
+      btn.classList.toggle("active", btn.dataset.pane === pane);
+    }
+    for (const el of document.querySelectorAll(".modal-pane")) {
+      el.hidden = el.id !== `pane-${pane}`;
+    }
+  }
+
+  _hideConnectModal() {
+    $("connect-modal").hidden = true;
+    this.browserIME.focus();
+  }
+
+  _showHostKeyModal(prompt) {
+    this.pendingHostKey = prompt;
+    $("hk-host").textContent = prompt.host;
+    $("hk-type").textContent = prompt.key_type;
+    $("hk-fp").textContent = prompt.fingerprint;
+    $("hostkey-modal").hidden = false;
+  }
+
+  _bindUI() {
+    $("btn-new").addEventListener("click", () => this._showConnectModal(this.bridge.isConnected() ? "local" : "host"));
+    $("host-status").addEventListener("click", () => this._showConnectModal("host"));
+    $("btn-modal-close").addEventListener("click", () => this._hideConnectModal());
+
+    for (const btn of document.querySelectorAll(".modal-tab")) {
+      btn.addEventListener("click", () => this._showConnectModal(btn.dataset.pane));
+    }
+
+    $("btn-open-local").addEventListener("click", () => {
+      const shell = $("local-shell").value.trim();
+      this._hideConnectModal();
+      this._openLocalTab(shell);
+    });
+
+    $("btn-open-demo").addEventListener("click", () => {
+      this._hideConnectModal();
+      this._openPlaygroundTab();
+    });
+
+    $("ssh-alias-select").addEventListener("change", (e) => {
+      const alias = e.target.value;
+      const found = this.bridge.sshHosts.find((h) => h.Alias === alias);
+      if (found) {
+        $("ssh-host").value = found.HostName || "";
+        $("ssh-port").value = String(found.Port || 22);
+        $("ssh-user").value = found.User || "";
+        $("ssh-key").value = (found.IdentityFiles && found.IdentityFiles[0]) || "";
+      }
+    });
+
+    $("ssh-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const opts = {
+        alias: $("ssh-alias-select").value,
+        host: $("ssh-host").value.trim(),
+        port: parseInt($("ssh-port").value, 10) || 22,
+        user: $("ssh-user").value.trim(),
+        key_path: $("ssh-key").value.trim(),
+        password: $("ssh-pass").value,
+      };
+      $("ssh-pass").value = "";
+      this._hideConnectModal();
+      this._openSSHTab(opts);
+    });
+
+    $("btn-connect-native").addEventListener("click", () => {
+      this.bridge.connectNative();
+      this._hideConnectModal();
+    });
+
+    $("ws-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const url = $("ws-url").value.trim();
+      if (!url) return;
+      this._saveSettings({ wsUrl: url });
+      try {
+        await this.bridge.connectWebSocket(url);
+        this._hideConnectModal();
+        this._openLocalTab();
+      } catch (err) {
+        $("ws-error").textContent = String(err.message || err);
+      }
+    });
+
+    $("btn-hk-cancel").addEventListener("click", () => {
+      $("hostkey-modal").hidden = true;
+      this.pendingHostKey = null;
+    });
+
+    $("btn-hk-trust").addEventListener("click", () => {
+      const prompt = this.pendingHostKey;
+      $("hostkey-modal").hidden = true;
+      this.pendingHostKey = null;
+      if (!prompt) return;
+      const tab = this.tabs.get(prompt.id);
+      if (tab?.pendingSSH) {
+        this.bridge.openSSH(tab.id, {
+          ...tab.pendingSSH,
+          trust_fingerprint: prompt.fingerprint,
+          cols: this.cols,
+          rows: this.rows,
+        });
+      }
+    });
+
+    // IME Compose <-> Raw toggle
+    $("btn-ime-mode").addEventListener("click", () => {
+      const next = this.imeState.mode === INPUT_MODE_COMPOSE ? INPUT_MODE_RAW : INPUT_MODE_COMPOSE;
+      const flushed = this.imeState.setMode(next);
+      if (flushed) this._sendInputToActive(flushed);
+      $("btn-ime-mode").textContent = next === INPUT_MODE_COMPOSE ? "IME" : "RAW";
+      $("btn-ime-mode").classList.toggle("pill-warn", next === INPUT_MODE_RAW);
+      this.browserIME.focus();
+    });
+
+    // Font size controls
+    const updateFont = (delta) => {
+      this.fontSize = Math.max(9, Math.min(26, this.fontSize + delta));
+      this.renderer.setFontSize(this.fontSize);
+      this._saveSettings({ fontSize: this.fontSize });
+      const rect = $("terminal-wrap").getBoundingClientRect();
+      const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
+      this.cols = cols;
+      this.rows = rows;
+      for (const tab of this.tabs.values()) {
+        tab.term.resize(cols, rows, cellW, cellH);
+        if (tab.kind === "local" || tab.kind === "ssh") this.bridge.resize(tab.id, cols, rows);
+      }
+      this._scheduleRender();
+      this.browserIME.focus();
+    };
+    $("btn-font-dec").addEventListener("click", () => updateFont(-1));
+    $("btn-font-inc").addEventListener("click", () => updateFont(1));
+
+    // Theme toggle
+    $("btn-theme").addEventListener("click", () => {
+      this.theme = this.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = this.theme;
+      this.renderer.setTheme(this.theme);
+      this._saveSettings({ theme: this.theme });
+      this._scheduleRender();
+      this.browserIME.focus();
+    });
+
+    // Quick-keys bar toggle
+    $("btn-keys").addEventListener("click", () => {
+      const bar = $("quick-keys");
+      bar.hidden = !bar.hidden;
+      this.browserIME.focus();
+    });
+
+    // Pop out Side Panel into full browser tab
+    $("btn-popout").addEventListener("click", () => {
+      const api = globalThis.chrome || globalThis.browser;
+      if (api?.tabs?.create) {
+        api.tabs.create({ url: api.runtime.getURL("terminal.html") });
+      } else {
+        window.open(window.location.href, "_blank");
+      }
+    });
+
+    // Quick-keys actions
+    const seqMap = {
+      esc: "\x1b",
+      tab: "\t",
+      up: "\x1b[A",
+      down: "\x1b[B",
+      left: "\x1b[D",
+      right: "\x1b[C",
+      pipe: "|",
+      slash: "/",
+      tilde: "~",
+      dash: "-",
+    };
+    for (const btn of document.querySelectorAll("[data-key]")) {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.key;
+        if (k === "ctrl") {
+          this.imeState.stickyCtrl = !this.imeState.stickyCtrl;
+          this._syncStickyButtons();
+        } else if (k === "alt") {
+          this.imeState.stickyAlt = !this.imeState.stickyAlt;
+          this._syncStickyButtons();
+        } else if (seqMap[k]) {
+          this._sendInputToActive(new TextEncoder().encode(seqMap[k]));
+        }
+        this.browserIME.focus();
+      });
+    }
+  }
+}
+
+new ShellZeroApp().init().catch((err) => {
+  document.body.innerHTML = `<pre style="color:#f85149;padding:12px;">ShellZero failed to start:\n${String(err)}</pre>`;
+});

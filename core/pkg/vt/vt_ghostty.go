@@ -13,14 +13,14 @@ package vt
 #include <string.h>
 #include <ghostty/vt.h>
 
-static GhosttyResult shellgo_terminal_set_mode(GhosttyTerminal term, uint16_t mode_num, bool ansi, bool val) {
+static GhosttyResult shellzero_terminal_set_mode(GhosttyTerminal term, uint16_t mode_num, bool ansi, bool val) {
     GhosttyTerminalModeConfig cfg;
     cfg.mode = ghostty_mode_new(mode_num, ansi);
     cfg.value = val;
     return ghostty_terminal_set(term, GHOSTTY_TERMINAL_OPT_MODE, &cfg);
 }
 
-static GhosttyResult shellgo_terminal_get_mode(GhosttyTerminal term, uint16_t mode_num, bool ansi, bool *out_val) {
+static GhosttyResult shellzero_terminal_get_mode(GhosttyTerminal term, uint16_t mode_num, bool ansi, bool *out_val) {
     GhosttyTerminalModeConfig cfg;
     cfg.mode = ghostty_mode_new(mode_num, ansi);
     cfg.value = false;
@@ -31,19 +31,19 @@ static GhosttyResult shellgo_terminal_get_mode(GhosttyTerminal term, uint16_t mo
     return res;
 }
 
-static GhosttyResult shellgo_render_cursor(GhosttyRenderState state, GhosttyRenderStateCursor *out) {
+static GhosttyResult shellzero_render_cursor(GhosttyRenderState state, GhosttyRenderStateCursor *out) {
     memset(out, 0, sizeof(*out));
     out->size = sizeof(*out);
     return ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_CURSOR, out);
 }
 
-static GhosttyResult shellgo_render_colors(GhosttyRenderState state, GhosttyRenderStateColors *out) {
+static GhosttyResult shellzero_render_colors(GhosttyRenderState state, GhosttyRenderStateColors *out) {
     memset(out, 0, sizeof(*out));
     out->size = sizeof(*out);
     return ghostty_render_state_get(state, GHOSTTY_RENDER_STATE_DATA_COLORS, out);
 }
 
-static GhosttyResult shellgo_cell_grapheme_utf8(
+static GhosttyResult shellzero_cell_grapheme_utf8(
     GhosttyRenderStateRowCells cells,
     uint8_t *buf,
     size_t cap,
@@ -64,7 +64,7 @@ static GhosttyResult shellgo_cell_grapheme_utf8(
     return res;
 }
 
-static GhosttyCellWide shellgo_cell_wide(GhosttyRenderStateRowCells cells) {
+static GhosttyCellWide shellzero_cell_wide(GhosttyRenderStateRowCells cells) {
     GhosttyCell raw = 0;
     if (ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW, &raw) != GHOSTTY_SUCCESS) {
         return GHOSTTY_CELL_WIDE_NARROW;
@@ -164,7 +164,7 @@ func NewTerminal(cols, rows uint16) (*Terminal, error) {
 
 	// Enable DEC Mode 2027 (Grapheme Clustering) by default for accurate
 	// Vietnamese combining marks, Emoji ZWJ, and complex Unicode scripts.
-	_ = C.shellgo_terminal_set_mode(term, C.uint16_t(ModeGraphemeCluster), C.bool(false), C.bool(true))
+	_ = C.shellzero_terminal_set_mode(term, C.uint16_t(ModeGraphemeCluster), C.bool(false), C.bool(true))
 
 	var render C.GhosttyRenderState
 	if res := C.ghostty_render_state_new(nil, &render); res != C.GHOSTTY_SUCCESS {
@@ -324,7 +324,7 @@ func (t *Terminal) SetMode(mode uint16, ansi bool, value bool) error {
 	if t.closed {
 		return ErrClosed
 	}
-	res := C.shellgo_terminal_set_mode(t.term, C.uint16_t(mode), C.bool(ansi), C.bool(value))
+	res := C.shellzero_terminal_set_mode(t.term, C.uint16_t(mode), C.bool(ansi), C.bool(value))
 	if res != C.GHOSTTY_SUCCESS {
 		return fmt.Errorf("vt: set mode %d failed (%d)", mode, int(res))
 	}
@@ -339,7 +339,7 @@ func (t *Terminal) Mode(mode uint16, ansi bool) (bool, error) {
 		return false, ErrClosed
 	}
 	var val C.bool
-	res := C.shellgo_terminal_get_mode(t.term, C.uint16_t(mode), C.bool(ansi), &val)
+	res := C.shellzero_terminal_get_mode(t.term, C.uint16_t(mode), C.bool(ansi), &val)
 	if res != C.GHOSTTY_SUCCESS {
 		return false, fmt.Errorf("vt: get mode %d failed (%d)", mode, int(res))
 	}
@@ -395,10 +395,10 @@ func (t *Terminal) Snapshot() (*RenderSnapshot, error) {
 	C.ghostty_render_state_get(t.render, C.GHOSTTY_RENDER_STATE_DATA_ROWS, unsafe.Pointer(&rows))
 
 	var cCursor C.GhosttyRenderStateCursor
-	C.shellgo_render_cursor(t.render, &cCursor)
+	C.shellzero_render_cursor(t.render, &cCursor)
 
 	var cColors C.GhosttyRenderStateColors
-	C.shellgo_render_colors(t.render, &cColors)
+	C.shellzero_render_colors(t.render, &cColors)
 
 	snap := &RenderSnapshot{
 		Cols: uint16(cols),
@@ -438,12 +438,12 @@ func (t *Terminal) Snapshot() (*RenderSnapshot, error) {
 		}
 
 		for C.ghostty_render_state_row_cells_next(t.cells) {
-			wide := WideKind(C.shellgo_cell_wide(t.cells))
+			wide := WideKind(C.shellzero_cell_wide(t.cells))
 
 			var grapheme string
 			if wide != WideSpacerTail && wide != WideSpacerHead {
 				var gLen C.size_t
-				res := C.shellgo_cell_grapheme_utf8(
+				res := C.shellzero_cell_grapheme_utf8(
 					t.cells,
 					(*C.uint8_t)(unsafe.Pointer(&utf8Buf[0])),
 					C.size_t(len(utf8Buf)),
@@ -451,7 +451,7 @@ func (t *Terminal) Snapshot() (*RenderSnapshot, error) {
 				)
 				if res == C.GHOSTTY_OUT_OF_SPACE && int(gLen) > len(utf8Buf) {
 					utf8Buf = make([]byte, int(gLen))
-					res = C.shellgo_cell_grapheme_utf8(
+					res = C.shellzero_cell_grapheme_utf8(
 						t.cells,
 						(*C.uint8_t)(unsafe.Pointer(&utf8Buf[0])),
 						C.size_t(len(utf8Buf)),

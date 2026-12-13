@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Shared ShellGo multilingual golden test corpus for Go Core, iOS (Swift/Metal), and Android (Kotlin/Canvas).",
+  "description": "Shared ShellZero multilingual golden test corpus for Go Core, iOS (Swift/Metal), and Android (Kotlin/Canvas).",
   "cases": [
     {
       "id": "vietnamese_nfc",

@@ -6,8 +6,8 @@ on:
   pull_request:
 
 jobs:
-  core-macos:
-    name: Go Core + libghostty-vt (macOS)
+  core-and-extension-macos:
+    name: Go Core + libghostty-vt + Browser Extension (macOS)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,8 +17,12 @@ jobs:
           go-version: stable
           cache-dependency-path: core/go.sum
 
-      - name: Fetch prebuilt libghostty-vt (SHA-256 verified)
-        run: ./vendor/libghostty-vt/fetch.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-      - name: Run vet, race tests, multilingual suite, and C-ABI archive build
+      - name: Fetch prebuilt libghostty-vt (SHA-256 verified)
+        run: ./vendor/libghostty-vt/fetch.sh --all
+
+      - name: Run Go vet, race tests, C-ABI smoke test, and Extension WASM + Host E2E tests
         run: ./scripts/test.sh

@@ -14,6 +14,7 @@ build/
 vendor/libghostty-vt/dist/
 vendor/libghostty-vt/*.zip
 vendor/libghostty-vt/*.tar.gz
+extension/wasm/*.wasm
 
 # Go build outputs
 *.test

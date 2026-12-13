@@ -1,0 +1,538 @@
+/**
+ * ShellZero Ghostty VT 1.1.0 WebAssembly Wrapper (zero dependencies)
+ *
+ * Uses official prebuilt ghostty-vt-1.1.0-small.wasm (MIT license, 0 imports).
+ * All wasm32 struct sizes and field offsets match ghostty_type_json() verbatim.
+ */
+
+const RESULT_SUCCESS = 0;
+const RESULT_OUT_OF_SPACE = -3;
+
+// DEC Private Modes
+export const MODE_CURSOR_KEYS = 1;
+export const MODE_CURSOR_VISIBLE = 25;
+export const MODE_ALT_SCREEN = 1049;
+export const MODE_BRACKETED_PASTE = 2004;
+export const MODE_SYNCHRONIZED_OUTPUT = 2026;
+export const MODE_GRAPHEME_CLUSTER = 2027;
+
+// GhosttyCellWide values
+export const WIDE_NARROW = 0;
+export const WIDE_DOUBLE = 1;
+export const WIDE_SPACER_TAIL = 2;
+export const WIDE_SPACER_HEAD = 3;
+
+// GhosttyStyleFlags bits
+export const STYLE_BOLD = 1 << 0;
+export const STYLE_ITALIC = 1 << 1;
+export const STYLE_FAINT = 1 << 2;
+export const STYLE_BLINK = 1 << 3;
+export const STYLE_INVERSE = 1 << 4;
+export const STYLE_INVISIBLE = 1 << 5;
+export const STYLE_STRIKETHROUGH = 1 << 6;
+export const STYLE_OVERLINE = 1 << 7;
+
+// GhosttyTerminalOption / Data enums
+const TERM_OPT_MODE = 35;
+const TERM_DATA_COLS = 1;
+const TERM_DATA_ROWS = 2;
+const TERM_DATA_CURSOR_X = 3;
+const TERM_DATA_CURSOR_Y = 4;
+const TERM_DATA_ACTIVE_SCREEN = 6;
+const TERM_DATA_CURSOR_VISIBLE = 7;
+const TERM_DATA_TITLE = 12;
+const TERM_DATA_MODE = 37;
+
+// GhosttyRenderStateData enums
+const RS_DATA_COLS = 1;
+const RS_DATA_ROWS = 2;
+const RS_DATA_DIRTY = 3;
+const RS_DATA_ROW_ITERATOR = 4;
+const RS_DATA_CURSOR = 18;
+const RS_DATA_COLORS = 19;
+
+// GhosttyRenderStateRowData enums
+const RS_ROW_DIRTY = 1;
+const RS_ROW_CELLS = 3;
+
+// GhosttyRenderStateRowCellsData enums
+const RS_CELL_RAW = 1;
+const RS_CELL_STYLE = 2;
+const RS_CELL_BG_COLOR = 5;
+const RS_CELL_FG_COLOR = 6;
+const RS_CELL_GRAPHEMES_UTF8 = 9;
+
+// GhosttyCellData
+const CELL_DATA_WIDE = 3;
+
+// GhosttyFormatterOption
+const FMT_OPT_UNWRAP = 2;
+const FMT_OPT_TRIM = 3;
+
+// GhosttyTerminalScrollViewportTag
+export const SCROLL_TOP = 0;
+export const SCROLL_BOTTOM = 1;
+export const SCROLL_DELTA = 2;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8");
+
+function packMode(num, ansi = false) {
+  return (num & 0x7fff) | (ansi ? 0x8000 : 0);
+}
+
+/**
+ * Loads and wraps an instantiated libghostty-vt 1.1.0 WASM module.
+ */
+export class GhosttyVT {
+  constructor(exports) {
+    this.e = exports;
+    this._cachedBuf = null;
+    this._u8 = null;
+    this._dv = null;
+    this._u32 = null;
+  }
+
+  /**
+   * Load from a browser URL (fetch/instantiateStreaming) or a raw ArrayBuffer/Uint8Array (Node/tests).
+   */
+  static async load(source) {
+    let instance;
+    if (typeof source === "string") {
+      const resp = await fetch(source);
+      if (!resp.ok) {
+        throw new Error(`Failed to fetch ghostty-vt.wasm (${resp.status})`);
+      }
+      if (typeof WebAssembly.instantiateStreaming === "function") {
+        try {
+          ({ instance } = await WebAssembly.instantiateStreaming(resp.clone()));
+        } catch {
+          const bytes = await resp.arrayBuffer();
+          ({ instance } = await WebAssembly.instantiate(bytes));
+        }
+      } else {
+        const bytes = await resp.arrayBuffer();
+        ({ instance } = await WebAssembly.instantiate(bytes));
+      }
+    } else {
+      ({ instance } = await WebAssembly.instantiate(source));
+    }
+    return new GhosttyVT(instance.exports);
+  }
+
+  _views() {
+    const buf = this.e.memory.buffer;
+    if (buf !== this._cachedBuf) {
+      this._cachedBuf = buf;
+      this._u8 = new Uint8Array(buf);
+      this._dv = new DataView(buf);
+      this._u32 = new Uint32Array(buf);
+    }
+    return { u8: this._u8, dv: this._dv, u32: this._u32 };
+  }
+
+  _alloc(len) {
+    const ptr = this.e.ghostty_wasm_alloc(len);
+    if (ptr === 0 && len > 0) {
+      throw new Error(`ghostty_wasm_alloc(${len}) out of memory`);
+    }
+    return ptr;
+  }
+
+  _free(ptr, len) {
+    if (ptr !== 0) {
+      this.e.ghostty_wasm_free(ptr, len);
+    }
+  }
+
+  /**
+   * Measure terminal column width of a single Unicode codepoint (0, 1, or 2).
+   */
+  codepointWidth(cp) {
+    return this.e.ghostty_unicode_codepoint_width(cp >>> 0);
+  }
+
+  /**
+   * Measure terminal column width of a full string using DEC Mode 2027
+   * grapheme clustering rules (identical to Ghostty's screen layout).
+   */
+  stringWidth(str) {
+    if (!str) return 0;
+    const cps = [];
+    for (const ch of str) {
+      cps.push(ch.codePointAt(0));
+    }
+    const byteLen = cps.length * 4;
+    const cpsPtr = this._alloc(byteLen);
+    const widthPtr = this._alloc(4);
+    try {
+      const { dv } = this._views();
+      for (let i = 0; i < cps.length; i++) {
+        dv.setUint32(cpsPtr + i * 4, cps[i], true);
+      }
+      let total = 0;
+      for (let i = 0; i < cps.length; ) {
+        const consumed = this.e.ghostty_unicode_grapheme_width(
+          cpsPtr + i * 4,
+          cps.length - i,
+          widthPtr,
+        );
+        if (consumed <= 0) break;
+        total += this._views().u8[widthPtr];
+        i += consumed;
+      }
+      return total;
+    } finally {
+      this._free(widthPtr, 4);
+      this._free(cpsPtr, byteLen);
+    }
+  }
+
+  /**
+   * Create a new virtual terminal instance with DEC Mode 2027 enabled.
+   */
+  createTerminal(cols = 80, rows = 24) {
+    return new GhosttyTerminal(this, cols, rows);
+  }
+}
+
+/**
+ * High-performance terminal emulator instance backed by libghostty-vt WASM.
+ */
+export class GhosttyTerminal {
+  constructor(vt, cols, rows) {
+    this.vt = vt;
+    this.e = vt.e;
+    this.closed = false;
+
+    this._slot = this.e.ghostty_wasm_alloc_opaque();
+    if (!this._slot) throw new Error("ghostty_wasm_alloc_opaque OOM");
+
+    const takeOpaque = (fn) => {
+      const res = fn(this._slot);
+      if (res !== RESULT_SUCCESS) {
+        throw new Error(`libghostty-vt constructor failed (${res})`);
+      }
+      return this.e.ghostty_wasm_take_opaque(this._slot);
+    };
+
+    this._term = takeOpaque((s) => this.e.ghostty_terminal_new(0, s, cols, rows));
+    this._render = takeOpaque((s) => this.e.ghostty_render_state_new(0, s));
+    this._rowIter = takeOpaque((s) => this.e.ghostty_render_state_row_iterator_new(0, s));
+    this._cells = takeOpaque((s) => this.e.ghostty_render_state_row_cells_new(0, s));
+
+    // Pre-allocated scratch buffers reused on every render frame (zero per-frame allocs).
+    this._scratchScalar = vt._alloc(32); // u16/u32/u64/bool/mode/string/scroll
+    this._scratchCursor = vt._alloc(20); // GhosttyRenderStateCursor
+    this._scratchColors = vt._alloc(784); // GhosttyRenderStateColors
+    this._scratchStyle = vt._alloc(16); // GhosttyStyle
+    this._scratchRGB = vt._alloc(8); // GhosttyColorRgb (fg/bg)
+    this._scratchGBuf = vt._alloc(12); // GhosttyBuffer
+    this._utf8Cap = 128;
+    this._utf8Buf = vt._alloc(this._utf8Cap);
+
+    // Enable DEC Mode 2027 (Grapheme Clustering) by default for Vietnamese/CJK/Emoji parity.
+    this.setMode(MODE_GRAPHEME_CLUSTER, true, false);
+  }
+
+  _ensureOpen() {
+    if (this.closed) throw new Error("GhosttyTerminal is closed");
+  }
+
+  write(data) {
+    this._ensureOpen();
+    const bytes = typeof data === "string" ? encoder.encode(data) : data;
+    if (!bytes || bytes.length === 0) return;
+    const ptr = this.vt._alloc(bytes.length);
+    try {
+      this.vt._views().u8.set(bytes, ptr);
+      this.e.ghostty_terminal_vt_write(this._term, ptr, bytes.length);
+    } finally {
+      this.vt._free(ptr, bytes.length);
+    }
+  }
+
+  resize(cols, rows, cellWidthPx = 10, cellHeightPx = 20) {
+    this._ensureOpen();
+    const res = this.e.ghostty_terminal_resize(
+      this._term,
+      Math.max(2, cols | 0),
+      Math.max(2, rows | 0),
+      cellWidthPx | 0,
+      cellHeightPx | 0,
+    );
+    if (res !== RESULT_SUCCESS) {
+      throw new Error(`ghostty_terminal_resize failed (${res})`);
+    }
+  }
+
+  scrollViewport(tag, delta = 0) {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    const { u8, dv } = this.vt._views();
+    u8.fill(0, ptr, ptr + 24);
+    dv.setInt32(ptr + 0, tag, true);
+    if (tag === SCROLL_DELTA) {
+      dv.setInt32(ptr + 8, delta | 0, true);
+    }
+    this.e.ghostty_terminal_scroll_viewport(this._term, ptr);
+  }
+
+  setMode(modeNum, value, ansi = false) {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    const { dv, u8 } = this.vt._views();
+    dv.setUint16(ptr, packMode(modeNum, ansi), true);
+    u8[ptr + 2] = value ? 1 : 0;
+    u8[ptr + 3] = 0;
+    return this.e.ghostty_terminal_set(this._term, TERM_OPT_MODE, ptr) === RESULT_SUCCESS;
+  }
+
+  getMode(modeNum, ansi = false) {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    const { dv, u8 } = this.vt._views();
+    dv.setUint16(ptr, packMode(modeNum, ansi), true);
+    u8[ptr + 2] = 0;
+    const res = this.e.ghostty_terminal_get(this._term, TERM_DATA_MODE, ptr);
+    if (res !== RESULT_SUCCESS) return false;
+    return this.vt._views().u8[ptr + 2] !== 0;
+  }
+
+  size() {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    this.e.ghostty_terminal_get(this._term, TERM_DATA_COLS, ptr);
+    this.e.ghostty_terminal_get(this._term, TERM_DATA_ROWS, ptr + 4);
+    const { dv } = this.vt._views();
+    return {
+      cols: dv.getUint16(ptr, true),
+      rows: dv.getUint16(ptr + 4, true),
+    };
+  }
+
+  cursor() {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    this.e.ghostty_terminal_get(this._term, TERM_DATA_CURSOR_X, ptr);
+    this.e.ghostty_terminal_get(this._term, TERM_DATA_CURSOR_Y, ptr + 4);
+    this.e.ghostty_terminal_get(this._term, TERM_DATA_CURSOR_VISIBLE, ptr + 8);
+    const { dv, u8 } = this.vt._views();
+    return {
+      x: dv.getUint16(ptr, true),
+      y: dv.getUint16(ptr + 4, true),
+      visible: u8[ptr + 8] !== 0,
+    };
+  }
+
+  activeScreen() {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    this.e.ghostty_terminal_get(this._term, TERM_DATA_ACTIVE_SCREEN, ptr);
+    return this.vt._views().dv.getInt32(ptr, true);
+  }
+
+  title() {
+    this._ensureOpen();
+    const ptr = this._scratchScalar;
+    const res = this.e.ghostty_terminal_get(this._term, TERM_DATA_TITLE, ptr);
+    if (res !== RESULT_SUCCESS) return "";
+    const { dv, u8 } = this.vt._views();
+    const strPtr = dv.getUint32(ptr, true);
+    const strLen = dv.getUint32(ptr + 4, true);
+    if (!strPtr || strLen === 0) return "";
+    return decoder.decode(u8.subarray(strPtr, strPtr + strLen));
+  }
+
+  plainText(unwrap = true, trim = true) {
+    this._ensureOpen();
+    const resNew = this.e.ghostty_formatter_terminal_new(0, this._slot, this._term);
+    if (resNew !== RESULT_SUCCESS) {
+      throw new Error(`ghostty_formatter_terminal_new failed (${resNew})`);
+    }
+    const fmt = this.e.ghostty_wasm_take_opaque(this._slot);
+    try {
+      const ptr = this._scratchScalar;
+      this.vt._views().u8[ptr] = unwrap ? 1 : 0;
+      this.e.ghostty_formatter_set(fmt, FMT_OPT_UNWRAP, ptr);
+      this.vt._views().u8[ptr] = trim ? 1 : 0;
+      this.e.ghostty_formatter_set(fmt, FMT_OPT_TRIM, ptr);
+
+      const outPtrSlot = ptr;
+      const outLenSlot = ptr + 8;
+      const res = this.e.ghostty_formatter_format_alloc(fmt, 0, outPtrSlot, outLenSlot);
+      if (res !== RESULT_SUCCESS) {
+        throw new Error(`ghostty_formatter_format_alloc failed (${res})`);
+      }
+      const { dv, u8 } = this.vt._views();
+      const bufPtr = dv.getUint32(outPtrSlot, true);
+      const bufLen = dv.getUint32(outLenSlot, true);
+      if (!bufPtr || bufLen === 0) return "";
+      const text = decoder.decode(u8.subarray(bufPtr, bufPtr + bufLen));
+      this.e.ghostty_free(0, bufPtr, bufLen);
+      return text;
+    } finally {
+      this.e.ghostty_formatter_free(fmt);
+    }
+  }
+
+  /**
+   * Updates Ghostty's internal RenderState and returns the complete viewport
+   * frame (per-cell UTF-8 graphemes, wide flags, TrueColor RGB, styles, cursor).
+   */
+  snapshot() {
+    this._ensureOpen();
+    const upRes = this.e.ghostty_render_state_update(this._render, this._term);
+    if (upRes !== RESULT_SUCCESS) {
+      throw new Error(`ghostty_render_state_update failed (${upRes})`);
+    }
+
+    const sc = this._scratchScalar;
+    this.e.ghostty_render_state_get(this._render, RS_DATA_COLS, sc);
+    this.e.ghostty_render_state_get(this._render, RS_DATA_ROWS, sc + 4);
+    this.e.ghostty_render_state_get(this._render, RS_DATA_DIRTY, sc + 8);
+
+    // Cursor sized struct (20 bytes)
+    let { u8, dv } = this.vt._views();
+    u8.fill(0, this._scratchCursor, this._scratchCursor + 20);
+    dv.setUint32(this._scratchCursor, 20, true);
+    this.e.ghostty_render_state_get(this._render, RS_DATA_CURSOR, this._scratchCursor);
+
+    // Colors sized struct (784 bytes)
+    ({ u8, dv } = this.vt._views());
+    u8.fill(0, this._scratchColors, this._scratchColors + 784);
+    dv.setUint32(this._scratchColors, 784, true);
+    this.e.ghostty_render_state_get(this._render, RS_DATA_COLORS, this._scratchColors);
+
+    ({ u8, dv } = this.vt._views());
+    const cols = dv.getUint16(sc, true);
+    const rows = dv.getUint16(sc + 4, true);
+    const dirty = dv.getInt32(sc + 8, true);
+
+    const cursor = {
+      hasValue: u8[this._scratchCursor + 4] !== 0,
+      x: dv.getUint16(this._scratchCursor + 6, true),
+      y: dv.getUint16(this._scratchCursor + 8, true),
+      wideTail: u8[this._scratchCursor + 10] !== 0,
+      visible: u8[this._scratchCursor + 11] !== 0,
+      blinking: u8[this._scratchCursor + 12] !== 0,
+      visualStyle: dv.getInt32(this._scratchCursor + 16, true),
+    };
+
+    const background = [
+      u8[this._scratchColors + 4],
+      u8[this._scratchColors + 5],
+      u8[this._scratchColors + 6],
+    ];
+    const foreground = [
+      u8[this._scratchColors + 7],
+      u8[this._scratchColors + 8],
+      u8[this._scratchColors + 9],
+    ];
+
+    // Populate row iterator
+    dv.setUint32(sc, this._rowIter, true);
+    const iterRes = this.e.ghostty_render_state_get(this._render, RS_DATA_ROW_ITERATOR, sc);
+    if (iterRes !== RESULT_SUCCESS) {
+      throw new Error(`get row iterator failed (${iterRes})`);
+    }
+
+    const grid = [];
+    let rowIdx = 0;
+
+    while (this.e.ghostty_render_state_row_iterator_next(this._rowIter)) {
+      this.e.ghostty_render_state_row_get(this._rowIter, RS_ROW_DIRTY, sc);
+      const rowDirty = this.vt._views().u8[sc] !== 0;
+
+      this.vt._views().dv.setUint32(sc, this._cells, true);
+      const cellsRes = this.e.ghostty_render_state_row_get(this._rowIter, RS_ROW_CELLS, sc);
+      if (cellsRes !== RESULT_SUCCESS) {
+        throw new Error(`row_get cells failed (${cellsRes})`);
+      }
+
+      const cells = [];
+      while (this.e.ghostty_render_state_row_cells_next(this._cells)) {
+        // 1. Read cell wide property via ghostty_cell_get (portable ABI)
+        let wide = WIDE_NARROW;
+        if (this.e.ghostty_render_state_row_cells_get(this._cells, RS_CELL_RAW, sc) === RESULT_SUCCESS) {
+          const rawCell = this.vt._views().dv.getBigUint64(sc, true);
+          if (this.e.ghostty_cell_get(rawCell, CELL_DATA_WIDE, sc + 8) === RESULT_SUCCESS) {
+            wide = this.vt._views().dv.getInt32(sc + 8, true);
+          }
+        }
+
+        // 2. Read full UTF-8 grapheme cluster
+        let grapheme = "";
+        if (wide !== WIDE_SPACER_TAIL && wide !== WIDE_SPACER_HEAD) {
+          const gbuf = this._scratchGBuf;
+          ({ dv } = this.vt._views());
+          dv.setUint32(gbuf + 0, this._utf8Buf, true);
+          dv.setUint32(gbuf + 4, this._utf8Cap, true);
+          dv.setUint32(gbuf + 8, 0, true);
+          let gRes = this.e.ghostty_render_state_row_cells_get(this._cells, RS_CELL_GRAPHEMES_UTF8, gbuf);
+          if (gRes === RESULT_OUT_OF_SPACE) {
+            const needed = this.vt._views().dv.getUint32(gbuf + 8, true);
+            this.vt._free(this._utf8Buf, this._utf8Cap);
+            this._utf8Cap = Math.max(needed, this._utf8Cap * 2);
+            this._utf8Buf = this.vt._alloc(this._utf8Cap);
+            ({ dv } = this.vt._views());
+            dv.setUint32(gbuf + 0, this._utf8Buf, true);
+            dv.setUint32(gbuf + 4, this._utf8Cap, true);
+            dv.setUint32(gbuf + 8, 0, true);
+            gRes = this.e.ghostty_render_state_row_cells_get(this._cells, RS_CELL_GRAPHEMES_UTF8, gbuf);
+          }
+          if (gRes === RESULT_SUCCESS) {
+            ({ dv, u8 } = this.vt._views());
+            const gLen = dv.getUint32(gbuf + 8, true);
+            if (gLen > 0) {
+              grapheme = decoder.decode(u8.subarray(this._utf8Buf, this._utf8Buf + gLen));
+            }
+          }
+        }
+
+        // 3. Read cell style flags & resolved FG/BG RGB colors
+        let flags = 0;
+        if (this.e.ghostty_render_state_row_cells_get(this._cells, RS_CELL_STYLE, this._scratchStyle) === RESULT_SUCCESS) {
+          flags = this.vt._views().dv.getUint16(this._scratchStyle + 12, true);
+        }
+
+        let fg = null;
+        if (this.e.ghostty_render_state_row_cells_get(this._cells, RS_CELL_FG_COLOR, this._scratchRGB) === RESULT_SUCCESS) {
+          ({ u8 } = this.vt._views());
+          fg = [u8[this._scratchRGB], u8[this._scratchRGB + 1], u8[this._scratchRGB + 2]];
+        }
+
+        let bg = null;
+        if (this.e.ghostty_render_state_row_cells_get(this._cells, RS_CELL_BG_COLOR, this._scratchRGB) === RESULT_SUCCESS) {
+          ({ u8 } = this.vt._views());
+          bg = [u8[this._scratchRGB], u8[this._scratchRGB + 1], u8[this._scratchRGB + 2]];
+        }
+
+        cells.push({ grapheme, wide, flags, fg, bg });
+      }
+
+      grid.push({ y: rowIdx, dirty: rowDirty, cells });
+      rowIdx++;
+    }
+
+    this.e.ghostty_render_state_clean(this._render);
+    return { cols, rows, dirty, cursor, background, foreground, grid };
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.e.ghostty_render_state_row_cells_free(this._cells);
+    this.e.ghostty_render_state_row_iterator_free(this._rowIter);
+    this.e.ghostty_render_state_free(this._render);
+    this.e.ghostty_terminal_free(this._term);
+    this.e.ghostty_wasm_free_opaque(this._slot);
+    this.vt._free(this._scratchScalar, 32);
+    this.vt._free(this._scratchCursor, 20);
+    this.vt._free(this._scratchColors, 784);
+    this.vt._free(this._scratchStyle, 16);
+    this.vt._free(this._scratchRGB, 8);
+    this.vt._free(this._scratchGBuf, 12);
+    this.vt._free(this._utf8Buf, this._utf8Cap);
+  }
+}

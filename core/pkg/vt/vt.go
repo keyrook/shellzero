@@ -3,7 +3,7 @@
 // snapshot extraction for native mobile renderers.
 package vt
 
-// Common DEC private mode numbers used by ShellGo.
+// Common DEC private mode numbers used by ShellZero.
 const (
 	ModeCursorKeys        uint16 = 1
 	ModeCursorVisible     uint16 = 25
