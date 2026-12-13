@@ -7,12 +7,15 @@
 
 param(
   [string]$ChromeId = "",
-  [switch]$Firefox
+  [switch]$Firefox,
+  [switch]$All
 )
 
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $PSScriptRoot
 $HostName = "com.keyrook.shellzero.host"
+$OfficialChromeId = "apldpcgmenkaknjlljadkkdhldmenkjd"
+$OfficialEdgeId = "fabdpjfkoabbecmceklgdanochghlkab"
 $DistDir = Join-Path $RootDir "dist"
 $BinPath = Join-Path $DistDir "shellzero-host.exe"
 
@@ -27,22 +30,44 @@ try {
   Pop-Location
 }
 
-if (-not $ChromeId -and -not $Firefox) {
+$InstallChromium = [bool]$ChromeId -or [bool]$All
+$InstallFirefox = [bool]$Firefox -or [bool]$All
+
+if (-not $InstallChromium -and -not $InstallFirefox) {
   Write-Host "Built $BinPath"
-  Write-Host "Register with Chrome/Edge/Brave: $PSCommandPath -ChromeId <extension-id>"
-  Write-Host "Register with Firefox:           $PSCommandPath -Firefox"
+  Write-Host "Register official Store IDs + Firefox: $PSCommandPath -All"
+  Write-Host "Register with Chrome/Edge/Brave:       $PSCommandPath -ChromeId <extension-id>"
+  Write-Host "Register with Firefox:                 $PSCommandPath -Firefox"
   exit 0
 }
 
-if ($ChromeId) {
+if ($InstallChromium) {
   $ManifestPath = Join-Path $DistDir "$HostName.chromium.json"
-  @{
+  $Origins = New-Object System.Collections.Generic.List[string]
+  foreach ($candidate in @(
+    $(if ($ChromeId) { "chrome-extension://$ChromeId/" }),
+    "chrome-extension://$OfficialChromeId/",
+    "chrome-extension://$OfficialEdgeId/"
+  )) {
+    if ($candidate -and -not $Origins.Contains($candidate)) { $Origins.Add($candidate) }
+  }
+  if (Test-Path $ManifestPath) {
+    try {
+      $Prev = Get-Content -Raw $ManifestPath | ConvertFrom-Json
+      foreach ($o in $Prev.allowed_origins) {
+        if ($o -and -not $Origins.Contains([string]$o)) { $Origins.Add([string]$o) }
+      }
+    } catch {}
+  }
+
+  $ManifestJson = @{
     name            = $HostName
     description     = "ShellZero Native Messaging Host (Local ConPTY & SSH2)"
     path            = $BinPath
     type            = "stdio"
-    allowed_origins = @("chrome-extension://$ChromeId/")
-  } | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $ManifestPath
+    allowed_origins = @($Origins)
+  } | ConvertTo-Json -Depth 4
+  [System.IO.File]::WriteAllText($ManifestPath, ($ManifestJson + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 
   $RegPaths = @(
     "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HostName",
@@ -56,15 +81,16 @@ if ($ChromeId) {
   }
 }
 
-if ($Firefox) {
+if ($InstallFirefox) {
   $FfManifestPath = Join-Path $DistDir "$HostName.firefox.json"
-  @{
+  $FfManifestJson = @{
     name               = $HostName
     description        = "ShellZero Native Messaging Host (Local ConPTY & SSH2)"
     path               = $BinPath
     type               = "stdio"
     allowed_extensions = @("shellzero@keyrook.com")
-  } | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $FfManifestPath
+  } | ConvertTo-Json -Depth 4
+  [System.IO.File]::WriteAllText($FfManifestPath, ($FfManifestJson + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 
   $FfReg = "HKCU:\Software\Mozilla\NativeMessagingHosts\$HostName"
   New-Item -Path $FfReg -Force | Out-Null

@@ -29,8 +29,13 @@
 #    (Works immediately in Offline Playground mode to test Vietnamese/CJK/Emoji/TrueColor!)
 
 # 3a. Connect real Local Shell & SSH via Native Messaging (recommended):
+#     Store installs (auto-registers Chrome, Edge, Brave, Chromium, and Firefox):
+curl -fsSL https://keyrook.com/shellzero/install.sh | sh
+#     Or Windows PowerShell:
+#     irm https://keyrook.com/shellzero/install.ps1 | iex
+#     Or build from source for an unpacked dev extension:
 ./scripts/install-host.sh --chrome-id <your-extension-id>
-#    (or for Firefox: ./scripts/install-host.sh --firefox)
+#     (or --all / --firefox)
 
 # 3b. Or run shellzero-host in loopback WebSocket mode without installing a manifest:
 ./.tmp/shellzero-host --ws 127.0.0.1:47321

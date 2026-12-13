@@ -6,16 +6,20 @@ set -eu
 # and registers the Native Messaging Host manifest for Chromium browsers and/or Firefox.
 #
 # Usage:
+#   curl -fsSL https://keyrook.com/shellzero/install.sh | sh
 #   curl -fsSL https://keyrook.com/shellzero/install.sh | sh -s -- --chrome-id <32-char-extension-id>
 #   curl -fsSL https://keyrook.com/shellzero/install.sh | sh -s -- --firefox
 
 VERSION="${SHELLZERO_VERSION:-0.1.0}"
 BASE_URL="${SHELLZERO_RELEASE_BASE:-https://github.com/keyrook/shellzero/releases/download/v${VERSION}}"
 HOST_NAME="com.keyrook.shellzero.host"
+OFFICIAL_CHROME_ID="apldpcgmenkaknjlljadkkdhldmenkjd"
+OFFICIAL_EDGE_ID="fabdpjfkoabbecmceklgdanochghlkab"
 INSTALL_DIR="${SHELLZERO_INSTALL_DIR:-${HOME}/.local/bin}"
 BIN_PATH="${INSTALL_DIR}/shellzero-host"
 
 CHROME_ID=""
+INSTALL_CHROMIUM=0
 INSTALL_FIREFOX=0
 
 while [ "$#" -gt 0 ]; do
@@ -23,9 +27,15 @@ while [ "$#" -gt 0 ]; do
     --chrome-id)
       [ "$#" -ge 2 ] || { echo "Missing value for --chrome-id" >&2; exit 1; }
       CHROME_ID="$2"
+      INSTALL_CHROMIUM=1
       shift 2
       ;;
     --firefox)
+      INSTALL_FIREFOX=1
+      shift
+      ;;
+    --all)
+      INSTALL_CHROMIUM=1
       INSTALL_FIREFOX=1
       shift
       ;;
@@ -36,7 +46,8 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     -h|--help)
-      echo "Usage: install.sh [--chrome-id <extension-id>] [--firefox] [--version <ver>]"
+      echo "Usage: install.sh [--chrome-id <extension-id>] [--firefox] [--all] [--version <ver>]"
+      echo "With no browser flag, registers official Chrome, Edge, Brave, Chromium, and Firefox manifests."
       exit 0
       ;;
     *)
@@ -45,6 +56,27 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
 done
+
+# Default: register both official Chromium Store IDs and Firefox when no target flag is passed.
+if [ "${INSTALL_CHROMIUM}" -eq 0 ] && [ "${INSTALL_FIREFOX}" -eq 0 ]; then
+  INSTALL_CHROMIUM=1
+  INSTALL_FIREFOX=1
+fi
+
+if [ -n "${CHROME_ID}" ]; then
+  case "${CHROME_ID}" in
+    *[!a-z]*|"")
+      echo "==> Warning: ignoring non-standard --chrome-id '${CHROME_ID}'; registering official Store IDs." >&2
+      CHROME_ID=""
+      ;;
+    *)
+      if [ "${#CHROME_ID}" -ne 32 ]; then
+        echo "==> Warning: ignoring non-standard --chrome-id '${CHROME_ID}'; registering official Store IDs." >&2
+        CHROME_ID=""
+      fi
+      ;;
+  esac
+fi
 
 OS_RAW="$(uname -s)"
 case "${OS_RAW}" in
@@ -122,17 +154,25 @@ write_chromium_manifest() {
   file="${dir}/${HOST_NAME}.json"
   mkdir -p "${dir}"
 
-  # Preserve any previously registered ShellZero extension origins (e.g. Chrome + Edge)
-  origins="\"chrome-extension://${CHROME_ID}/\""
+  # Always include official Chrome Web Store + Edge Add-ons IDs, plus any
+  # passed --chrome-id and previously registered ShellZero extension origins.
+  raw_origins=""
+  if [ -n "${CHROME_ID}" ]; then
+    raw_origins="${raw_origins}
+chrome-extension://${CHROME_ID}/"
+  fi
+  raw_origins="${raw_origins}
+chrome-extension://${OFFICIAL_CHROME_ID}/
+chrome-extension://${OFFICIAL_EDGE_ID}/"
   if [ -f "${file}" ]; then
-    existing="$(grep -Eo '"chrome-extension://[a-z0-9]+/"' "${file}" 2>/dev/null | grep -v "\"chrome-extension://${CHROME_ID}/\"" || true)"
+    existing="$(grep -Eo 'chrome-extension://[a-z0-9]+/' "${file}" 2>/dev/null || true)"
     if [ -n "${existing}" ]; then
-      for orig in ${existing}; do
-        origins="${origins},
-    ${orig}"
-      done
+      raw_origins="${raw_origins}
+${existing}"
     fi
   fi
+
+  origins_json="$(printf '%s\n' "${raw_origins}" | awk 'NF && !seen[$0]++ { if (n++) printf ",\n"; printf "    \"%s\"", $0 }')"
 
   cat > "${file}" <<EOF
 {
@@ -141,7 +181,7 @@ write_chromium_manifest() {
   "path": "${BIN_PATH}",
   "type": "stdio",
   "allowed_origins": [
-    ${origins}
+${origins_json}
   ]
 }
 EOF
@@ -166,8 +206,8 @@ EOF
   echo "    Registered: ${file}"
 }
 
-if [ -n "${CHROME_ID}" ]; then
-  echo "==> Registering Native Messaging Host (${HOST_NAME})..."
+if [ "${INSTALL_CHROMIUM}" -eq 1 ]; then
+  echo "==> Registering Chromium Native Messaging Host (${HOST_NAME})..."
   if [ "${GOOS}" = "darwin" ]; then
     write_chromium_manifest "${HOME}/Library/Application Support/Google/Chrome/NativeMessagingHosts"
     write_chromium_manifest "${HOME}/Library/Application Support/Microsoft Edge/NativeMessagingHosts"
@@ -191,8 +231,4 @@ if [ "${INSTALL_FIREFOX}" -eq 1 ]; then
 fi
 
 echo ""
-if [ -z "${CHROME_ID}" ] && [ "${INSTALL_FIREFOX}" -eq 0 ]; then
-  echo "Installed ${BIN_PATH}. Run '${BIN_PATH} --ws 127.0.0.1:47321' or pass --chrome-id / --firefox."
-else
-  echo "Done! Switch back to your browser — ShellZero will connect automatically within 2 seconds."
-fi
+echo "Done! Switch back to your browser — ShellZero will connect automatically within 2 seconds."
