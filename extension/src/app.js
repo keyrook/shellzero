@@ -11,6 +11,14 @@ import {
 } from "./ghostty-wasm.js";
 import { BrowserIME, IMEState, INPUT_MODE_COMPOSE, INPUT_MODE_RAW } from "./ime.js";
 import { THEME_ORDER, THEMES, TerminalRenderer } from "./renderer.js";
+import {
+  buildInstallCommand,
+  buildWSCommand,
+  detectBrowser,
+  detectOS,
+  extractWebSocketURL,
+  openTerminalHint,
+} from "./setup.js";
 import { HostBridge, PlaygroundSession } from "./transport.js";
 
 const $ = (id) => document.getElementById(id);
@@ -37,16 +45,87 @@ class ShellZeroApp {
     this.searchMatches = [];
     this.searchActiveIdx = -1;
     this._toastTimer = null;
+    this.setupOS = detectOS(navigator.userAgent, navigator.platform);
+    this.setupBrowser = detectBrowser(navigator.userAgent);
+    this.setupSource = this._detectInstallSource();
+    this._autoPollTimer = null;
+  }
+
+  _detectInstallSource() {
+    try {
+      const api = globalThis.chrome || globalThis.browser;
+      const manifest = api?.runtime?.getManifest?.();
+      // Chrome/Edge/Firefox set update_url when installed from a Store; absent when loaded unpacked.
+      return manifest?.update_url ? "release" : "local";
+    } catch {
+      return "local";
+    }
   }
 
   _installCommand() {
     const api = globalThis.chrome || globalThis.browser;
-    const isFirefox = navigator.userAgent.includes("Firefox");
-    if (isFirefox) {
-      return "./scripts/install-host.sh --firefox";
+    return buildInstallCommand({
+      os: this.setupOS,
+      browser: this.setupBrowser,
+      extensionId: api?.runtime?.id || "",
+      source: this.setupSource,
+    });
+  }
+
+  _wsCommand() {
+    return buildWSCommand({
+      os: this.setupOS,
+      source: this.setupSource,
+    });
+  }
+
+  _syncSetupUI() {
+    const cmd = this._installCommand();
+    const wsCmd = this._wsCommand();
+    $("setup-cmd").textContent = cmd;
+    $("host-install-cmd").value = cmd;
+    $("ws-run-cmd").value = wsCmd;
+    $("setup-os-hint").textContent = openTerminalHint(this.setupOS);
+    for (const b of document.querySelectorAll("[data-os]")) {
+      b.classList.toggle("active", b.dataset.os === this.setupOS);
     }
-    const extId = api?.runtime?.id || "<extension-id>";
-    return `./scripts/install-host.sh --chrome-id ${extId}`;
+    for (const b of document.querySelectorAll("[data-src]")) {
+      b.classList.toggle("active", b.dataset.src === this.setupSource);
+    }
+  }
+
+  _showSetupCard() {
+    if (this.bridge.isConnected()) return;
+    this._syncSetupUI();
+    $("setup-card").hidden = false;
+    this._startAutoDetectPoll();
+  }
+
+  _hideSetupCard() {
+    $("setup-card").hidden = true;
+    this._stopAutoDetectPoll();
+    this.browserIME?.focus();
+  }
+
+  _startAutoDetectPoll() {
+    if (this._autoPollTimer) return;
+    this._autoPollTimer = setInterval(() => {
+      if (this.bridge.isConnected()) {
+        this._stopAutoDetectPoll();
+        return;
+      }
+      // Only probe when the setup card is open and bridge is disconnected.
+      if (!$("setup-card").hidden && this.bridge.mode === "disconnected") {
+        this.bridge.connectNative();
+      }
+    }, 2000);
+  }
+
+  _stopAutoDetectPoll() {
+    if (this._autoPollTimer) {
+      clearInterval(this._autoPollTimer);
+      this._autoPollTimer = null;
+    }
   }
 
   _showToast(msg) {
@@ -56,7 +135,7 @@ class ShellZeroApp {
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
       el.hidden = true;
-    }, 1100);
+    }, 1400);
   }
 
   _applyTheme(themeKey) {
@@ -69,7 +148,7 @@ class ShellZeroApp {
   }
 
   _isModalOpen() {
-    return !$("connect-modal").hidden || !$("hostkey-modal").hidden;
+    return !$("connect-modal").hidden || !$("hostkey-modal").hidden || !$("setup-card").hidden;
   }
 
   async init() {
@@ -84,7 +163,7 @@ class ShellZeroApp {
       theme: this.theme,
     });
     this._applyTheme(this.theme);
-    $("host-install-cmd").value = this._installCommand();
+    this._syncSetupUI();
 
     this.imeState = new IMEState((s) => this.vt.stringWidth(s));
     this.browserIME = new BrowserIME($("ime-input"), this.imeState, {
@@ -121,10 +200,15 @@ class ShellZeroApp {
     this._bindCanvasEvents(canvas);
     this._setupResizeObserver();
 
-    // Open immediately (0ms startup, never blank/frozen). If Native Host answers
-    // hello_ok before the user interacts with Offline Playground, seamlessly switch to Local Shell.
+    // Open immediately (0ms startup, never blank/frozen). Probe Native Host silently;
+    // if not attached after 350ms, present the effortless 10-second setup card with auto-connect.
     this._openPlaygroundTab();
     this.bridge.connectNative();
+    setTimeout(() => {
+      if (!this.bridge.isConnected()) {
+        this._showSetupCard();
+      }
+    }, 350);
   }
 
   async _loadSettings() {
@@ -260,6 +344,10 @@ class ShellZeroApp {
   }
 
   _onHostHello(msg) {
+    this._hideSetupCard();
+    this._hideConnectModal();
+    this._showToast(`Connected (${msg.default_shell || "shellzero-host"})`);
+
     const select = $("ssh-alias-select");
     select.innerHTML = '<option value="">— Custom host —</option>';
     for (const h of msg.ssh_hosts || []) {
@@ -268,15 +356,18 @@ class ShellZeroApp {
       opt.textContent = `${h.Alias} (${h.User ? h.User + "@" : ""}${h.HostName}:${h.Port || 22})`;
       select.appendChild(opt);
     }
-    // If only the untouched initial Offline tab is open, upgrade seamlessly to a real Local Shell.
-    if (this.tabs.size === 1) {
-      const only = this.tabs.values().next().value;
-      if (only && only.kind === "demo" && only.playground && !only.playground.hasInteracted) {
-        only.term.close();
-        this.tabs.delete(only.id);
-        this.activeTabId = null;
-        this._openLocalTab();
+    // Ensure the user lands immediately on a live real OS shell tab upon host connect.
+    const hasRealTab = [...this.tabs.values()].some((t) => t.kind === "local" || t.kind === "ssh");
+    if (!hasRealTab) {
+      if (this.tabs.size === 1) {
+        const only = this.tabs.values().next().value;
+        if (only && only.kind === "demo" && only.playground && !only.playground.hasInteracted) {
+          only.term.close();
+          this.tabs.delete(only.id);
+          this.activeTabId = null;
+        }
       }
+      this._openLocalTab();
     }
   }
 
@@ -332,9 +423,9 @@ class ShellZeroApp {
       badge.title = `Connected (${detail})`;
       badge.className = "pill pill-ok";
     } else {
-      badge.textContent = "Offline";
-      badge.title = detail || "Click + Connect to attach shellzero-host";
-      badge.className = "pill pill-muted";
+      badge.textContent = "Setup Host";
+      badge.title = detail || "Click for 10-second Real Terminal & SSH setup";
+      badge.className = "pill pill-warn";
     }
   }
 
@@ -674,12 +765,71 @@ class ShellZeroApp {
       if (this.bridge.isConnected()) {
         this._openLocalTab();
       } else {
-        this._showConnectModal("host");
+        this._showSetupCard();
       }
     });
-    $("btn-ssh").addEventListener("click", () => this._showConnectModal(this.bridge.isConnected() ? "ssh" : "host"));
-    $("host-status").addEventListener("click", () => this._showConnectModal("host"));
+    $("btn-ssh").addEventListener("click", () => {
+      if (this.bridge.isConnected()) {
+        this._showConnectModal("ssh");
+      } else {
+        this._showSetupCard();
+      }
+    });
+    $("host-status").addEventListener("click", () => {
+      if (this.bridge.isConnected()) {
+        this._showConnectModal("host");
+      } else {
+        this._showSetupCard();
+      }
+    });
     $("btn-modal-close").addEventListener("click", () => this._hideConnectModal());
+
+    // 10-Second Setup Overlay Controls
+    for (const b of document.querySelectorAll("[data-os]")) {
+      b.addEventListener("click", () => {
+        this.setupOS = b.dataset.os;
+        this._syncSetupUI();
+      });
+    }
+    for (const b of document.querySelectorAll("[data-src]")) {
+      b.addEventListener("click", () => {
+        this.setupSource = b.dataset.src;
+        this._syncSetupUI();
+      });
+    }
+    $("btn-setup-copy").addEventListener("click", () => {
+      const cmd = this._installCommand();
+      navigator.clipboard
+        ?.writeText(cmd)
+        .then(() => {
+          $("btn-setup-copy").textContent = "✓ Copied! Paste in Terminal & press Enter";
+          this._showToast("Setup command copied");
+          this._startAutoDetectPoll();
+          setTimeout(() => {
+            $("btn-setup-copy").textContent = "Copy Setup Command";
+          }, 2600);
+        })
+        .catch(() => this._showToast("Select & copy command above"));
+    });
+    $("btn-setup-check").addEventListener("click", () => {
+      $("setup-wait-text").textContent = "Checking shellzero-host…";
+      this.bridge.connectNative();
+      setTimeout(() => {
+        if (!this.bridge.isConnected()) {
+          $("setup-wait-text").textContent = "Not detected yet — run the command above, then wait 2s…";
+        }
+      }, 600);
+    });
+    $("btn-setup-ws").addEventListener("click", () => {
+      this._hideSetupCard();
+      this._showConnectModal("host");
+    });
+    $("btn-setup-offline").addEventListener("click", () => this._hideSetupCard());
+    $("btn-setup-dismiss").addEventListener("click", () => this._hideSetupCard());
+    $("btn-open-wizard").addEventListener("click", () => {
+      this._hideConnectModal();
+      this._showSetupCard();
+    });
 
     for (const btn of document.querySelectorAll(".modal-tab")) {
       btn.addEventListener("click", () => this._showConnectModal(btn.dataset.pane));
@@ -725,6 +875,30 @@ class ShellZeroApp {
     $("btn-copy-install").addEventListener("click", () => {
       const cmd = $("host-install-cmd").value;
       navigator.clipboard?.writeText(cmd).then(() => this._showToast("Install command copied")).catch(() => {});
+    });
+
+    $("btn-copy-ws-cmd").addEventListener("click", () => {
+      const cmd = $("ws-run-cmd").value;
+      navigator.clipboard?.writeText(cmd).then(() => this._showToast("Host command copied")).catch(() => {});
+    });
+
+    $("btn-ws-paste-connect").addEventListener("click", async () => {
+      $("ws-error").textContent = "";
+      try {
+        const clip = await navigator.clipboard.readText();
+        const url = extractWebSocketURL(clip);
+        if (!url) {
+          $("ws-error").textContent = "Clipboard does not contain a ws:// or wss:// URL.";
+          return;
+        }
+        $("ws-url").value = url;
+        this._saveSettings({ wsUrl: url });
+        await this.bridge.connectWebSocket(url);
+        this._hideConnectModal();
+        this._openLocalTab();
+      } catch (err) {
+        $("ws-error").textContent = String(err.message || err);
+      }
     });
 
     $("btn-connect-native").addEventListener("click", () => {

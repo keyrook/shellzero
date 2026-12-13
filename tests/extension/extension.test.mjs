@@ -20,6 +20,14 @@ import {
 } from "../../extension/src/ghostty-wasm.js";
 import { IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
 import { THEMES, TerminalRenderer } from "../../extension/src/renderer.js";
+import {
+  buildInstallCommand,
+  buildWSCommand,
+  detectBrowser,
+  detectOS,
+  extractWebSocketURL,
+  openTerminalHint,
+} from "../../extension/src/setup.js";
 import { HostBridge, PlaygroundSession } from "../../extension/src/transport.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -227,6 +235,32 @@ test("Ghostty VT WASM extracts underline styles, RGB underline color, scrollbar,
 
   t2.close();
   t.close();
+});
+
+test("10-second setup command generator & clipboard WebSocket URL extractor", () => {
+  assert.equal(detectOS("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7)", "MacIntel"), "macos");
+  assert.equal(detectOS("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Win32"), "windows");
+  assert.equal(detectOS("Mozilla/5.0 (X11; Ubuntu; Linux x86_64)", "Linux x86_64"), "linux");
+  assert.equal(detectBrowser("Mozilla/5.0 Gecko/20100101 Firefox/135.0"), "firefox");
+  assert.equal(detectBrowser("Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36"), "chromium");
+
+  const macCmd = buildInstallCommand({ os: "macos", browser: "chromium", extensionId: "abcd1234", source: "local" });
+  assert.equal(macCmd, "~/Documents/shellzero/scripts/install-host.sh --chrome-id abcd1234");
+
+  const winCmd = buildInstallCommand({ os: "windows", browser: "chromium", extensionId: "abcd1234", source: "local" });
+  assert.ok(winCmd.includes("install-host.ps1") && winCmd.includes("-ChromeId \"abcd1234\""));
+
+  const ffRel = buildInstallCommand({ os: "linux", browser: "firefox", extensionId: "", source: "release" });
+  assert.ok(ffRel.includes("https://keyrook.com/shellzero/install.sh") && ffRel.includes("--firefox"));
+
+  assert.ok(buildWSCommand({ os: "macos", source: "local" }).includes("--ws 127.0.0.1:47321"));
+  assert.ok(openTerminalHint("macos").includes("Cmd + Space"));
+  assert.ok(openTerminalHint("windows").includes("PowerShell"));
+
+  // Extract clean ws:// URL even from multi-line shellzero-host stderr output
+  const messyClip = "ShellZero Host WebSocket ready:\n  ws://127.0.0.1:47321/ws?token=deadbeef01\n";
+  assert.equal(extractWebSocketURL(messyClip), "ws://127.0.0.1:47321/ws?token=deadbeef01");
+  assert.equal(extractWebSocketURL("just random text"), "");
 });
 
 function getFreePort() {

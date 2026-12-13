@@ -3,10 +3,11 @@ set -euo pipefail
 
 # Builds shellzero-host and registers the Native Messaging Host manifest for
 # Chrome, Chromium, Brave, Edge, and/or Firefox on macOS/Linux.
+# Can be invoked from ANY working directory.
 #
 # Usage:
-#   ./scripts/install-host.sh --chrome-id <32-char-extension-id>
-#   ./scripts/install-host.sh --firefox
+#   ~/Documents/shellzero/scripts/install-host.sh --chrome-id <32-char-extension-id>
+#   ~/Documents/shellzero/scripts/install-host.sh --firefox
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOST_NAME="com.keyrook.shellzero.host"
@@ -34,15 +35,15 @@ while [[ $# -gt 0 ]]; do
 done
 
 mkdir -p "${BIN_DIR}"
-echo "Building shellzero-host..."
-(cd "${ROOT_DIR}/core" && go build -ldflags="-s -w" -o "${BIN_PATH}" ./cmd/shellzero-host)
+echo "==> Building shellzero-host..."
+(cd "${ROOT_DIR}/core" && CGO_ENABLED=0 go build -ldflags="-s -w" -o "${BIN_PATH}" ./cmd/shellzero-host)
 ls -lh "${BIN_PATH}"
 
 if [[ -z "${CHROME_ID}" && "${INSTALL_FIREFOX}" -eq 0 ]]; then
   echo "Built ${BIN_PATH}."
-  echo "To register with Chrome/Edge/Brave: $0 --chrome-id <extension-id>"
-  echo "To register with Firefox:           $0 --firefox"
-  echo "Or run locally without registering: ${BIN_PATH} --ws 127.0.0.1:47321"
+  echo "Register with Chrome/Edge/Brave: $0 --chrome-id <extension-id>"
+  echo "Register with Firefox:           $0 --firefox"
+  echo "Or run loopback WebSocket mode:  ${BIN_PATH} --ws 127.0.0.1:47321"
   exit 0
 fi
 
@@ -62,7 +63,7 @@ write_chromium_manifest() {
   ]
 }
 EOF
-  echo "Installed Chromium manifest: ${dir}/${HOST_NAME}.json"
+  echo "    Registered: ${dir}/${HOST_NAME}.json"
 }
 
 write_firefox_manifest() {
@@ -79,18 +80,21 @@ write_firefox_manifest() {
   ]
 }
 EOF
-  echo "Installed Firefox manifest: ${dir}/${HOST_NAME}.json"
+  echo "    Registered: ${dir}/${HOST_NAME}.json"
 }
 
+echo "==> Registering Native Messaging Host (${HOST_NAME})..."
 if [[ -n "${CHROME_ID}" ]]; then
   if [[ "${OS}" == "Darwin" ]]; then
     write_chromium_manifest "${HOME}/Library/Application Support/Google/Chrome/NativeMessagingHosts"
     write_chromium_manifest "${HOME}/Library/Application Support/Microsoft Edge/NativeMessagingHosts"
     write_chromium_manifest "${HOME}/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts"
+    write_chromium_manifest "${HOME}/Library/Application Support/Chromium/NativeMessagingHosts"
   else
     write_chromium_manifest "${HOME}/.config/google-chrome/NativeMessagingHosts"
     write_chromium_manifest "${HOME}/.config/chromium/NativeMessagingHosts"
     write_chromium_manifest "${HOME}/.config/microsoft-edge/NativeMessagingHosts"
+    write_chromium_manifest "${HOME}/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts"
   fi
 fi
 
@@ -101,3 +105,6 @@ if [[ "${INSTALL_FIREFOX}" -eq 1 ]]; then
     write_firefox_manifest "${HOME}/.mozilla/native-messaging-hosts"
   fi
 fi
+
+echo ""
+echo "Done! Switch back to your browser — ShellZero will connect automatically within 2 seconds."

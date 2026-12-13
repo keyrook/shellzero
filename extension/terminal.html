@@ -34,6 +34,57 @@
     </div>
     <button id="btn-scroll-bottom" class="scroll-bottom" type="button" hidden>↓ Bottom</button>
     <div id="toast" class="toast" hidden></div>
+
+    <!-- Effortless 10-Second First-Run Setup Overlay (auto-dismisses once shellzero-host connects) -->
+    <div id="setup-card" class="setup-overlay" hidden>
+      <div class="setup-box">
+        <div class="setup-top">
+          <div>
+            <div class="setup-title">Enable Real Terminal &amp; SSH <span class="setup-badge">10s · once</span></div>
+            <div class="setup-sub">Use real <code>zsh</code> / <code>bash</code> / <code>PowerShell</code> and <code>ssh</code> directly here.</div>
+          </div>
+          <button id="btn-setup-dismiss" class="btn" type="button" title="Try Offline Preview">×</button>
+        </div>
+
+        <div class="setup-controls">
+          <div class="seg" role="group" aria-label="Operating System">
+            <button type="button" class="seg-btn active" data-os="macos">macOS</button>
+            <button type="button" class="seg-btn" data-os="linux">Linux</button>
+            <button type="button" class="seg-btn" data-os="windows">Windows</button>
+          </div>
+          <div class="seg" role="group" aria-label="Install Source">
+            <button type="button" class="seg-btn active" data-src="local" title="Build from ~/Documents/shellzero">Local Dev</button>
+            <button type="button" class="seg-btn" data-src="release" title="Download prebuilt release">Release</button>
+          </div>
+        </div>
+
+        <div class="setup-step">
+          <div class="step-label"><span class="step-num">1</span> Copy &amp; run this 1 line once</div>
+          <div class="cmd-row">
+            <code id="setup-cmd" class="cmd-code"></code>
+          </div>
+          <div class="cmd-actions">
+            <button id="btn-setup-copy" class="btn btn-accent btn-lg" type="button">Copy Setup Command</button>
+          </div>
+        </div>
+
+        <div class="setup-step">
+          <div class="step-label"><span class="step-num">2</span> <span id="setup-os-hint">Press Cmd + Space → type Terminal → paste (Cmd + V) → Enter.</span></div>
+        </div>
+
+        <div class="setup-wait">
+          <span class="pulse-dot"></span>
+          <span id="setup-wait-text">Auto-connecting as soon as setup finishes…</span>
+          <button id="btn-setup-check" class="btn" type="button">Check Now</button>
+        </div>
+
+        <div class="setup-footer">
+          <button id="btn-setup-ws" class="link-btn" type="button">Or connect via WebSocket (no install)</button>
+          <button id="btn-setup-offline" class="link-btn" type="button">Try Offline Preview</button>
+        </div>
+      </div>
+    </div>
+
     <textarea
       id="ime-input"
       class="ime-input"
@@ -124,29 +175,37 @@
 
       <section id="pane-host" class="modal-pane" hidden>
         <p class="hint">
-          Browsers sandbox raw TCP sockets and local shells. Attach the open-source
-          <code>shellzero-host</code> binary once to get real macOS <code>zsh</code>, Ubuntu <code>bash</code>,
-          Windows <code>PowerShell</code>, and native SSH:
+          Browsers sandbox raw TCP sockets and local shells. Attach <code>shellzero-host</code> once
+          for real <code>zsh</code>, <code>bash</code>, <code>PowerShell</code>, and native <code>ssh</code>:
         </p>
         <label class="field">
-          <span>1. Run once in terminal (auto-detected Extension ID)</span>
+          <span>Option A — Permanent 1-line install (auto-detected OS &amp; Extension ID)</span>
           <div class="field-row">
             <input id="host-install-cmd" type="text" readonly />
-            <button id="btn-copy-install" class="btn" type="button">Copy</button>
+            <button id="btn-copy-install" class="btn btn-accent" type="button">Copy</button>
           </div>
         </label>
         <div class="modal-actions">
+          <button id="btn-open-wizard" class="btn" type="button">Step-by-Step Guide</button>
           <button id="btn-connect-native" class="btn btn-accent" type="button">Reconnect Native Host</button>
         </div>
         <hr class="sep" />
         <form id="ws-form">
           <label class="field">
-            <span>Or connect via local WebSocket (<code>shellzero-host --ws 127.0.0.1:47321</code>)</span>
+            <span>Option B — Instant WebSocket (run this, then click Paste &amp; Connect)</span>
+            <div class="field-row">
+              <input id="ws-run-cmd" type="text" readonly />
+              <button id="btn-copy-ws-cmd" class="btn" type="button">Copy</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>WebSocket URL</span>
             <input id="ws-url" type="text" placeholder="ws://127.0.0.1:47321/ws?token=..." />
           </label>
           <div id="ws-error" class="error-text"></div>
           <div class="modal-actions">
-            <button class="btn" type="submit">Connect WebSocket</button>
+            <button id="btn-ws-paste-connect" class="btn btn-accent" type="button">Paste URL &amp; Connect</button>
+            <button class="btn" type="submit">Connect</button>
           </div>
         </form>
       </section>
