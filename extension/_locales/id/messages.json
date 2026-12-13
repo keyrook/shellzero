@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero: Terminal CLI & SSH"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal CLI & SSH open-source super cepat dan ringan dengan libghostty-vt WASM serta dukungan penuh Unicode & IME."
+  },
+  "actionTitle": {
+    "message": "Buka Terminal ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Buka/tutup Panel Samping ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Buka Jendela Mengambang ShellZero"
+  },
+  "ctxBubble": {
+    "message": "Aktifkan/nonaktifkan Gelembung Mengambang"
+  },
+  "ctxFloat": {
+    "message": "Jendela Selalu di Atas (Semua Aplikasi)"
+  },
+  "ctxTab": {
+    "message": "Buka di Tab Penuh"
+  }
+}

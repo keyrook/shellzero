@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero：CLI 与 SSH 终端"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "轻量高速的开源 CLI 与 SSH 终端，基于 libghostty-vt WASM，完整支持中文、日韩文、越南语、Emoji 与 RTL。"
+  },
+  "actionTitle": {
+    "message": "打开 ShellZero 终端"
+  },
+  "cmdToggle": {
+    "message": "切换 ShellZero 侧边栏终端"
+  },
+  "cmdFloat": {
+    "message": "打开 ShellZero 置顶悬浮窗"
+  },
+  "ctxBubble": {
+    "message": "开关网页悬浮球"
+  },
+  "ctxFloat": {
+    "message": "全局置顶悬浮窗（跨应用）"
+  },
+  "ctxTab": {
+    "message": "在新标签页全屏打开"
+  }
+}

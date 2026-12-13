@@ -9,7 +9,20 @@
  *   - Exposes right-click & keyboard-command launchers for Bubble, PiP, and Full Tab
  */
 
+import { resolveLocale, t as i18nT } from "./src/i18n.js";
+
 const api = globalThis.chrome || globalThis.browser;
+
+function bgMsg(key, langPref = "auto") {
+  if (langPref && langPref !== "auto") {
+    return i18nT(key, null, resolveLocale(langPref));
+  }
+  try {
+    const nativeMsg = api?.i18n?.getMessage?.(key);
+    if (nativeMsg) return nativeMsg;
+  } catch {}
+  return i18nT(key, null, resolveLocale("auto"));
+}
 
 const NATIVE_HOST_NAME = "com.keyrook.shellzero.host";
 const BUBBLE_SCRIPT_ID = "shellzero-bubble-script";
@@ -457,19 +470,32 @@ async function closeSidePanelCleanly() {
 }
 
 let _registeringMenus = false;
-function registerContextMenus() {
-  if (!api?.contextMenus || _registeringMenus) return;
+let _pendingMenuLang = null;
+async function registerContextMenus(langOverride = null) {
+  if (!api?.contextMenus) return;
+  if (_registeringMenus) {
+    _pendingMenuLang = langOverride;
+    return;
+  }
   _registeringMenus = true;
+  let langPref = langOverride;
+  if (langPref == null) {
+    try {
+      const saved = await api.storage?.local?.get?.("language");
+      langPref = typeof saved?.language === "string" ? saved.language : "auto";
+    } catch {
+      langPref = "auto";
+    }
+  }
   const ignoreErr = () => {
     void api.runtime?.lastError;
   };
   api.contextMenus.removeAll(() => {
     void api.runtime?.lastError;
-    _registeringMenus = false;
     api.contextMenus.create(
       {
         id: "shellzero-bubble",
-        title: "Toggle Floating Bubble (Web Pages)",
+        title: bgMsg("ctxBubble", langPref),
         contexts: ["action"],
       },
       ignoreErr,
@@ -477,7 +503,7 @@ function registerContextMenus() {
     api.contextMenus.create(
       {
         id: "shellzero-float",
-        title: "Float Always-on-Top Window (All Apps)",
+        title: bgMsg("ctxFloat", langPref),
         contexts: ["action"],
       },
       ignoreErr,
@@ -485,13 +511,26 @@ function registerContextMenus() {
     api.contextMenus.create(
       {
         id: "shellzero-tab",
-        title: "Open in Full Tab",
+        title: bgMsg("ctxTab", langPref),
         contexts: ["action"],
       },
-      ignoreErr,
+      () => {
+        void api.runtime?.lastError;
+        _registeringMenus = false;
+        if (_pendingMenuLang !== null) {
+          const next = _pendingMenuLang;
+          _pendingMenuLang = null;
+          registerContextMenus(next);
+        }
+      },
     );
   });
 }
+
+api?.storage?.onChanged?.addListener((changes, area) => {
+  if (area !== "local" || !changes.language) return;
+  registerContextMenus(changes.language.newValue || "auto");
+});
 
 api?.runtime?.onInstalled?.addListener(() => {
   registerContextMenus();

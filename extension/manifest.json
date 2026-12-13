@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "ShellZero: CLI & SSH Terminal",
-  "short_name": "ShellZero",
+  "default_locale": "en",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
   "version": "0.1.0",
-  "description": "Fast, lightweight open-source CLI & SSH terminal powered by libghostty-vt WASM with full Unicode and IME support.",
+  "description": "__MSG_extDescription__",
   "permissions": [
     "sidePanel",
     "nativeMessaging",
@@ -35,7 +36,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Open ShellZero Terminal",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -52,10 +53,10 @@
         "default": "Alt+Shift+T",
         "mac": "Command+Shift+Y"
       },
-      "description": "Toggle ShellZero Terminal Side Panel"
+      "description": "__MSG_cmdToggle__"
     },
     "open-float": {
-      "description": "Launch ShellZero Always-on-Top Floating Mini Window"
+      "description": "__MSG_cmdFloat__"
     }
   },
   "icons": {

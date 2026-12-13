@@ -39,6 +39,40 @@
     light: { scheme: "light", bg: "#f8f9fb", surface: "#ffffff", border: "#d0d7de", fg: "#1a1f29", accent: "#0b6bcb" },
   };
 
+  const BUBBLE_I18N = {
+    en: { orb: "ShellZero — Click to open · Drag to move", hide: "Hide floating bubble", resize: "Drag to resize" },
+    vi: { orb: "ShellZero — Bấm để mở · Kéo để di chuyển", hide: "Ẩn bong bóng nổi", resize: "Kéo để chỉnh kích thước" },
+    zh_CN: { orb: "ShellZero — 点击打开 · 拖动移动", hide: "隐藏悬浮球", resize: "拖动调整大小" },
+    zh_TW: { orb: "ShellZero — 點擊開啟 · 拖曳移動", hide: "隱藏懸浮球", resize: "拖曳調整大小" },
+    ja: { orb: "ShellZero — クリックで開く · ドラッグで移動", hide: "フローティングバブルを隠す", resize: "ドラッグしてリサイズ" },
+    ko: { orb: "ShellZero — 클릭하여 열기 · 드래그하여 이동", hide: "플로팅 버블 숨기기", resize: "드래그하여 크기 조절" },
+    es: { orb: "ShellZero — Clic para abrir · Arrastra para mover", hide: "Ocultar burbuja flotante", resize: "Arrastra para redimensionar" },
+    fr: { orb: "ShellZero — Cliquer pour ouvrir · Glisser pour déplacer", hide: "Masquer la bulle flottante", resize: "Glisser pour redimensionner" },
+    de: { orb: "ShellZero — Klicken zum Öffnen · Ziehen zum Bewegen", hide: "Blase ausblenden", resize: "Ziehen zum Skalieren" },
+    pt_BR: { orb: "ShellZero — Clique para abrir · Arraste para mover", hide: "Ocultar bolha flutuante", resize: "Arraste para redimensionar" },
+    ru: { orb: "ShellZero — Клик для открытия · Перетащите для перемещения", hide: "Скрыть кружок", resize: "Потяните для изменения размера" },
+    id: { orb: "ShellZero — Klik untuk membuka · Seret untuk memindah", hide: "Sembunyikan gelembung", resize: "Seret untuk ubah ukuran" },
+    th: { orb: "ShellZero — คลิกเพื่อเปิด · ลากเพื่อย้าย", hide: "ซ่อนปุ่มลอย", resize: "ลากเพื่อปรับขนาด" },
+    ar: { orb: "ShellZero — انقر للفتح · اسحب للتحريك", hide: "إخفاء الفقاعة العائمة", resize: "اسحب لتغيير الحجم" },
+  };
+
+  function resolveBubbleLocale(pref) {
+    if (typeof pref === "string" && pref !== "auto" && BUBBLE_I18N[pref]) return pref;
+    let raw = "en";
+    try {
+      raw = api?.i18n?.getUILanguage?.() || navigator.language || "en";
+    } catch {}
+    const norm = String(raw || "en").replace(/-/g, "_");
+    if (BUBBLE_I18N[norm]) return norm;
+    const lower = norm.toLowerCase();
+    if (lower.startsWith("zh")) {
+      return lower.includes("hant") || lower.includes("tw") || lower.includes("hk") || lower.includes("mo") ? "zh_TW" : "zh_CN";
+    }
+    if (lower.startsWith("pt")) return "pt_BR";
+    const base = lower.split("_")[0];
+    return BUBBLE_I18N[base] ? base : "en";
+  }
+
   function hexToRgba(hex, alpha) {
     const m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
     if (!m) return `rgba(88, 209, 235, ${alpha})`;
@@ -61,7 +95,8 @@
   let isOpen = false;
   let nonce = "";
 
-  let themeKey = "dark";
+  let themeKey = "keyrook-night";
+  let languagePref = "auto";
   let accentColor = "";
   let bubbleOpacity = 96;
   let bubbleBlur = 12;
@@ -89,6 +124,20 @@
   function orbTopForRatio(ratio) {
     const maxTop = Math.max(EDGE_GAP, window.innerHeight - orbSize - EDGE_GAP);
     return Math.round(clamp(ratio * window.innerHeight, EDGE_GAP, maxTop));
+  }
+
+  function applyBubbleI18n() {
+    const dict = BUBBLE_I18N[resolveBubbleLocale(languagePref)] || BUBBLE_I18N.en;
+    if (orbEl) {
+      orbEl.title = dict.orb;
+      const closeBtn = orbEl.querySelector(".sz-orb-close");
+      if (closeBtn) closeBtn.title = dict.hide;
+    }
+    if (panelEl) {
+      for (const h of panelEl.querySelectorAll(".sz-rz")) {
+        h.title = dict.resize;
+      }
+    }
   }
 
   function applyAppearance() {
@@ -211,6 +260,7 @@
   async function loadLayout() {
     try {
       const saved = await api.storage?.local?.get?.([
+        "language",
         "theme",
         "accentColor",
         "bubbleOpacity",
@@ -221,6 +271,7 @@
         "bubblePanelW",
         "bubblePanelH",
       ]);
+      if (typeof saved?.language === "string") languagePref = saved.language;
       if (typeof saved?.theme === "string" && THEME_CHROME[saved.theme]) themeKey = saved.theme;
       if (typeof saved?.accentColor === "string") accentColor = saved.accentColor;
       if (typeof saved?.bubbleOpacity === "number") bubbleOpacity = clamp(Math.round(saved.bubbleOpacity), 25, 100);
@@ -720,6 +771,7 @@
     shadow.appendChild(rootEl);
     document.documentElement.appendChild(host);
     applyAppearance();
+    applyBubbleI18n();
     applyOrbPosition(false);
   }
 
@@ -889,6 +941,10 @@
     let posChanged = false;
     let styleChanged = false;
     let sizeChanged = false;
+    if (typeof changes.language?.newValue === "string") {
+      languagePref = changes.language.newValue;
+      applyBubbleI18n();
+    }
     if (typeof changes.theme?.newValue === "string" && THEME_CHROME[changes.theme.newValue]) {
       themeKey = changes.theme.newValue;
       styleChanged = true;

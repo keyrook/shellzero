@@ -17,6 +17,13 @@ import {
   SCROLL_BOTTOM,
   SCROLL_DELTA,
 } from "./ghostty-wasm.js";
+import {
+  MESSAGES,
+  SUPPORTED_LOCALES,
+  applyI18nToDocument,
+  setLocale,
+  t,
+} from "./i18n.js";
 import { BrowserIME, IMEState, INPUT_MODE_COMPOSE, INPUT_MODE_RAW } from "./ime.js";
 import {
   ACCENT_PRESETS,
@@ -32,7 +39,6 @@ import {
   detectBrowser,
   detectOS,
   extractWebSocketURL,
-  openTerminalHint,
   shellQuoteArg,
 } from "./setup.js";
 import { HostBridge, PlaygroundSession, base64ToBytes } from "./transport.js";
@@ -57,6 +63,7 @@ const STARTER_SNIPPETS = [
 const PIN_TAG_COLORS = ["#3fb950", "#58d1eb", "#fabd2f", "#f85149", "#cba6f7"];
 
 const DEFAULT_SETTINGS = {
+  language: "auto",
   theme: "keyrook-night",
   accentColor: "",
   fontFamily: "",
@@ -130,6 +137,9 @@ class ShellZeroApp {
 
     this.rafPending = false;
     this.focused = true;
+    this.language = DEFAULT_SETTINGS.language;
+    this._lastHostMode = "disconnected";
+    this._lastHostDetail = "";
     this.theme = DEFAULT_SETTINGS.theme;
     this.accentColor = DEFAULT_SETTINGS.accentColor;
     this.fontFamily = DEFAULT_SETTINGS.fontFamily;
@@ -203,13 +213,58 @@ class ShellZeroApp {
     });
   }
 
+  _populateLanguageSelect() {
+    const sel = $("set-language");
+    if (!sel) return;
+    sel.innerHTML = "";
+    for (const item of SUPPORTED_LOCALES) {
+      const opt = activeDoc.createElement("option");
+      opt.value = item.code;
+      opt.textContent = item.code === "auto" ? t("lang_auto") : item.label;
+      sel.appendChild(opt);
+    }
+    sel.value = this.language;
+  }
+
+  _applyLanguage(pref = "auto") {
+    const valid = typeof pref === "string" && (pref === "auto" || MESSAGES[pref]) ? pref : "auto";
+    this.language = valid;
+    setLocale(valid);
+    applyI18nToDocument(document);
+    if (this.pipWin && !this.pipWin.closed) {
+      applyI18nToDocument(this.pipWin.document);
+    }
+    this._populateLanguageSelect();
+    this._syncSetupUI();
+    this._syncBubbleMenuUI();
+    this._applyQuickKeys(this.showQuickKeys);
+    this._updateHostBadge(this._lastHostMode, this._lastHostDetail);
+    const customOpt = $("ssh-alias-select")?.querySelector('option[value=""]');
+    if (customOpt) customOpt.textContent = t("ssh_custom_host");
+    const btnFloat = $("btn-float");
+    if (btnFloat) {
+      btnFloat.title = this.pipWin && !this.pipWin.closed ? t("tip_dock") : t("tip_float");
+    }
+    const blurVal = $("val-blur");
+    if (blurVal) {
+      blurVal.textContent = this.bubbleBlur === 0 ? t("state_off") : `${this.bubbleBlur} px`;
+    }
+    if (this.tabs.size > 0) this._renderTabBar();
+    this._renderPinnedSSH();
+    this._renderRecentSSH();
+    this._renderSnippets();
+    if (!$("settings-modal")?.hidden && this._syncSettingsModalFn) {
+      this._syncSettingsModalFn();
+    }
+  }
+
   _syncSetupUI() {
     const cmd = this._installCommand();
     const wsCmd = this._wsCommand();
     $("setup-cmd").textContent = cmd;
     $("host-install-cmd").value = cmd;
     $("ws-run-cmd").value = wsCmd;
-    $("setup-os-hint").textContent = openTerminalHint(this.setupOS);
+    $("setup-os-hint").textContent = t(`setup_hint_${this.setupOS}`);
     for (const b of $$("[data-os]")) {
       b.classList.toggle("active", b.dataset.os === this.setupOS);
     }
@@ -351,7 +406,7 @@ class ShellZeroApp {
     const bar = $("quick-keys");
     if (bar) bar.hidden = !this.showQuickKeys;
     const kb = $("menu-keys-badge");
-    if (kb) kb.textContent = this.showQuickKeys ? "On" : "Off";
+    if (kb) kb.textContent = this.showQuickKeys ? t("state_on") : t("state_off");
     const toggle = $("set-quick-keys");
     if (toggle) toggle.checked = this.showQuickKeys;
   }
@@ -378,15 +433,13 @@ class ShellZeroApp {
   _syncBubbleMenuUI() {
     const badge = $("menu-bubble-badge");
     if (badge) {
-      badge.textContent = this.bubbleEnabled ? "On" : "Off";
+      badge.textContent = this.bubbleEnabled ? t("state_on") : t("state_off");
       badge.classList.toggle("on", this.bubbleEnabled);
     }
     const btn = $("btn-bubble");
     if (btn) {
       btn.classList.toggle("active", this.bubbleEnabled);
-      btn.title = this.bubbleEnabled
-        ? "Turn off floating bubble on web pages"
-        : "Turn on floating circular bubble on web pages";
+      btn.title = this.bubbleEnabled ? t("tip_bubble_on") : t("tip_bubble_off");
     }
   }
 
@@ -431,6 +484,7 @@ class ShellZeroApp {
     }
 
     await this._loadSettings();
+    this._applyLanguage(this.language);
 
     if (this.isBubble) {
       $("app-root")?.classList.add("is-bubble");
@@ -598,6 +652,9 @@ class ShellZeroApp {
           const sw = $("set-bubble-enabled");
           if (sw) sw.checked = this.bubbleEnabled;
         }
+        if (typeof changes.language?.newValue === "string") {
+          this._applyLanguage(changes.language.newValue);
+        }
         if (typeof changes.theme?.newValue === "string" && THEMES[changes.theme.newValue]) {
           this.theme = changes.theme.newValue;
           needTheme = true;
@@ -706,6 +763,7 @@ class ShellZeroApp {
       const api = globalThis.chrome || globalThis.browser;
       if (api?.storage?.local) {
         const saved = await api.storage.local.get([
+          "language",
           "theme",
           "accentColor",
           "fontFamily",
@@ -736,6 +794,9 @@ class ShellZeroApp {
           "bubbleEnabled",
           "pendingFloatSSH",
         ]);
+        if (typeof saved.language === "string" && (saved.language === "auto" || MESSAGES[saved.language])) {
+          this.language = saved.language;
+        }
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
         if (typeof saved.accentColor === "string") this.accentColor = normalizeHexColor(saved.accentColor);
         if (typeof saved.fontFamily === "string") this.fontFamily = saved.fontFamily;
@@ -853,7 +914,7 @@ class ShellZeroApp {
 
   _pinSSHHost(opts) {
     if (!opts.host && !opts.alias) {
-      this._showToast("Enter a host first to pin");
+      this._showToast(t("toast_pin_need_host"));
       return;
     }
     const entry = this._sanitizeSSHPin(opts);
@@ -861,7 +922,7 @@ class ShellZeroApp {
     this.pinnedSSH = [entry, ...this.pinnedSSH.filter((p) => this._sshKeyOf(p) !== key)].slice(0, 32);
     this._saveSettings({ pinnedSSH: this.pinnedSSH });
     this._renderPinnedSSH();
-    this._showToast(`Pinned ${entry.label || entry.alias || entry.host}`);
+    this._showToast(t("toast_pinned", { name: entry.label || entry.alias || entry.host }));
   }
 
   _unpinSSHHost(key) {
@@ -1278,7 +1339,11 @@ class ShellZeroApp {
 
   _populateSSHHosts(hosts) {
     const select = $("ssh-alias-select");
-    select.innerHTML = '<option value="">— Custom host —</option>';
+    select.innerHTML = "";
+    const defOpt = activeDoc.createElement("option");
+    defOpt.value = "";
+    defOpt.textContent = t("ssh_custom_host");
+    select.appendChild(defOpt);
     for (const h of hosts || []) {
       const opt = activeDoc.createElement("option");
       opt.value = h.Alias;
@@ -1362,7 +1427,7 @@ class ShellZeroApp {
   _onHostHello(msg) {
     this._hideSetupCard();
     this._hideConnectModal();
-    this._showToast(`Connected (${msg.default_shell || "shellzero-host"})`);
+    this._showToast(t("toast_connected", { detail: msg.default_shell || "shellzero-host" }));
     this._populateSSHHosts(msg.ssh_hosts);
 
     const hasRealTab = [...this.tabs.values()].some((t) =>
@@ -1412,7 +1477,7 @@ class ShellZeroApp {
       ? (text) => {
           this._clipboard()
             ?.writeText(text)
-            .then(() => this._showToast("Copied (OSC 52)"))
+            .then(() => this._showToast(t("toast_copied_osc52")))
             .catch(() => {});
         }
       : null;
@@ -1462,15 +1527,18 @@ class ShellZeroApp {
   }
 
   _updateHostBadge(mode, detail) {
+    this._lastHostMode = mode;
+    this._lastHostDetail = detail || "";
     const badge = $("host-status");
     const label = $("host-status-label");
+    if (!badge) return;
     if (mode === "native" || mode === "ws") {
-      if (label) label.textContent = "SSH";
-      badge.title = `Connected (${detail}) — click for Quick SSH`;
+      if (label) label.textContent = t("status_ssh");
+      badge.title = t("status_connected_title", { detail: detail || "host" });
       badge.className = "status-pill pill-ok";
     } else {
-      if (label) label.textContent = "Setup";
-      badge.title = detail || "Click for 10-second Real Terminal & SSH setup";
+      if (label) label.textContent = t("status_setup");
+      badge.title = detail || t("status_setup_title");
       badge.className = "status-pill pill-warn";
     }
   }
@@ -1532,12 +1600,12 @@ class ShellZeroApp {
       label.className = "tab-label";
       const display = this._tabDisplayTitle(tab);
       label.textContent = tab.panes.length === 2 ? `${display} ◫` : display;
-      label.title = "Double-click to rename tab";
+      label.title = t("tip_rename_tab");
       const close = activeDoc.createElement("button");
       close.className = "tab-close";
       close.type = "button";
       close.textContent = "×";
-      close.title = "Close tab";
+      close.title = t("tip_close_tab");
       close.addEventListener("click", (e) => {
         e.stopPropagation();
         this._closeTab(tab.id);
@@ -1578,7 +1646,7 @@ class ShellZeroApp {
     if (!pane) return;
     const text = pane.term.plainText(true, true);
     if (!text) {
-      this._showToast("Nothing to export yet");
+      this._showToast(t("toast_nothing_export"));
       return;
     }
     const slug = this._tabDisplayTitle(tab)
@@ -1601,12 +1669,12 @@ class ShellZeroApp {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
-      this._showToast(`Saved ${filename}`);
+      this._showToast(t("toast_saved_file", { name: filename }));
     } catch {
       this._clipboard()
         ?.writeText(text)
-        .then(() => this._showToast("Log copied to clipboard"))
-        .catch(() => this._showToast("Export failed"));
+        .then(() => this._showToast(t("toast_log_copied")))
+        .catch(() => this._showToast(t("toast_export_failed")));
     }
   }
 
@@ -1653,7 +1721,7 @@ class ShellZeroApp {
     $("snippet-form").hidden = true;
     this._saveSettings({ snippets: this.snippets, snippetsInitialized: true });
     this._renderSnippets();
-    this._showToast(`Saved "${cleanName}"`);
+    this._showToast(t("toast_saved_name", { name: cleanName }));
   }
 
   _deleteSnippet(id) {
@@ -1679,7 +1747,7 @@ class ShellZeroApp {
         this._sendInputToActive(new Uint8Array([0x0d]));
       }
     }
-    this._showToast(item.autoRun ? `Ran: ${item.name}` : `Inserted: ${item.name}`);
+    this._showToast(item.autoRun ? t("toast_ran_name", { name: item.name }) : t("toast_inserted_name", { name: item.name }));
   }
 
   _renderSnippets() {
@@ -1695,9 +1763,7 @@ class ShellZeroApp {
     if (filtered.length === 0) {
       const empty = activeDoc.createElement("div");
       empty.className = "snippet-empty";
-      empty.textContent = q
-        ? "No matching snippets found."
-        : 'No saved snippets yet — click "+ New" to add your first command.';
+      empty.textContent = q ? t("snippets_no_match") : t("snippets_empty");
       list.appendChild(empty);
       return;
     }
@@ -1717,7 +1783,7 @@ class ShellZeroApp {
       title.textContent = item.name;
       const mode = activeDoc.createElement("span");
       mode.className = `snippet-mode${item.autoRun ? " autorun" : ""}`;
-      mode.textContent = item.autoRun ? "Run ↵" : "Paste";
+      mode.textContent = item.autoRun ? t("snippet_mode_run") : t("snippet_mode_paste");
       top.append(title, mode);
 
       const code = activeDoc.createElement("div");
@@ -1984,7 +2050,7 @@ class ShellZeroApp {
       this.bubbleEnabled = false;
       this._syncBubbleMenuUI();
       api.runtime.sendMessage({ type: "bubble_set_global", enabled: false }).catch?.(() => {});
-      this._showToast("Floating bubble turned off");
+      this._showToast(t("toast_bubble_off"));
       return;
     }
 
@@ -2000,9 +2066,9 @@ class ShellZeroApp {
         })
         .then((res) => {
           if (res?.ok) {
-            this._showToast("Floating bubble enabled");
+            this._showToast(t("toast_bubble_on"));
           } else {
-            this._showToast("Bubble enabled — switch to any http/https tab");
+            this._showToast(t("toast_bubble_switch"));
           }
         })
         .catch(() => {});
@@ -2021,7 +2087,7 @@ class ShellZeroApp {
         if (granted) {
           enableAndOpen();
         } else {
-          this._showToast("Permission needed to show bubble on web pages");
+          this._showToast(t("toast_bubble_perm"));
         }
       })
       .catch(() => {});
@@ -2309,8 +2375,9 @@ class ShellZeroApp {
   }
 
   _copyStylesToPiP(pipDoc) {
-    pipDoc.title = "ShellZero — Floating Terminal";
+    pipDoc.title = "ShellZero";
     this._applyThemeVarsToDoc(pipDoc);
+    applyI18nToDocument(pipDoc);
     for (const sheet of document.styleSheets) {
       try {
         const cssText = [...sheet.cssRules].map((r) => r.cssText).join("\n");
@@ -2428,7 +2495,7 @@ class ShellZeroApp {
     const btnFloat = $("btn-float");
     if (btnFloat) {
       btnFloat.classList.add("active");
-      btnFloat.title = "Dock ShellZero back into browser tab";
+      btnFloat.title = t("tip_dock");
     }
 
     pipWin.addEventListener("pagehide", () => {
@@ -2469,7 +2536,7 @@ class ShellZeroApp {
     if (!this.bridge.isConnected()) {
       this._showSetupCard();
     } else {
-      this._showToast("Drag ⠿ or top bar to move · corner to resize");
+      this._showToast(t("toast_pip_hint"));
     }
     pipWin.focus();
     this.browserIME.focus();
@@ -2502,7 +2569,7 @@ class ShellZeroApp {
     const btnFloat = $("btn-float");
     if (btnFloat) {
       btnFloat.classList.remove("active");
-      btnFloat.title = "Float always-on-top over all apps (Shift+Click for popup)";
+      btnFloat.title = t("tip_float");
     }
 
     if (closeWindow && !pipWin.closed) {
@@ -2642,7 +2709,7 @@ class ShellZeroApp {
     const r = this._activeRenderer();
     const text = r.extractSelectedText(pane?.lastSnap);
     if (!text) return false;
-    this._clipboard()?.writeText(text).then(() => this._showToast("Copied")).catch(() => {});
+    this._clipboard()?.writeText(text).then(() => this._showToast(t("toast_copied"))).catch(() => {});
     return true;
   }
 
@@ -2695,7 +2762,7 @@ class ShellZeroApp {
       const bracketed = Boolean(pane?.term.getMode(MODE_BRACKETED_PASTE, false));
       const encoded = this.imeState.encodePaste(insertText, bracketed);
       this._sendInputToActive(encoded);
-      this._showToast("Inserted dropped item");
+      this._showToast(t("toast_dropped"));
     });
   }
 
@@ -3000,21 +3067,21 @@ class ShellZeroApp {
       this._clipboard()
         ?.writeText(cmd)
         .then(() => {
-          $("btn-setup-copy").textContent = "✓ Copied! Paste in Terminal & press Enter";
-          this._showToast("Setup command copied");
+          $("btn-setup-copy").textContent = t("setup_copied");
+          this._showToast(t("toast_setup_copied"));
           this._startAutoDetectPoll();
           setTimeout(() => {
-            $("btn-setup-copy").textContent = "Copy Setup Command";
+            $("btn-setup-copy").textContent = t("setup_copy");
           }, 2600);
         })
-        .catch(() => this._showToast("Select & copy command above"));
+        .catch(() => this._showToast(t("toast_clipboard_denied")));
     });
     $("btn-setup-check").addEventListener("click", () => {
-      $("setup-wait-text").textContent = "Checking shellzero-host…";
+      $("setup-wait-text").textContent = t("setup_checking");
       this.bridge.connectNative();
       setTimeout(() => {
         if (!this.bridge.isConnected()) {
-          $("setup-wait-text").textContent = "Not detected yet — run the command above, then wait 2s…";
+          $("setup-wait-text").textContent = t("setup_not_found");
         }
       }, 600);
     });
@@ -3123,12 +3190,12 @@ class ShellZeroApp {
 
     $("btn-copy-install").addEventListener("click", () => {
       const cmd = $("host-install-cmd").value;
-      this._clipboard()?.writeText(cmd).then(() => this._showToast("Install command copied")).catch(() => {});
+      this._clipboard()?.writeText(cmd).then(() => this._showToast(t("toast_install_copied"))).catch(() => {});
     });
 
     $("btn-copy-ws-cmd").addEventListener("click", () => {
       const cmd = $("ws-run-cmd").value;
-      this._clipboard()?.writeText(cmd).then(() => this._showToast("Host command copied")).catch(() => {});
+      this._clipboard()?.writeText(cmd).then(() => this._showToast(t("toast_host_copied"))).catch(() => {});
     });
 
     $("btn-ws-paste-connect").addEventListener("click", async () => {
@@ -3137,7 +3204,7 @@ class ShellZeroApp {
         const clip = await this._clipboard().readText();
         const url = extractWebSocketURL(clip);
         if (!url) {
-          $("ws-error").textContent = "Clipboard does not contain a ws:// or wss:// URL.";
+          $("ws-error").textContent = t("ws_err_no_url");
           return;
         }
         $("ws-url").value = url;
@@ -3305,7 +3372,9 @@ class ShellZeroApp {
     };
 
     const syncSettingsModal = () => {
-      const t = THEMES[this.theme] || THEMES.dark;
+      const tObj = THEMES[this.theme] || THEMES.dark;
+      const langSel = $("set-language");
+      if (langSel) langSel.value = this.language;
       for (const card of $$("[data-theme-key]")) {
         card.classList.toggle("active", card.dataset.themeKey === this.theme);
       }
@@ -3313,7 +3382,7 @@ class ShellZeroApp {
         dot.classList.toggle("active", dot.dataset.accentHex === this.accentColor);
       }
       const customPicker = $("set-accent-custom");
-      if (customPicker) customPicker.value = normalizeHexColor(this.accentColor) || t.ui.accent;
+      if (customPicker) customPicker.value = normalizeHexColor(this.accentColor) || tObj.ui.accent;
 
       $("set-font-family").value = this.fontFamily;
       $("set-font-size").value = String(this.fontSize);
@@ -3338,7 +3407,7 @@ class ShellZeroApp {
       $("set-opacity").value = String(this.bubbleOpacity);
       $("val-opacity").textContent = `${this.bubbleOpacity}%`;
       $("set-blur").value = String(this.bubbleBlur);
-      $("val-blur").textContent = this.bubbleBlur === 0 ? "Off" : `${this.bubbleBlur} px`;
+      $("val-blur").textContent = this.bubbleBlur === 0 ? t("state_off") : `${this.bubbleBlur} px`;
       for (const btn of $$("[data-orb-size]")) {
         btn.classList.toggle("active", Number(btn.dataset.orbSize) === this.bubbleOrbSize);
       }
@@ -3417,6 +3486,11 @@ class ShellZeroApp {
       }
     });
 
+    $("set-language")?.addEventListener("change", (e) => {
+      this._applyLanguage(e.target.value);
+      this._saveSettings({ language: this.language });
+    });
+
     $("set-accent-custom").addEventListener("input", (e) => {
       const hex = normalizeHexColor(e.target.value);
       if (!hex) return;
@@ -3489,7 +3563,7 @@ class ShellZeroApp {
     $("set-blur").addEventListener("input", (e) => {
       const val = Math.max(0, Math.min(24, parseInt(e.target.value, 10) || 0));
       this.bubbleBlur = val;
-      $("val-blur").textContent = val === 0 ? "Off" : `${val} px`;
+      $("val-blur").textContent = val === 0 ? t("state_off") : `${val} px`;
       this._saveSettings({ bubbleBlur: val });
     });
 
@@ -3500,7 +3574,7 @@ class ShellZeroApp {
         this.bubbleOrbSize = sz;
         this._saveSettings({ bubbleOrbSize: sz });
         syncSettingsModal();
-        this._showToast(`Orb size: ${btn.textContent}`);
+        this._showToast(t("toast_orb_size", { size: btn.textContent }));
       });
     }
 
@@ -3511,7 +3585,7 @@ class ShellZeroApp {
           this.bubblePanelPreset = "max";
           this._saveSettings({ bubblePanelPreset: "max" });
           syncSettingsModal();
-          this._showToast("Floating size: Full viewport");
+          this._showToast(t("toast_win_full"));
           return;
         }
         const dims = PANEL_PRESETS[key];
@@ -3521,7 +3595,7 @@ class ShellZeroApp {
         this.bubblePanelH = dims.h;
         this._saveSettings({ bubblePanelPreset: key, bubblePanelW: dims.w, bubblePanelH: dims.h });
         syncSettingsModal();
-        this._showToast(`Floating size: ${dims.w}×${dims.h}`);
+        this._showToast(t("toast_win_size", { w: dims.w, h: dims.h }));
       });
     }
 
@@ -3551,6 +3625,7 @@ class ShellZeroApp {
     $("btn-settings-export").addEventListener("click", () => {
       const payload = {
         shellzero_settings: 1,
+        language: this.language,
         theme: this.theme,
         accentColor: this.accentColor,
         fontFamily: this.fontFamily,
@@ -3579,8 +3654,8 @@ class ShellZeroApp {
       };
       this._clipboard()
         ?.writeText(JSON.stringify(payload, null, 2))
-        .then(() => this._showToast("Settings JSON copied"))
-        .catch(() => this._showToast("Clipboard permission denied"));
+        .then(() => this._showToast(t("toast_settings_copied")))
+        .catch(() => this._showToast(t("toast_clipboard_denied")));
     });
 
     $("btn-settings-import").addEventListener("click", async () => {
@@ -3589,6 +3664,10 @@ class ShellZeroApp {
         const obj = JSON.parse(raw);
         if (!obj || typeof obj !== "object") throw new Error("invalid");
         const patch = {};
+        if (typeof obj.language === "string" && (obj.language === "auto" || MESSAGES[obj.language])) {
+          this.language = obj.language;
+          patch.language = obj.language;
+        }
         if (typeof obj.theme === "string" && THEMES[obj.theme]) {
           this.theme = obj.theme;
           patch.theme = obj.theme;
@@ -3693,9 +3772,10 @@ class ShellZeroApp {
           this._renderSnippets();
         }
         if (Object.keys(patch).length === 0) {
-          this._showToast("No valid ShellZero settings found");
+          this._showToast(t("toast_settings_none"));
           return;
         }
+        if (patch.language) this._applyLanguage(this.language);
         this._applyTheme(this.theme);
         for (const r of this.renderers) {
           r.setFontOptions({
@@ -3709,14 +3789,15 @@ class ShellZeroApp {
         syncSettingsModal();
         this._fitVisiblePanes();
         this._scheduleRender();
-        this._showToast("Settings imported");
+        this._showToast(t("toast_settings_imported"));
       } catch {
-        this._showToast("Copy a ShellZero JSON export first");
+        this._showToast(t("toast_settings_invalid"));
       }
     });
 
     $("btn-settings-reset").addEventListener("click", () => {
       Object.assign(this, {
+        language: DEFAULT_SETTINGS.language,
         theme: DEFAULT_SETTINGS.theme,
         accentColor: DEFAULT_SETTINGS.accentColor,
         fontFamily: DEFAULT_SETTINGS.fontFamily,
@@ -3738,6 +3819,7 @@ class ShellZeroApp {
       this.imeState.setMode(this.defaultInputMode);
       this._syncInputModeUI();
       this._applyQuickKeys(DEFAULT_SETTINGS.showQuickKeys);
+      this._applyLanguage(this.language);
       this._applyTheme(this.theme);
       for (const r of this.renderers) {
         r.setFontOptions({
@@ -3756,7 +3838,7 @@ class ShellZeroApp {
       syncSettingsModal();
       this._fitVisiblePanes();
       this._scheduleRender();
-      this._showToast("Defaults restored");
+      this._showToast(t("toast_defaults_restored"));
     });
 
     // IME Compose <-> Raw toggle
@@ -3765,7 +3847,7 @@ class ShellZeroApp {
       const flushed = this.imeState.setMode(next);
       if (flushed) this._sendInputToActive(flushed);
       this._syncInputModeUI();
-      this._showToast(next === INPUT_MODE_COMPOSE ? "Input: IME (Telex/CJK)" : "Input: RAW (vim)");
+      this._showToast(next === INPUT_MODE_COMPOSE ? t("toast_input_ime") : t("toast_input_raw"));
       this.browserIME.focus();
     });
 

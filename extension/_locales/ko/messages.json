@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero: CLI & SSH 터미널"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "libghostty-vt WASM 기반의 빠르고 가벼운 오픈소스 CLI & SSH 터미널. 한글 IME, 다국어, 이모지를 완벽하게 표시합니다."
+  },
+  "actionTitle": {
+    "message": "ShellZero 터미널 열기"
+  },
+  "cmdToggle": {
+    "message": "ShellZero 사이드 패널 전환"
+  },
+  "cmdFloat": {
+    "message": "ShellZero 항상 위 미니 창 열기"
+  },
+  "ctxBubble": {
+    "message": "플로팅 버블 전환 (웹 페이지)"
+  },
+  "ctxFloat": {
+    "message": "항상 위 창 띄우기 (모든 앱)"
+  },
+  "ctxTab": {
+    "message": "전체 탭으로 열기"
+  }
+}

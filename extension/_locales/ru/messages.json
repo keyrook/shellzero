@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero: CLI и SSH терминал"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Быстрый и лёгкий open-source CLI и SSH терминал на libghostty-vt WASM с полной поддержкой Unicode и IME."
+  },
+  "actionTitle": {
+    "message": "Открыть терминал ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Открыть/скрыть боковую панель ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Открыть плавающее окно ShellZero поверх всех окон"
+  },
+  "ctxBubble": {
+    "message": "Вкл/выкл плавающий кружок (на сайтах)"
+  },
+  "ctxFloat": {
+    "message": "Окно поверх всех приложений"
+  },
+  "ctxTab": {
+    "message": "Открыть в полной вкладке"
+  }
+}

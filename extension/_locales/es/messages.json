@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero: Terminal CLI y SSH"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal CLI y SSH open-source rápido y ligero con libghostty-vt WASM y soporte completo Unicode e IME."
+  },
+  "actionTitle": {
+    "message": "Abrir terminal ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Mostrar/ocultar panel lateral ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Abrir ventana flotante siempre visible"
+  },
+  "ctxBubble": {
+    "message": "Activar/desactivar burbuja flotante"
+  },
+  "ctxFloat": {
+    "message": "Ventana siempre encima (todas las apps)"
+  },
+  "ctxTab": {
+    "message": "Abrir en pestaña completa"
+  }
+}

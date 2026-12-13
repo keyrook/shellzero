@@ -11,7 +11,7 @@
   <div id="app-root" class="app-root">
   <!-- Ultra-compact collapsed mini-chip view (used for PiP window minimize) -->
   <div id="pip-mini-chip" class="pip-mini-chip">
-    <div id="pip-mini-drag" class="pip-mini-drag" title="Drag to move · Click to expand">
+    <div id="pip-mini-drag" class="pip-mini-drag" title="Drag to move (double-click to toggle size)" data-i18n-title="tip_drag_window">
       <svg class="ic ic-muted" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <circle cx="5.5" cy="4" r="1.15"/><circle cx="10.5" cy="4" r="1.15"/>
         <circle cx="5.5" cy="8" r="1.15"/><circle cx="10.5" cy="8" r="1.15"/>
@@ -22,16 +22,16 @@
       <span id="pip-mini-badge" class="pip-mini-badge" hidden></span>
     </div>
     <div class="pip-mini-actions">
-      <button id="btn-pip-expand" class="icon-btn icon-btn-accent" type="button" title="Expand terminal" aria-label="Expand terminal">
+      <button id="btn-pip-expand" class="icon-btn icon-btn-accent" type="button" title="Expand terminal" aria-label="Expand terminal" data-i18n-title="tip_expand" data-i18n-aria="tip_expand">
         <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="10 2 14 2 14 6"/><polyline points="6 14 2 14 2 10"/><line x1="14" y1="2" x2="9.5" y2="6.5"/><line x1="2" y1="14" x2="6.5" y2="9.5"/></svg>
       </button>
-      <button id="btn-pip-mini-dock" class="icon-btn" type="button" title="Dock back into browser tab" aria-label="Dock back">
+      <button id="btn-pip-mini-dock" class="icon-btn" type="button" title="Dock ShellZero back into browser tab" aria-label="Dock ShellZero back into browser tab" data-i18n-title="tip_dock" data-i18n-aria="tip_dock">
         <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M9.5 2.5v11"/></svg>
       </button>
     </div>
   </div>
   <header class="topbar" id="topbar">
-    <div id="pip-drag-handle" class="pip-drag-handle" title="Drag to move (double-click to toggle size)" aria-label="Drag window">
+    <div id="pip-drag-handle" class="pip-drag-handle" title="Drag to move (double-click to toggle size)" aria-label="Drag to move (double-click to toggle size)" data-i18n-title="tip_drag_window" data-i18n-aria="tip_drag_window">
       <svg class="ic" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
         <circle cx="5.5" cy="4" r="1.15"/><circle cx="10.5" cy="4" r="1.15"/>
         <circle cx="5.5" cy="8" r="1.15"/><circle cx="10.5" cy="8" r="1.15"/>
@@ -39,30 +39,30 @@
       </svg>
     </div>
     <div id="tab-list" class="tab-list" role="tablist"></div>
-    <button id="btn-new" class="icon-btn" type="button" title="New terminal tab" aria-label="New tab">
+    <button id="btn-new" class="icon-btn" type="button" title="New terminal tab" aria-label="New terminal tab" data-i18n-title="tip_new_tab" data-i18n-aria="tip_new_tab">
       <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/></svg>
     </button>
     <div class="topbar-spacer"></div>
     <div class="toolbar">
-      <button id="host-status" class="status-pill pill-muted" type="button" title="SSH &amp; Host connection">
+      <button id="host-status" class="status-pill pill-muted" type="button" title="Click for 10-second Real Terminal &amp; SSH setup" data-i18n-title="status_setup_title">
         <span class="status-dot"></span>
-        <span id="host-status-label">Offline</span>
+        <span id="host-status-label" data-i18n="status_offline">Offline</span>
       </button>
-      <button id="btn-more" class="icon-btn" type="button" title="More actions (Split, Find, IME, Theme, Settings)" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+      <button id="btn-more" class="icon-btn" type="button" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" data-i18n-title="tip_more" data-i18n-aria="tip_more">
         <svg class="ic" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/>
         </svg>
       </button>
-      <button id="btn-bubble" class="icon-btn panel-only" type="button" title="Float as circular chat bubble on web pages" aria-label="Floating bubble">
+      <button id="btn-bubble" class="icon-btn panel-only" type="button" title="Float as circular bubble on web pages" aria-label="Floating Bubble" data-i18n-title="tip_bubble_off" data-i18n-aria="menu_bubble">
         <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.8"/><polyline points="5.6 6.4 7.5 8 5.6 9.6"/><line x1="8.6" y1="9.8" x2="10.8" y2="9.8"/></svg>
       </button>
-      <button id="btn-pip-collapse" class="icon-btn float-only" type="button" title="Collapse into floating circle" aria-label="Collapse">
+      <button id="btn-pip-collapse" class="icon-btn float-only" type="button" title="Collapse into floating circle" aria-label="Collapse into floating circle" data-i18n-title="tip_collapse" data-i18n-aria="tip_collapse">
         <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="3.5" y1="8.5" x2="12.5" y2="8.5"/></svg>
       </button>
-      <button id="btn-bubble-close" class="icon-btn bubble-only icon-btn-danger" type="button" title="Close &amp; hide floating bubble" aria-label="Close bubble">
+      <button id="btn-bubble-close" class="icon-btn bubble-only icon-btn-danger" type="button" title="Close &amp; hide floating bubble" aria-label="Close &amp; hide floating bubble" data-i18n-title="tip_bubble_close" data-i18n-aria="tip_bubble_close">
         <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
       </button>
-      <button id="btn-float" class="icon-btn no-bubble" type="button" title="Float always-on-top over all apps (Shift+Click for popup)" aria-label="Float always-on-top">
+      <button id="btn-float" class="icon-btn no-bubble" type="button" title="Float always-on-top over all apps (Shift+Click for popup)" aria-label="Float always-on-top over all apps (Shift+Click for popup)" data-i18n-title="tip_float" data-i18n-aria="tip_float">
         <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><rect x="7.5" y="7" width="4.8" height="4.2" rx="0.9" fill="currentColor" stroke="none"/></svg>
       </button>
     </div>
@@ -70,54 +70,54 @@
     <!-- Clean Popover Menu for Secondary Terminal Actions -->
     <div id="more-menu" class="more-menu" role="menu" hidden>
       <button id="btn-ssh" class="menu-item" type="button" role="menuitem">
-        <span>Quick SSH Connect…</span><span class="menu-meta">SSH</span>
+        <span data-i18n="menu_ssh">Quick SSH Connect…</span><span class="menu-meta">SSH</span>
       </button>
       <button id="btn-snippets" class="menu-item" type="button" role="menuitem">
-        <span>Snippets &amp; Macros…</span><span class="menu-meta">⇧⌘S</span>
+        <span data-i18n="menu_snippets">Snippets &amp; Macros…</span><span class="menu-meta">⇧⌘S</span>
       </button>
       <button id="btn-split" class="menu-item" type="button" role="menuitem">
-        <span>Split Pane</span><span class="menu-meta">⌘D</span>
+        <span data-i18n="menu_split">Split Pane</span><span class="menu-meta">⌘D</span>
       </button>
       <button id="btn-search" class="menu-item" type="button" role="menuitem">
-        <span>Find in Scrollback</span><span class="menu-meta">⌘F</span>
+        <span data-i18n="menu_find">Find in Scrollback</span><span class="menu-meta">⌘F</span>
       </button>
       <button id="btn-export-log" class="menu-item" type="button" role="menuitem">
-        <span>Export Session Log</span><span class="menu-meta">.txt</span>
+        <span data-i18n="menu_export_log">Export Session Log</span><span class="menu-meta">.txt</span>
       </button>
       <div class="menu-sep"></div>
       <button id="btn-ime-mode" class="menu-item" type="button" role="menuitem">
-        <span>Input Mode</span><span id="menu-ime-badge" class="menu-badge">IME</span>
+        <span data-i18n="menu_input_mode">Input Mode</span><span id="menu-ime-badge" class="menu-badge">IME</span>
       </button>
       <button id="btn-keys" class="menu-item" type="button" role="menuitem">
-        <span>Quick Keys Bar</span><span id="menu-keys-badge" class="menu-meta">Off</span>
+        <span data-i18n="menu_quick_keys">Quick Keys Bar</span><span id="menu-keys-badge" class="menu-meta" data-i18n="state_off">Off</span>
       </button>
       <button id="btn-theme" class="menu-item" type="button" role="menuitem">
-        <span>Theme</span><span id="menu-theme-badge" class="menu-meta">Dark</span>
+        <span data-i18n="menu_theme">Theme</span><span id="menu-theme-badge" class="menu-meta">Dark</span>
       </button>
       <div class="menu-row-stepper">
-        <span>Font Size</span>
+        <span data-i18n="menu_font_size">Font Size</span>
         <div class="stepper">
-          <button id="btn-font-dec" class="btn" type="button" title="Decrease font size (Cmd -)">−</button>
+          <button id="btn-font-dec" class="btn" type="button" title="−">−</button>
           <span id="menu-font-val" class="stepper-val">13</span>
-          <button id="btn-font-inc" class="btn" type="button" title="Increase font size (Cmd +)">+</button>
+          <button id="btn-font-inc" class="btn" type="button" title="+">+</button>
         </div>
       </div>
       <div class="menu-sep"></div>
       <button id="btn-menu-bubble" class="menu-item" type="button" role="menuitem">
-        <span>Floating Bubble</span><span id="menu-bubble-badge" class="menu-badge">Off</span>
+        <span data-i18n="menu_bubble">Floating Bubble</span><span id="menu-bubble-badge" class="menu-badge" data-i18n="state_off">Off</span>
       </button>
       <button id="btn-menu-pip" class="menu-item" type="button" role="menuitem">
-        <span>Float All Apps</span><span class="menu-meta">PiP</span>
+        <span data-i18n="menu_float_all">Float All Apps</span><span class="menu-meta">PiP</span>
       </button>
       <button id="btn-popout" class="menu-item" type="button" role="menuitem">
-        <span>Open in Full Tab</span><span class="menu-meta">↗</span>
+        <span data-i18n="menu_full_tab">Open in Full Tab</span><span class="menu-meta">↗</span>
       </button>
       <div class="menu-sep"></div>
       <button id="btn-menu-host" class="menu-item" type="button" role="menuitem">
-        <span>Host Bridge / Setup…</span><span class="menu-meta">Host</span>
+        <span data-i18n="menu_host">Host Bridge / Setup…</span><span class="menu-meta">Host</span>
       </button>
       <button id="btn-settings" class="menu-item" type="button" role="menuitem">
-        <span>Customize &amp; Settings…</span><span class="menu-meta">UI</span>
+        <span data-i18n="menu_settings">Customize &amp; Settings…</span><span class="menu-meta">UI</span>
       </button>
     </div>
   </header>
@@ -129,18 +129,18 @@
       </div>
       <div id="pane-1" class="pane" data-pane-idx="1" hidden>
         <canvas id="canvas-1"></canvas>
-        <button id="btn-close-split" class="pane-close" type="button" title="Close split pane">×</button>
+        <button id="btn-close-split" class="pane-close" type="button" title="Close split pane" aria-label="Close split pane" data-i18n-title="tip_close_split" data-i18n-aria="tip_close_split">×</button>
       </div>
     </div>
     <div id="search-bar" class="search-bar" hidden>
-      <input id="search-input" type="text" placeholder="Find in screen..." autocomplete="off" spellcheck="false" />
+      <input id="search-input" type="text" placeholder="Find in screen..." data-i18n-placeholder="search_placeholder" autocomplete="off" spellcheck="false" />
       <span id="search-count" class="search-count">0/0</span>
-      <button id="btn-search-prev" class="btn" type="button" title="Previous match (Shift+Enter)">↑</button>
-      <button id="btn-search-next" class="btn" type="button" title="Next match (Enter)">↓</button>
-      <button id="btn-search-close" class="btn" type="button" title="Close (Esc)">×</button>
+      <button id="btn-search-prev" class="btn" type="button" title="Previous match (Shift+Enter)" data-i18n-title="search_prev">↑</button>
+      <button id="btn-search-next" class="btn" type="button" title="Next match (Enter)" data-i18n-title="search_next">↓</button>
+      <button id="btn-search-close" class="btn" type="button" title="Cancel" data-i18n-title="btn_cancel">×</button>
     </div>
-    <button id="btn-scroll-bottom" class="scroll-bottom" type="button" hidden>↓ Bottom</button>
-    <div id="pip-resize-grip" class="pip-resize-grip" title="Drag corner to resize floating window"></div>
+    <button id="btn-scroll-bottom" class="scroll-bottom" type="button" data-i18n="btn_bottom" hidden>↓ Bottom</button>
+    <div id="pip-resize-grip" class="pip-resize-grip" title="Drag corner to resize floating window" data-i18n-title="tip_resize"></div>
     <div id="toast" class="toast" hidden></div>
 
     <!-- Effortless 10-Second First-Run Setup Overlay (auto-dismisses once shellzero-host connects) -->
@@ -156,12 +156,12 @@
               <path d="M51.5 70.6 C58.2 70.1 65 70.3 71.8 70.8" stroke="#DD4839" stroke-width="9"/>
               <circle cx="72.5" cy="26.8" r="4.2" fill="#2E9D57"/>
             </svg>
-              <span>Enable Real Terminal &amp; SSH</span>
-              <span class="setup-badge">10s · once</span>
+              <span data-i18n="setup_title">Enable Real Terminal &amp; SSH</span>
+              <span class="setup-badge" data-i18n="setup_badge">10s · once</span>
             </div>
-            <div class="setup-sub">ShellZero by Keyrook — real <code>zsh</code> / <code>bash</code> / <code>PowerShell</code> and <code>ssh</code> directly here.</div>
+            <div class="setup-sub" data-i18n="setup_sub">ShellZero by Keyrook — real zsh / bash / PowerShell and ssh directly here.</div>
           </div>
-          <button id="btn-setup-dismiss" class="btn" type="button" title="Try Offline Preview">×</button>
+          <button id="btn-setup-dismiss" class="btn" type="button" title="Try Offline Preview" data-i18n-title="setup_offline_link">×</button>
         </div>
 
         <div class="setup-controls">
@@ -171,34 +171,34 @@
             <button type="button" class="seg-btn" data-os="windows">Windows</button>
           </div>
           <div class="seg" role="group" aria-label="Install Source">
-            <button type="button" class="seg-btn active" data-src="local" title="Build from ~/Documents/shellzero">Local Dev</button>
-            <button type="button" class="seg-btn" data-src="release" title="Download prebuilt release">Release</button>
+            <button type="button" class="seg-btn active" data-src="local" data-i18n="setup_src_local">Local Dev</button>
+            <button type="button" class="seg-btn" data-src="release" data-i18n="setup_src_release">Release</button>
           </div>
         </div>
 
         <div class="setup-step">
-          <div class="step-label"><span class="step-num">1</span> Copy &amp; run this 1 line once</div>
+          <div class="step-label"><span class="step-num">1</span> <span data-i18n="setup_step1">Copy &amp; run this 1 line once</span></div>
           <div class="cmd-row">
             <code id="setup-cmd" class="cmd-code"></code>
           </div>
           <div class="cmd-actions">
-            <button id="btn-setup-copy" class="btn btn-accent btn-lg" type="button">Copy Setup Command</button>
+            <button id="btn-setup-copy" class="btn btn-accent btn-lg" type="button" data-i18n="setup_copy">Copy Setup Command</button>
           </div>
         </div>
 
         <div class="setup-step">
-          <div class="step-label"><span class="step-num">2</span> <span id="setup-os-hint">Press Cmd + Space → type Terminal → paste (Cmd + V) → Enter.</span></div>
+          <div class="step-label"><span class="step-num">2</span> <span id="setup-os-hint" data-i18n="setup_hint_macos">Press Cmd + Space → type Terminal → paste (Cmd + V) → Enter.</span></div>
         </div>
 
         <div class="setup-wait">
           <span class="pulse-dot"></span>
-          <span id="setup-wait-text">Auto-connecting as soon as setup finishes…</span>
-          <button id="btn-setup-check" class="btn" type="button">Check Now</button>
+          <span id="setup-wait-text" data-i18n="setup_wait">Auto-connecting as soon as setup finishes…</span>
+          <button id="btn-setup-check" class="btn" type="button" data-i18n="setup_check_now">Check Now</button>
         </div>
 
         <div class="setup-footer">
-          <button id="btn-setup-ws" class="link-btn" type="button">Or connect via WebSocket (no install)</button>
-          <button id="btn-setup-offline" class="link-btn" type="button">Try Offline Preview</button>
+          <button id="btn-setup-ws" class="link-btn" type="button" data-i18n="setup_ws_link">Or connect via WebSocket (no install)</button>
+          <button id="btn-setup-offline" class="link-btn" type="button" data-i18n="setup_offline_link">Try Offline Preview</button>
         </div>
       </div>
     </div>
@@ -207,14 +207,12 @@
     <div id="float-launch-card" class="setup-overlay" hidden>
       <div class="pip-card float-launch-box">
         <div class="pip-icon">📌</div>
-        <div class="pip-title">Launch Floating Always-on-Top Terminal</div>
-        <div class="pip-sub">
-          Click once (or press <strong>Space</strong> / <strong>Enter</strong>) to pop out a compact
-          always-on-top mini window over every browser tab and desktop app. You will return to your
-          previous tab automatically.
+        <div class="pip-title" data-i18n="float_launch_title">Launch Floating Always-on-Top Terminal</div>
+        <div class="pip-sub" data-i18n="float_launch_sub">
+          Click once (or press Space / Enter) to pop out an always-on-top mini window over every browser tab and desktop app.
         </div>
-        <button id="btn-float-now" class="btn btn-accent btn-lg" type="button">📌 Float Always-on-Top Now</button>
-        <button id="btn-float-stay" class="link-btn" type="button">Stay in this tab instead</button>
+        <button id="btn-float-now" class="btn btn-accent btn-lg" type="button"><span>📌 </span><span data-i18n="float_launch_now">Float Always-on-Top Now</span></button>
+        <button id="btn-float-stay" class="link-btn" type="button" data-i18n="float_launch_stay">Stay in this tab instead</button>
       </div>
     </div>
 
@@ -248,128 +246,127 @@
   <div id="connect-modal" class="modal-backdrop" hidden>
     <div class="modal">
       <div class="modal-header">
-        <strong>ShellZero Connect</strong>
-        <button id="btn-modal-close" class="btn" type="button">×</button>
+        <strong data-i18n="connect_title">ShellZero Connect</strong>
+        <button id="btn-modal-close" class="btn" type="button" title="Cancel" data-i18n-title="btn_cancel">×</button>
       </div>
       <div class="modal-tabs">
-        <button type="button" class="modal-tab active" data-pane="local">Local Shell</button>
-        <button type="button" class="modal-tab" data-pane="ssh">SSH</button>
-        <button type="button" class="modal-tab" data-pane="host">Host Bridge</button>
+        <button type="button" class="modal-tab active" data-pane="local" data-i18n="connect_tab_local">Local Shell</button>
+        <button type="button" class="modal-tab" data-pane="ssh" data-i18n="connect_tab_ssh">SSH</button>
+        <button type="button" class="modal-tab" data-pane="host" data-i18n="connect_tab_host">Host Bridge</button>
       </div>
 
       <section id="pane-local" class="modal-pane">
         <label class="field">
-          <span>Shell path (leave empty for default $SHELL)</span>
+          <span data-i18n="local_shell_label">Shell path (leave empty for default $SHELL)</span>
           <input id="local-shell" type="text" placeholder="/bin/zsh" />
         </label>
         <div class="modal-actions">
-          <button id="btn-open-local" class="btn btn-accent" type="button">Open Local Shell</button>
-          <button id="btn-open-demo" class="btn" type="button">Open Offline Playground</button>
+          <button id="btn-open-local" class="btn btn-accent" type="button" data-i18n="btn_open_local">Open Local Shell</button>
+          <button id="btn-open-demo" class="btn" type="button" data-i18n="btn_open_demo">Open Offline Playground</button>
         </div>
       </section>
 
       <section id="pane-ssh" class="modal-pane" hidden>
         <div id="ssh-pinned-wrap" class="recent-wrap" hidden>
-          <span class="recent-label">Pinned servers</span>
+          <span class="recent-label" data-i18n="ssh_pinned_label">Pinned servers</span>
           <div id="ssh-pinned-list" class="pinned-list"></div>
         </div>
         <div id="ssh-recent-wrap" class="recent-wrap" hidden>
-          <span class="recent-label">Quick reconnect</span>
+          <span class="recent-label" data-i18n="ssh_recent_label">Quick reconnect</span>
           <div id="ssh-recent-list" class="recent-list"></div>
         </div>
         <form id="ssh-form">
           <label class="field">
-            <span>From ~/.ssh/config</span>
+            <span data-i18n="ssh_from_config">From ~/.ssh/config</span>
             <select id="ssh-alias-select">
-              <option value="">— Custom host —</option>
+              <option value="" data-i18n="ssh_custom_host">— Custom host —</option>
             </select>
           </label>
           <div class="field-row">
             <label class="field grow">
-              <span>Host</span>
+              <span data-i18n="ssh_host">Host</span>
               <input id="ssh-host" type="text" placeholder="100.92.112.41" required />
             </label>
             <label class="field small">
-              <span>Port</span>
+              <span data-i18n="ssh_port">Port</span>
               <input id="ssh-port" type="number" value="22" min="1" max="65535" />
             </label>
           </div>
           <div class="field-row">
             <label class="field grow">
-              <span>User</span>
+              <span data-i18n="ssh_user">User</span>
               <input id="ssh-user" type="text" placeholder="kanto" required />
             </label>
             <label class="field grow">
-              <span>Key path (uses SSH Agent too)</span>
+              <span data-i18n="ssh_key">Key path (uses SSH Agent too)</span>
               <input id="ssh-key" type="text" placeholder="~/.ssh/id_ed25519" />
             </label>
           </div>
           <div class="field-row">
             <label class="field grow">
-              <span>ProxyJump (optional)</span>
+              <span data-i18n="ssh_jump">ProxyJump (optional)</span>
               <input id="ssh-jump" type="text" placeholder="user@bastion" />
             </label>
             <label class="field grow">
-              <span>Password (optional, never stored)</span>
+              <span data-i18n="ssh_pass">Password (optional, never stored)</span>
               <input id="ssh-pass" type="password" autocomplete="off" />
             </label>
           </div>
           <div class="pin-form-row">
             <label class="field grow">
-              <span>Pin label (optional)</span>
+              <span data-i18n="ssh_pin_label">Pin label (optional)</span>
               <input id="ssh-label" type="text" placeholder="Prod SG, Staging..." maxlength="32" />
             </label>
             <div class="field">
-              <span>Tag</span>
-              <div id="ssh-tag-colors" class="tag-colors" role="group" aria-label="Server color tag">
-                <button type="button" class="tag-dot active" data-pin-color="#3fb950" style="background:#3fb950" title="Green" aria-label="Green"></button>
-                <button type="button" class="tag-dot" data-pin-color="#58d1eb" style="background:#58d1eb" title="Cyan" aria-label="Cyan"></button>
-                <button type="button" class="tag-dot" data-pin-color="#fabd2f" style="background:#fabd2f" title="Amber" aria-label="Amber"></button>
-                <button type="button" class="tag-dot" data-pin-color="#f85149" style="background:#f85149" title="Red" aria-label="Red"></button>
-                <button type="button" class="tag-dot" data-pin-color="#cba6f7" style="background:#cba6f7" title="Purple" aria-label="Purple"></button>
+              <span data-i18n="ssh_pin_tag">Tag</span>
+              <div id="ssh-tag-colors" class="tag-colors" role="group" aria-label="Tag">
+                <button type="button" class="tag-dot active" data-pin-color="#3fb950" style="background:#3fb950" title="#3fb950" aria-label="Green"></button>
+                <button type="button" class="tag-dot" data-pin-color="#58d1eb" style="background:#58d1eb" title="#58d1eb" aria-label="Cyan"></button>
+                <button type="button" class="tag-dot" data-pin-color="#fabd2f" style="background:#fabd2f" title="#fabd2f" aria-label="Amber"></button>
+                <button type="button" class="tag-dot" data-pin-color="#f85149" style="background:#f85149" title="#f85149" aria-label="Red"></button>
+                <button type="button" class="tag-dot" data-pin-color="#cba6f7" style="background:#cba6f7" title="#cba6f7" aria-label="Purple"></button>
               </div>
             </div>
           </div>
           <div class="modal-actions">
-            <button id="btn-ssh-pin" class="btn" type="button" title="Save to Pinned Servers (password is never saved)">★ Pin Server</button>
-            <button class="btn btn-accent" type="submit">Connect SSH</button>
+            <button id="btn-ssh-pin" class="btn" type="button" data-i18n="btn_ssh_pin">★ Pin Server</button>
+            <button class="btn btn-accent" type="submit" data-i18n="btn_ssh_connect">Connect SSH</button>
           </div>
         </form>
       </section>
 
       <section id="pane-host" class="modal-pane" hidden>
-        <p class="hint">
-          Browsers sandbox raw TCP sockets and local shells. Attach <code>shellzero-host</code> once
-          for real <code>zsh</code>, <code>bash</code>, <code>PowerShell</code>, and native <code>ssh</code>:
+        <p class="hint" data-i18n="host_hint">
+          Browsers sandbox raw TCP sockets and local shells. Attach shellzero-host once for real zsh, bash, PowerShell, and native ssh:
         </p>
         <label class="field">
-          <span>Option A — Permanent 1-line install (auto-detected OS &amp; Extension ID)</span>
+          <span data-i18n="host_opt_a">Option A — Permanent 1-line install (auto-detected OS &amp; Extension ID)</span>
           <div class="field-row">
             <input id="host-install-cmd" type="text" readonly />
-            <button id="btn-copy-install" class="btn btn-accent" type="button">Copy</button>
+            <button id="btn-copy-install" class="btn btn-accent" type="button" data-i18n="btn_copy">Copy</button>
           </div>
         </label>
         <div class="modal-actions">
-          <button id="btn-open-wizard" class="btn" type="button">Step-by-Step Guide</button>
-          <button id="btn-connect-native" class="btn btn-accent" type="button">Reconnect Native Host</button>
+          <button id="btn-open-wizard" class="btn" type="button" data-i18n="btn_step_guide">Step-by-Step Guide</button>
+          <button id="btn-connect-native" class="btn btn-accent" type="button" data-i18n="btn_reconnect_native">Reconnect Native Host</button>
         </div>
         <hr class="sep" />
         <form id="ws-form">
           <label class="field">
-            <span>Option B — Instant WebSocket (run this, then click Paste &amp; Connect)</span>
+            <span data-i18n="host_opt_b">Option B — Instant WebSocket (run this, then click Paste &amp; Connect)</span>
             <div class="field-row">
               <input id="ws-run-cmd" type="text" readonly />
-              <button id="btn-copy-ws-cmd" class="btn" type="button">Copy</button>
+              <button id="btn-copy-ws-cmd" class="btn" type="button" data-i18n="btn_copy">Copy</button>
             </div>
           </label>
           <label class="field">
-            <span>WebSocket URL</span>
+            <span data-i18n="host_ws_url">WebSocket URL</span>
             <input id="ws-url" type="text" placeholder="ws://127.0.0.1:47321/ws?token=..." />
           </label>
           <div id="ws-error" class="error-text"></div>
           <div class="modal-actions">
-            <button id="btn-ws-paste-connect" class="btn btn-accent" type="button">Paste URL &amp; Connect</button>
-            <button class="btn" type="submit">Connect</button>
+            <button id="btn-ws-paste-connect" class="btn btn-accent" type="button" data-i18n="btn_ws_paste_connect">Paste URL &amp; Connect</button>
+            <button class="btn" type="submit" data-i18n="btn_connect">Connect</button>
           </div>
         </form>
       </section>
@@ -380,20 +377,20 @@
   <div id="hostkey-modal" class="modal-backdrop" hidden>
     <div class="modal">
       <div class="modal-header">
-        <strong>Verify SSH Host Key</strong>
+        <strong data-i18n="hk_title">Verify SSH Host Key</strong>
       </div>
-      <p class="hint">The authenticity of host <code id="hk-host"></code> could not be verified via <code>~/.ssh/known_hosts</code>.</p>
+      <p class="hint"><span data-i18n="hk_desc">The authenticity of this host could not be verified via ~/.ssh/known_hosts.</span> <code id="hk-host"></code></p>
       <div class="fp-box">
-        <div>Key type: <code id="hk-type"></code></div>
-        <div>Fingerprint: <code id="hk-fp"></code></div>
+        <div><span data-i18n="hk_type">Key type:</span> <code id="hk-type"></code></div>
+        <div><span data-i18n="hk_fp">Fingerprint:</span> <code id="hk-fp"></code></div>
       </div>
       <label class="check-row">
         <input id="hk-save" type="checkbox" checked />
-        <span>Save verified key to <code>~/.ssh/known_hosts</code></span>
+        <span data-i18n="hk_save">Save verified key to ~/.ssh/known_hosts</span>
       </label>
       <div class="modal-actions">
-        <button id="btn-hk-cancel" class="btn" type="button">Cancel</button>
-        <button id="btn-hk-trust" class="btn btn-accent" type="button">Trust &amp; Connect</button>
+        <button id="btn-hk-cancel" class="btn" type="button" data-i18n="btn_cancel">Cancel</button>
+        <button id="btn-hk-trust" class="btn btn-accent" type="button" data-i18n="btn_hk_trust">Trust &amp; Connect</button>
       </div>
     </div>
   </div>
@@ -402,34 +399,34 @@
   <div id="snippets-modal" class="modal-backdrop" hidden>
     <div class="modal modal-wide">
       <div class="modal-header">
-        <strong>Snippets &amp; Macros</strong>
+        <strong data-i18n="snippets_title">Snippets &amp; Macros</strong>
         <div class="snippet-header-actions">
-          <button id="btn-snippet-new" class="btn btn-accent" type="button">+ New</button>
-          <button id="btn-snippets-close" class="icon-btn" type="button" aria-label="Close snippets">
+          <button id="btn-snippet-new" class="btn btn-accent" type="button" data-i18n="btn_new">+ New</button>
+          <button id="btn-snippets-close" class="icon-btn" type="button" aria-label="Cancel" data-i18n-aria="btn_cancel">
             <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
           </button>
         </div>
       </div>
 
-      <input id="snippet-search" class="snippet-search" type="text" placeholder="Search snippets or commands..." autocomplete="off" spellcheck="false" />
+      <input id="snippet-search" class="snippet-search" type="text" placeholder="Search snippets or commands..." data-i18n-placeholder="snippets_search" autocomplete="off" spellcheck="false" />
 
       <form id="snippet-form" class="snippet-form" hidden>
         <label class="field">
-          <span>Name</span>
+          <span data-i18n="snippet_name">Name</span>
           <input id="snippet-name" type="text" placeholder="Docker Logs, Restart Nginx..." maxlength="48" required />
         </label>
         <label class="field">
-          <span>Command</span>
+          <span data-i18n="snippet_cmd">Command</span>
           <textarea id="snippet-cmd" rows="2" placeholder="docker compose logs -f --tail=100" spellcheck="false" required></textarea>
         </label>
         <div class="snippet-form-foot">
           <label class="check-row">
             <input id="snippet-autorun" type="checkbox" checked />
-            <span>Auto-press Enter</span>
+            <span data-i18n="snippet_autorun">Auto-press Enter</span>
           </label>
           <div class="footer-left">
-            <button id="btn-snippet-cancel" class="btn" type="button">Cancel</button>
-            <button class="btn btn-accent" type="submit">Save</button>
+            <button id="btn-snippet-cancel" class="btn" type="button" data-i18n="btn_cancel">Cancel</button>
+            <button class="btn btn-accent" type="submit" data-i18n="btn_save">Save</button>
           </div>
         </div>
       </form>
@@ -450,41 +447,46 @@
             <path d="M51.5 70.6 C58.2 70.1 65 70.3 71.8 70.8" stroke="#DD4839" stroke-width="9"/>
             <circle cx="72.5" cy="26.8" r="4.2" fill="#2E9D57"/>
           </svg>
-          <strong>Customize ShellZero</strong>
-          <span class="by-keyrook">by Keyrook</span>
+          <strong data-i18n="settings_title">Customize ShellZero</strong>
+          <span class="by-keyrook" data-i18n="by_keyrook">by Keyrook</span>
         </div>
-        <button id="btn-settings-close" class="icon-btn" type="button" aria-label="Close settings">
+        <button id="btn-settings-close" class="icon-btn" type="button" aria-label="Done" data-i18n-aria="btn_done">
           <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
         </button>
       </div>
 
       <div class="modal-tabs" role="tablist">
-        <button type="button" class="settings-tab active" data-stab="appearance">Appearance</button>
-        <button type="button" class="settings-tab" data-stab="terminal">Terminal</button>
-        <button type="button" class="settings-tab" data-stab="floating">Floating</button>
+        <button type="button" class="settings-tab active" data-stab="appearance" data-i18n="stab_appearance">Appearance</button>
+        <button type="button" class="settings-tab" data-stab="terminal" data-i18n="stab_terminal">Terminal</button>
+        <button type="button" class="settings-tab" data-stab="floating" data-i18n="stab_floating">Floating</button>
       </div>
 
       <!-- Tab 1: Appearance -->
       <section id="stab-appearance" class="settings-pane">
+        <label class="field">
+          <span data-i18n="set_language">Language</span>
+          <select id="set-language" class="lang-select"></select>
+        </label>
+
         <div class="field">
-          <span>Color Theme (10 curated palettes · incl. Keyrook Night &amp; Paper)</span>
+          <span data-i18n="set_theme">Color Theme (10 curated palettes · incl. Keyrook Night &amp; Paper)</span>
           <div id="theme-grid" class="theme-grid"></div>
         </div>
 
         <div class="field">
-          <span>Accent Color</span>
+          <span data-i18n="set_accent">Accent Color</span>
           <div class="accent-row">
             <div id="accent-swatches" class="accent-swatches"></div>
-            <label class="accent-picker-wrap" title="Pick any custom accent color">
+            <label class="accent-picker-wrap">
               <input id="set-accent-custom" type="color" value="#58d1eb" />
-              <span>Custom</span>
+              <span data-i18n="set_accent_custom">Custom</span>
             </label>
           </div>
         </div>
 
         <label class="field">
-          <span>Font Family (Nerd Font / local monospace)</span>
-          <input id="set-font-family" type="text" list="font-presets" placeholder="Default (JetBrains Mono / SF Mono / Menlo)" />
+          <span data-i18n="set_font_family">Font Family (Nerd Font / local monospace)</span>
+          <input id="set-font-family" type="text" list="font-presets" placeholder="Default (JetBrains Mono / SF Mono / Menlo)" data-i18n-placeholder="set_font_placeholder" />
           <datalist id="font-presets">
             <option value="JetBrainsMono Nerd Font"></option>
             <option value="MesloLGS NF"></option>
@@ -498,20 +500,20 @@
         </label>
 
         <div id="font-preview" class="font-preview">
-          <span>$</span> Tiếng Việt: ệ ữ ắ · 中文 日本語 · 🇻🇳 · ┌──┐
+          <span>$</span> Tiếng Việt: ệ ữ · 中文 日本語 · العربية · 🇻🇳 · ┌──┐
         </div>
 
         <div class="slider-group">
           <label class="slider-row">
-            <div class="slider-head"><span>Font Size</span><strong id="val-font-size">13 px</strong></div>
+            <div class="slider-head"><span data-i18n="set_font_size">Font Size</span><strong id="val-font-size">13 px</strong></div>
             <input id="set-font-size" type="range" min="9" max="26" step="1" value="13" />
           </label>
           <label class="slider-row">
-            <div class="slider-head"><span>Line Height</span><strong id="val-line-height">1.15×</strong></div>
+            <div class="slider-head"><span data-i18n="set_line_height">Line Height</span><strong id="val-line-height">1.15×</strong></div>
             <input id="set-line-height" type="range" min="1.0" max="1.5" step="0.05" value="1.15" />
           </label>
           <label class="slider-row">
-            <div class="slider-head"><span>Terminal Padding</span><strong id="val-padding">10 px</strong></div>
+            <div class="slider-head"><span data-i18n="set_padding">Terminal Padding</span><strong id="val-padding">10 px</strong></div>
             <input id="set-padding" type="range" min="4" max="22" step="2" value="10" />
           </label>
         </div>
@@ -520,42 +522,42 @@
       <!-- Tab 2: Terminal Behavior -->
       <section id="stab-terminal" class="settings-pane" hidden>
         <div class="field">
-          <span>Cursor Style</span>
+          <span data-i18n="set_cursor_style">Cursor Style</span>
           <div class="seg seg-full" role="group" aria-label="Cursor style">
-            <button type="button" class="seg-btn active" data-cursor="block">█ Block</button>
-            <button type="button" class="seg-btn" data-cursor="bar">▎ Bar</button>
-            <button type="button" class="seg-btn" data-cursor="underline">▁ Underline</button>
+            <button type="button" class="seg-btn active" data-cursor="block" data-i18n="cursor_block">█ Block</button>
+            <button type="button" class="seg-btn" data-cursor="bar" data-i18n="cursor_bar">▎ Bar</button>
+            <button type="button" class="seg-btn" data-cursor="underline" data-i18n="cursor_underline">▁ Underline</button>
           </div>
         </div>
 
         <div class="field">
-          <span>Default Keyboard Input</span>
+          <span data-i18n="set_input_mode">Default Keyboard Input</span>
           <div class="seg seg-full" role="group" aria-label="Default input mode">
-            <button type="button" class="seg-btn active" data-input-mode="compose">IME (Telex / VNI / CJK)</button>
-            <button type="button" class="seg-btn" data-input-mode="raw">RAW (vim / direct)</button>
+            <button type="button" class="seg-btn active" data-input-mode="compose" data-i18n="input_compose">IME (Telex / VNI / CJK)</button>
+            <button type="button" class="seg-btn" data-input-mode="raw" data-i18n="input_raw">RAW (vim / direct)</button>
           </div>
         </div>
 
         <label class="toggle-row">
           <div class="toggle-text">
-            <strong>Cursor Blink</strong>
-            <span>Gently blink cursor when terminal is idle</span>
+            <strong data-i18n="set_cursor_blink">Cursor Blink</strong>
+            <span data-i18n="set_cursor_blink_sub">Gently blink cursor when terminal is idle</span>
           </div>
           <input id="set-cursor-blink" class="switch" type="checkbox" checked />
         </label>
 
         <label class="toggle-row">
           <div class="toggle-text">
-            <strong>Copy on Select</strong>
-            <span>Automatically copy highlighted text to clipboard</span>
+            <strong data-i18n="set_copy_select">Copy on Select</strong>
+            <span data-i18n="set_copy_select_sub">Automatically copy highlighted text to clipboard</span>
           </div>
           <input id="set-copy-select" class="switch" type="checkbox" />
         </label>
 
         <label class="toggle-row">
           <div class="toggle-text">
-            <strong>OSC 52 Remote Clipboard</strong>
-            <span>Allow <code>tmux</code> / <code>nvim</code> write-only clipboard copy</span>
+            <strong data-i18n="set_osc52">OSC 52 Remote Clipboard</strong>
+            <span data-i18n="set_osc52_sub">Allow tmux / nvim write-only clipboard copy</span>
           </div>
           <input id="set-osc52" class="switch" type="checkbox" checked />
         </label>
@@ -565,38 +567,38 @@
       <section id="stab-floating" class="settings-pane" hidden>
         <label class="toggle-row">
           <div class="toggle-text">
-            <strong>Floating Bubble on Web Pages</strong>
-            <span>Show draggable circular <code>&gt;_</code> orb on http/https tabs</span>
+            <strong data-i18n="set_bubble">Floating Bubble on Web Pages</strong>
+            <span data-i18n="set_bubble_sub">Show draggable circular icon on http/https tabs</span>
           </div>
           <input id="set-bubble-enabled" class="switch" type="checkbox" />
         </label>
 
         <label class="slider-row">
-          <div class="slider-head"><span>Floating Glass Opacity</span><strong id="val-opacity">96%</strong></div>
+          <div class="slider-head"><span data-i18n="set_opacity">Floating Glass Opacity</span><strong id="val-opacity">96%</strong></div>
           <input id="set-opacity" type="range" min="25" max="100" step="1" value="96" />
         </label>
 
         <label class="slider-row">
-          <div class="slider-head"><span>Glass Blur</span><strong id="val-blur">12 px</strong></div>
+          <div class="slider-head"><span data-i18n="set_blur">Glass Blur</span><strong id="val-blur">12 px</strong></div>
           <input id="set-blur" type="range" min="0" max="24" step="2" value="12" />
         </label>
 
         <div class="field">
-          <span>Floating Orb Size</span>
+          <span data-i18n="set_orb_size">Floating Orb Size</span>
           <div class="seg seg-full" role="group" aria-label="Floating orb size">
-            <button type="button" class="seg-btn" data-orb-size="46">Compact</button>
-            <button type="button" class="seg-btn active" data-orb-size="54">Normal</button>
-            <button type="button" class="seg-btn" data-orb-size="62">Large</button>
+            <button type="button" class="seg-btn" data-orb-size="46" data-i18n="orb_compact">Compact</button>
+            <button type="button" class="seg-btn active" data-orb-size="54" data-i18n="orb_normal">Normal</button>
+            <button type="button" class="seg-btn" data-orb-size="62" data-i18n="orb_large">Large</button>
           </div>
         </div>
 
         <div class="field">
-          <span>Floating Window Size (drag any edge or corner freely)</span>
+          <span data-i18n="set_window_size">Floating Window Size (drag any edge or corner freely)</span>
           <div class="seg seg-full" role="group" aria-label="Default floating card size">
-            <button type="button" class="seg-btn" data-panel-preset="compact">Compact</button>
-            <button type="button" class="seg-btn active" data-panel-preset="comfort">Comfort</button>
-            <button type="button" class="seg-btn" data-panel-preset="wide">Wide</button>
-            <button type="button" class="seg-btn" data-panel-preset="max">Full</button>
+            <button type="button" class="seg-btn" data-panel-preset="compact" data-i18n="win_compact">Compact</button>
+            <button type="button" class="seg-btn active" data-panel-preset="comfort" data-i18n="win_comfort">Comfort</button>
+            <button type="button" class="seg-btn" data-panel-preset="wide" data-i18n="win_wide">Wide</button>
+            <button type="button" class="seg-btn" data-panel-preset="max" data-i18n="win_full">Full</button>
           </div>
           <div class="size-inputs">
             <label class="size-num">
@@ -615,8 +617,8 @@
 
         <label class="toggle-row">
           <div class="toggle-text">
-            <strong>Show Quick Keys Bar</strong>
-            <span>Bottom bar with Esc, Tab, Ctrl, Alt, Arrows</span>
+            <strong data-i18n="set_quick_keys">Show Quick Keys Bar</strong>
+            <span data-i18n="set_quick_keys_sub">Bottom bar with Esc, Tab, Ctrl, Alt, Arrows</span>
           </div>
           <input id="set-quick-keys" class="switch" type="checkbox" />
         </label>
@@ -624,11 +626,11 @@
 
       <div class="modal-actions settings-footer">
         <div class="footer-left">
-          <button id="btn-settings-export" class="btn" type="button" title="Copy settings JSON to clipboard">Export</button>
-          <button id="btn-settings-import" class="btn" type="button" title="Import settings JSON from clipboard">Import</button>
-          <button id="btn-settings-reset" class="btn" type="button">Reset</button>
+          <button id="btn-settings-export" class="btn" type="button" data-i18n="btn_export">Export</button>
+          <button id="btn-settings-import" class="btn" type="button" data-i18n="btn_import">Import</button>
+          <button id="btn-settings-reset" class="btn" type="button" data-i18n="btn_reset">Reset</button>
         </div>
-        <button id="btn-settings-done" class="btn btn-accent" type="button">Done</button>
+        <button id="btn-settings-done" class="btn btn-accent" type="button" data-i18n="btn_done">Done</button>
       </div>
     </div>
   </div>
@@ -638,9 +640,9 @@
   <div id="pip-placeholder" class="pip-placeholder" hidden>
     <div class="pip-card">
       <div class="pip-icon">📌</div>
-      <div class="pip-title">ShellZero is floating on top</div>
-      <div class="pip-sub">Your live terminal &amp; SSH sessions stay active over any tab or desktop window.</div>
-      <button id="btn-pip-return" class="btn btn-accent" type="button">Dock Back Here</button>
+      <div class="pip-title" data-i18n="pip_active_title">ShellZero is floating on top</div>
+      <div class="pip-sub" data-i18n="pip_active_sub">Your live terminal &amp; SSH sessions stay active over any tab or desktop window.</div>
+      <button id="btn-pip-return" class="btn btn-accent" type="button" data-i18n="pip_dock_here">Dock Back Here</button>
     </div>
   </div>
 

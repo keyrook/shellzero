@@ -18,6 +18,14 @@ import {
   UNDERLINE_SINGLE,
   styleUnderline,
 } from "../../extension/src/ghostty-wasm.js";
+import {
+  MANIFEST_KEYS,
+  MESSAGES,
+  SUPPORTED_LOCALES,
+  isRTL,
+  resolveLocale,
+  t,
+} from "../../extension/src/i18n.js";
 import { BrowserIME, IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
 import {
   ACCENT_PRESETS,
@@ -52,7 +60,11 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     const manifestPath = path.join(ROOT, "extension", name);
     const m = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     assert.equal(m.manifest_version, 3);
-    assert.ok(m.name.includes("ShellZero"));
+    assert.equal(m.default_locale, "en", `missing default_locale in ${name}`);
+    assert.equal(m.name, "__MSG_extName__", `manifest name must use __MSG_extName__ in ${name}`);
+    assert.equal(m.short_name, "__MSG_extShortName__", `manifest short_name must use __MSG_extShortName__ in ${name}`);
+    assert.equal(m.description, "__MSG_extDescription__", `manifest description must use __MSG_extDescription__ in ${name}`);
+    assert.equal(m.action.default_title, "__MSG_actionTitle__", `action title must use __MSG_actionTitle__ in ${name}`);
     assert.ok(m.content_security_policy.extension_pages.includes("wasm-unsafe-eval"));
     assert.ok(m.commands && Object.keys(m.commands).length > 0, `missing global commands in ${name}`);
     assert.ok(m.commands["open-float"], `missing open-float command in ${name}`);
@@ -95,6 +107,7 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "btn-float-now",
     "btn-float-stay",
     "settings-modal",
+    "set-language",
     "theme-grid",
     "accent-swatches",
     "set-accent-custom",
@@ -134,6 +147,74 @@ test("extension manifests are valid MV3 and all assets exist", () => {
   const appSrc = fs.readFileSync(path.join(ROOT, "extension/src/app.js"), "utf8");
   assert.ok(!/^\s*window\.close\(/m.test(appSrc), "app.js must not call window.close() inside Chrome Side Panel");
   assert.ok(!appSrc.includes('$("set-theme")'), "app.js must not reference removed #set-theme select");
+});
+
+test("14-language i18n parity, _locales/*/messages.json, RTL, and HTML/JS key integrity", () => {
+  const locales = Object.keys(MESSAGES);
+  assert.equal(locales.length, 14, "expected 14 UI locales");
+  assert.equal(SUPPORTED_LOCALES.length, 15, "expected auto + 14 locales in selector");
+  assert.equal(SUPPORTED_LOCALES[0].code, "auto");
+
+  const enKeys = Object.keys(MESSAGES.en).sort();
+  const extractVars = (str) => [...String(str).matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]).sort();
+
+  for (const loc of locales) {
+    const dict = MESSAGES[loc];
+    assert.deepEqual(Object.keys(dict).sort(), enKeys, `key mismatch in locale ${loc}`);
+    for (const k of enKeys) {
+      assert.equal(typeof dict[k], "string", `${loc}.${k} must be string`);
+      assert.ok(dict[k].trim().length > 0, `${loc}.${k} must be non-empty`);
+      assert.deepEqual(
+        extractVars(dict[k]),
+        extractVars(MESSAGES.en[k]),
+        `interpolation placeholder mismatch in ${loc}.${k}`,
+      );
+    }
+
+    // Verify Chrome/Edge/Firefox _locales/<loc>/messages.json matches dictionary.
+    const msgFile = path.join(ROOT, "extension/_locales", loc, "messages.json");
+    assert.ok(fs.existsSync(msgFile), `missing _locales/${loc}/messages.json`);
+    const parsed = JSON.parse(fs.readFileSync(msgFile, "utf8"));
+    for (const mk of MANIFEST_KEYS) {
+      assert.equal(parsed[mk]?.message, dict[mk], `_locales/${loc}/messages.json mismatch for ${mk}`);
+    }
+  }
+  assert.ok(MESSAGES.en.extName.includes("ShellZero"));
+
+  // Every data-i18n* attribute in terminal.html must exist in MESSAGES.en.
+  const html = fs.readFileSync(path.join(ROOT, "extension/terminal.html"), "utf8");
+  const htmlKeys = [...html.matchAll(/data-i18n(?:-(?:placeholder|title|aria))?="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(htmlKeys.length >= 90, `expected >= 90 data-i18n attributes, got ${htmlKeys.length}`);
+  for (const k of htmlKeys) {
+    assert.ok(Object.hasOwn(MESSAGES.en, k), `terminal.html references unknown i18n key: ${k}`);
+  }
+
+  // Every static t("...") call in app.js must exist in MESSAGES.en.
+  const appSrc = fs.readFileSync(path.join(ROOT, "extension/src/app.js"), "utf8");
+  for (const m of appSrc.matchAll(/\bt\(\s*["']([a-z0-9_]+)["']/g)) {
+    assert.ok(Object.hasOwn(MESSAGES.en, m[1]), `app.js references unknown i18n key: ${m[1]}`);
+  }
+
+  // Bubble content script must carry all 14 locales.
+  const bubbleSrc = fs.readFileSync(path.join(ROOT, "extension/content/bubble.js"), "utf8");
+  for (const loc of locales) {
+    assert.ok(bubbleSrc.includes(`${loc}:`), `bubble.js missing BUBBLE_I18N locale ${loc}`);
+  }
+
+  // Locale resolution, RTL detection, and variable interpolation.
+  assert.equal(resolveLocale("auto", "vi-VN"), "vi");
+  assert.equal(resolveLocale("auto", "zh-Hant-TW"), "zh_TW");
+  assert.equal(resolveLocale("auto", "zh-HK"), "zh_TW");
+  assert.equal(resolveLocale("auto", "zh-CN"), "zh_CN");
+  assert.equal(resolveLocale("auto", "pt-PT"), "pt_BR");
+  assert.equal(resolveLocale("auto", "ar-SA"), "ar");
+  assert.equal(resolveLocale("auto", "xx-ZZ"), "en");
+  assert.equal(resolveLocale("ja", "en-US"), "ja");
+  assert.equal(isRTL("ar"), true);
+  assert.equal(isRTL("vi"), false);
+  assert.equal(isRTL("en"), false);
+  assert.equal(t("toast_win_size", { w: 680, h: 440 }, "vi"), "Cỡ cửa sổ nổi: 680×440");
+  assert.equal(t("status_connected_title", { detail: "host v0.1.0" }, "ja"), "接続済み (host v0.1.0) — クリックでクイック SSH");
 });
 
 test("Ghostty VT WASM passes shared multilingual golden corpus + fragmented UTF-8", () => {

@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero: طرفية CLI و SSH"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "طرفية CLI و SSH مفتوحة المصدر وسريعة وخفيفة بمحرك libghostty-vt WASM مع دعم كامل للغة العربية و Unicode و IME."
+  },
+  "actionTitle": {
+    "message": "فتح طرفية ShellZero"
+  },
+  "cmdToggle": {
+    "message": "إظهار/إخفاء اللوحة الجانبية لـ ShellZero"
+  },
+  "cmdFloat": {
+    "message": "فتح نافذة ShellZero العائمة دائماً في المقدمة"
+  },
+  "ctxBubble": {
+    "message": "تبديل الفقاعة العائمة (صفحات الويب)"
+  },
+  "ctxFloat": {
+    "message": "نافذة دائماً في المقدمة (فوق كل التطبيقات)"
+  },
+  "ctxTab": {
+    "message": "فتح في علامة تبويب كاملة"
+  }
+}

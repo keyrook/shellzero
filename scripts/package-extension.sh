@@ -9,8 +9,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXT_DIR="${ROOT_DIR}/extension"
 DIST_DIR="${ROOT_DIR}/dist"
 
-# Ensure verified ghostty-vt.wasm is synced into extension/wasm/
+# Ensure verified ghostty-vt.wasm and _locales/*/messages.json are synced
 "${ROOT_DIR}/vendor/libghostty-vt/fetch.sh" --wasm
+node "${ROOT_DIR}/scripts/sync-locales.mjs"
 
 VERSION="$(node -e 'const fs=require("fs"); console.log(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).version);' "${EXT_DIR}/manifest.json")"
 
@@ -21,7 +22,7 @@ trap 'rm -rf "${STAGE}"' EXIT
 copy_common() {
   local target="$1"
   mkdir -p "${target}"
-  cp -R "${EXT_DIR}/src" "${EXT_DIR}/content" "${EXT_DIR}/wasm" "${EXT_DIR}/icons" "${target}/"
+  cp -R "${EXT_DIR}/src" "${EXT_DIR}/content" "${EXT_DIR}/wasm" "${EXT_DIR}/icons" "${EXT_DIR}/_locales" "${target}/"
   cp "${EXT_DIR}/background.js" "${EXT_DIR}/terminal.html" "${EXT_DIR}/styles.css" "${target}/"
   cp "${ROOT_DIR}/LICENSE" "${target}/LICENSE"
 }

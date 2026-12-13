@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero: Terminal CLI & SSH"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal CLI & SSH mã nguồn mở siêu nhẹ, nhanh gọn chạy libghostty-vt WASM, hiển thị chuẩn tiếng Việt, CJK, Emoji và RTL."
+  },
+  "actionTitle": {
+    "message": "Mở Terminal ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Bật/tắt bảng bên Terminal ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Mở cửa sổ nổi ShellZero luôn trên cùng"
+  },
+  "ctxBubble": {
+    "message": "Bật/tắt Bong bóng nổi (Trang web)"
+  },
+  "ctxFloat": {
+    "message": "Cửa sổ nổi luôn trên cùng (Mọi ứng dụng)"
+  },
+  "ctxTab": {
+    "message": "Mở toàn màn hình trong Tab"
+  }
+}

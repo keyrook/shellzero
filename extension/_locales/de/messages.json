@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero: CLI- & SSH-Terminal"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Schnelles, leichtes Open-Source-CLI- & SSH-Terminal mit libghostty-vt WASM und voller Unicode- & IME-Unterstützung."
+  },
+  "actionTitle": {
+    "message": "ShellZero-Terminal öffnen"
+  },
+  "cmdToggle": {
+    "message": "ShellZero-Seitenleiste umschalten"
+  },
+  "cmdFloat": {
+    "message": "ShellZero-Fenster immer im Vordergrund öffnen"
+  },
+  "ctxBubble": {
+    "message": "Schwebende Blase umschalten (Webseiten)"
+  },
+  "ctxFloat": {
+    "message": "Immer-im-Vordergrund-Fenster (alle Apps)"
+  },
+  "ctxTab": {
+    "message": "In eigenem Tab öffnen"
+  }
+}

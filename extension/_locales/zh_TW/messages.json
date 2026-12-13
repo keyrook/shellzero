@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ShellZero：CLI 與 SSH 終端機"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "輕量高速的開源 CLI 與 SSH 終端機，採用 libghostty-vt WASM，完整支援繁體中文、日韓文、越南語、Emoji 與 RTL。"
+  },
+  "actionTitle": {
+    "message": "開啟 ShellZero 終端機"
+  },
+  "cmdToggle": {
+    "message": "切換 ShellZero 側邊欄終端機"
+  },
+  "cmdFloat": {
+    "message": "開啟 ShellZero 置頂懸浮視窗"
+  },
+  "ctxBubble": {
+    "message": "切換網頁懸浮球"
+  },
+  "ctxFloat": {
+    "message": "全局置頂懸浮視窗（跨應用）"
+  },
+  "ctxTab": {
+    "message": "在新分頁全螢幕開啟"
+  }
+}
