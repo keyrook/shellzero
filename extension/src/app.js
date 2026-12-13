@@ -52,6 +52,7 @@ class ShellZeroApp {
 
     this.activeWin = window;
     this.pipWin = null;
+    this.isSidePanel = false;
     this.pipWidth = 560;
     this.pipHeight = 360;
     this._pipResizeTimer = null;
@@ -206,6 +207,16 @@ class ShellZeroApp {
 
   async init() {
     await this._loadSettings();
+
+    try {
+      const api = globalThis.chrome || globalThis.browser;
+      if (api?.sidePanel && api?.tabs?.getCurrent) {
+        const selfTab = await api.tabs.getCurrent();
+        this.isSidePanel = !selfTab;
+      }
+    } catch {
+      this.isSidePanel = false;
+    }
 
     const wasmUrl = new URL("../wasm/ghostty-vt.wasm", import.meta.url).href;
     this.vt = await GhosttyVT.load(wasmUrl);
@@ -944,6 +955,11 @@ class ShellZeroApp {
 
     const dpip = window.documentPictureInPicture;
     if (dpip && typeof dpip.requestWindow === "function") {
+      // Chrome blocks Document PiP inside chrome.sidePanel; hand off directly to a pinned tab.
+      if (this.isSidePanel) {
+        this._launchPinnedPiPTab();
+        return;
+      }
       // Must be called synchronously inside user gesture before any await.
       dpip
         .requestWindow({
@@ -961,8 +977,9 @@ class ShellZeroApp {
   /**
    * Chrome restricts Document Picture-in-Picture to top-level tabs (rejecting calls
    * from inside chrome.sidePanel). When triggered from Side Panel, hand off cleanly
-   * to a tiny pinned tab that opens the true always-on-top PiP window and returns
-   * the user straight back to their previous tab.
+   * to a tiny pinned tab that opens the true always-on-top PiP window, closes the
+   * Side Panel via sidePanel.setOptions (avoiding Chromium's window.close() blank-grey
+   * bug), and returns the user straight back to their previous tab.
    */
   async _launchPinnedPiPTab() {
     const api = globalThis.chrome || globalThis.browser;
@@ -998,7 +1015,8 @@ class ShellZeroApp {
         pinned: true,
         active: true,
       });
-      window.close();
+      // Never call window.close() inside Side Panel — ask background worker to close cleanly.
+      api.runtime?.sendMessage?.({ type: "close_side_panel" })?.catch?.(() => {});
     } catch {
       this._openPopupFallback();
     }
@@ -1025,6 +1043,16 @@ class ShellZeroApp {
           pipDoc.head.appendChild(link);
         }
       }
+    }
+    if (pipDoc.head.children.length === 0) {
+      const link = pipDoc.createElement("link");
+      link.rel = "stylesheet";
+      link.href = new URL("../styles.css", import.meta.url).href;
+      link.addEventListener("load", () => {
+        this._fitVisiblePanes();
+        this._scheduleRender();
+      });
+      pipDoc.head.appendChild(link);
     }
   }
 

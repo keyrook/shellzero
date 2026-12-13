@@ -68,6 +68,8 @@ test("extension manifests are valid MV3 and all assets exist", () => {
   ]) {
     assert.ok(html.includes(`id="${id}"`), `terminal.html missing #${id}`);
   }
+  const appSrc = fs.readFileSync(path.join(ROOT, "extension/src/app.js"), "utf8");
+  assert.ok(!/^\s*window\.close\(/m.test(appSrc), "app.js must not call window.close() inside Chrome Side Panel");
 });
 
 test("Ghostty VT WASM passes shared multilingual golden corpus + fragmented UTF-8", () => {

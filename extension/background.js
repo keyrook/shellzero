@@ -36,6 +36,14 @@ async function openFloatingLauncher(returnTabId) {
   }
 }
 
+async function closeSidePanelCleanly() {
+  if (!api?.sidePanel?.setOptions) return;
+  try {
+    await api.sidePanel.setOptions({ enabled: false });
+    await api.sidePanel.setOptions({ path: "terminal.html", enabled: true });
+  } catch {}
+}
+
 function registerContextMenus() {
   if (!api?.contextMenus) return;
   api.contextMenus.removeAll(() => {
@@ -52,8 +60,19 @@ function registerContextMenus() {
   });
 }
 
-api?.runtime?.onInstalled?.addListener(registerContextMenus);
+api?.runtime?.onInstalled?.addListener(() => {
+  registerContextMenus();
+  closeSidePanelCleanly();
+});
 api?.runtime?.onStartup?.addListener(registerContextMenus);
+
+api?.runtime?.onMessage?.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === "close_side_panel") {
+    closeSidePanelCleanly().finally(() => sendResponse?.({ ok: true }));
+    return true;
+  }
+  return false;
+});
 
 api?.contextMenus?.onClicked?.addListener((info, tab) => {
   if (info.menuItemId === "shellzero-float") {
