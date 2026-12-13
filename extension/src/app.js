@@ -36,7 +36,11 @@ class ShellZeroApp {
     this.rafPending = false;
     this.focused = true;
     this.theme = "dark";
+    this.fontFamily = "";
     this.fontSize = 13;
+    this.lineHeightRatio = 1.15;
+    this.osc52Enabled = true;
+    this.recentSSH = [];
     this.cols = 80;
     this.rows = 24;
     this.lastSnap = null;
@@ -44,6 +48,8 @@ class ShellZeroApp {
     this.pendingHostKey = null;
     this.searchMatches = [];
     this.searchActiveIdx = -1;
+    this.searchTotal = 0;
+    this.searchGlobalIdx = -1;
     this._toastTimer = null;
     this.setupOS = detectOS(navigator.userAgent, navigator.platform);
     this.setupBrowser = detectBrowser(navigator.userAgent);
@@ -148,7 +154,12 @@ class ShellZeroApp {
   }
 
   _isModalOpen() {
-    return !$("connect-modal").hidden || !$("hostkey-modal").hidden || !$("setup-card").hidden;
+    return (
+      !$("connect-modal").hidden ||
+      !$("hostkey-modal").hidden ||
+      !$("setup-card").hidden ||
+      !$("settings-modal").hidden
+    );
   }
 
   async init() {
@@ -159,11 +170,14 @@ class ShellZeroApp {
 
     const canvas = $("terminal-canvas");
     this.renderer = new TerminalRenderer(canvas, {
+      fontFamily: this.fontFamily,
       fontSize: this.fontSize,
+      lineHeightRatio: this.lineHeightRatio,
       theme: this.theme,
     });
     this._applyTheme(this.theme);
     this._syncSetupUI();
+    this._renderRecentSSH();
 
     this.imeState = new IMEState((s) => this.vt.stringWidth(s));
     this.browserIME = new BrowserIME($("ime-input"), this.imeState, {
@@ -215,13 +229,67 @@ class ShellZeroApp {
     try {
       const api = globalThis.chrome || globalThis.browser;
       if (api?.storage?.local) {
-        const saved = await api.storage.local.get(["theme", "fontSize", "wsUrl"]);
+        const saved = await api.storage.local.get([
+          "theme",
+          "fontFamily",
+          "fontSize",
+          "lineHeightRatio",
+          "osc52Enabled",
+          "recentSSH",
+          "wsUrl",
+        ]);
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
+        if (typeof saved.fontFamily === "string") this.fontFamily = saved.fontFamily;
         if (typeof saved.fontSize === "number") this.fontSize = saved.fontSize;
+        if (typeof saved.lineHeightRatio === "number") this.lineHeightRatio = saved.lineHeightRatio;
+        if (typeof saved.osc52Enabled === "boolean") this.osc52Enabled = saved.osc52Enabled;
+        if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
       }
     } catch {
       // storage optional outside extension context
+    }
+  }
+
+  _rememberSSH(opts) {
+    if (!opts.host && !opts.alias) return;
+    const entry = {
+      alias: opts.alias || "",
+      host: opts.host || "",
+      port: opts.port || 22,
+      user: opts.user || "",
+      key_path: opts.key_path || "",
+      proxy_jump: opts.proxy_jump || "",
+    };
+    const key = `${entry.alias}|${entry.user}@${entry.host}:${entry.port}`;
+    this.recentSSH = [
+      entry,
+      ...this.recentSSH.filter((r) => `${r.alias}|${r.user}@${r.host}:${r.port}` !== key),
+    ].slice(0, 8);
+    this._saveSettings({ recentSSH: this.recentSSH });
+    this._renderRecentSSH();
+  }
+
+  _renderRecentSSH() {
+    const wrap = $("ssh-recent-wrap");
+    const list = $("ssh-recent-list");
+    list.innerHTML = "";
+    if (!this.recentSSH.length) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    for (const item of this.recentSSH) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "recent-chip";
+      btn.textContent = item.alias || `${item.user}@${item.host}${item.port && item.port !== 22 ? ":" + item.port : ""}`;
+      btn.title = "1-click SSH connect";
+      btn.addEventListener("click", () => {
+        this._hideConnectModal();
+        this._openSSHTab(item);
+      });
+      list.appendChild(btn);
     }
   }
 
@@ -285,6 +353,7 @@ class ShellZeroApp {
       this._showConnectModal("host");
       return;
     }
+    this._rememberSSH(opts);
     const label = opts.alias || `${opts.user || "ssh"}@${opts.host}`;
     const tab = this._createTabRecord("ssh", label);
     tab.pendingSSH = { ...opts };
@@ -298,6 +367,7 @@ class ShellZeroApp {
     if (!this.tabs.has(id)) return;
     this.activeTabId = id;
     this.renderer.setSelection(null);
+    this.renderer.invalidate();
     const tab = this.tabs.get(id);
     tab.term.resize(this.cols, this.rows, this.renderer.cellW, this.renderer.cellH);
     if (tab.kind === "local" || tab.kind === "ssh") {
@@ -382,11 +452,20 @@ class ShellZeroApp {
   _onRemoteOutput(id, bytes) {
     const tab = this.tabs.get(id);
     if (!tab) return;
-    tab.term.write(bytes, (reply) => {
+    const onReply = (reply) => {
       if (this.bridge.isConnected()) {
         this.bridge.sendInput(id, reply);
       }
-    });
+    };
+    const onOsc52 = this.osc52Enabled
+      ? (text) => {
+          navigator.clipboard
+            ?.writeText(text)
+            .then(() => this._showToast("Copied (OSC 52)"))
+            .catch(() => {});
+        }
+      : null;
+    tab.term.write(bytes, onReply, onOsc52);
     this._syncTitle(tab);
     if (id === this.activeTabId) {
       this._scheduleRender();
@@ -490,16 +569,41 @@ class ShellZeroApp {
     const inp = $("search-input");
     inp.focus();
     inp.select();
-    this._refreshSearchMatches(this.lastSnap, true);
+    this._runFullSearch();
   }
 
   _closeSearch() {
     $("search-bar").hidden = true;
+    const tab = this._activeTab();
+    tab?.term.searchClear();
     this.searchMatches = [];
     this.searchActiveIdx = -1;
+    this.searchTotal = 0;
+    this.searchGlobalIdx = -1;
     this.renderer.setSearchHighlights([], -1);
     this._scheduleRender();
     this.browserIME.focus();
+  }
+
+  _runFullSearch() {
+    const tab = this._activeTab();
+    const q = $("search-input").value;
+    if (!tab || !q) {
+      tab?.term.searchClear();
+      this.searchTotal = 0;
+      this.searchGlobalIdx = -1;
+      this.searchMatches = [];
+      this.searchActiveIdx = -1;
+      $("search-count").textContent = "0/0";
+      this.renderer.setSearchHighlights([], -1);
+      this._scheduleRender();
+      return;
+    }
+    const stats = tab.term.searchStart(q);
+    this.searchTotal = stats.total;
+    this.searchGlobalIdx = stats.selectedIndex;
+    this.renderer.invalidate();
+    this._renderNow();
   }
 
   _refreshSearchMatches(snap, resetIdx) {
@@ -510,14 +614,28 @@ class ShellZeroApp {
     } else if (resetIdx || this.searchActiveIdx < 0 || this.searchActiveIdx >= this.searchMatches.length) {
       this.searchActiveIdx = 0;
     }
-    $("search-count").textContent =
-      this.searchMatches.length === 0
-        ? "0/0"
-        : `${this.searchActiveIdx + 1}/${this.searchMatches.length}`;
+    const total = Math.max(this.searchTotal, this.searchMatches.length);
+    const displayIdx =
+      this.searchTotal > 0 && this.searchGlobalIdx >= 0
+        ? this.searchGlobalIdx + 1
+        : this.searchActiveIdx >= 0
+          ? this.searchActiveIdx + 1
+          : 0;
+    $("search-count").textContent = total === 0 ? "0/0" : `${displayIdx}/${total}`;
     this.renderer.setSearchHighlights(this.searchMatches, this.searchActiveIdx);
   }
 
   _stepSearch(delta) {
+    const tab = this._activeTab();
+    if (!tab) return;
+    if (this.searchTotal > 0) {
+      const stats = delta > 0 ? tab.term.searchNext() : tab.term.searchPrev();
+      this.searchTotal = stats.total;
+      this.searchGlobalIdx = stats.selectedIndex;
+      this.renderer.invalidate();
+      this._renderNow();
+      return;
+    }
     if (this.searchMatches.length === 0) return;
     this.searchActiveIdx = (this.searchActiveIdx + delta + this.searchMatches.length) % this.searchMatches.length;
     $("search-count").textContent = `${this.searchActiveIdx + 1}/${this.searchMatches.length}`;
@@ -622,6 +740,35 @@ class ShellZeroApp {
         this._sendMouseSGR(0, pos.col, pos.row, true);
         return;
       }
+
+      // Double-click selects word/path/Vietnamese token; triple-click selects full line.
+      if (e.detail === 2) {
+        const bounds = this.renderer.wordBoundsAt(this.lastSnap, pos.col, pos.row);
+        if (bounds) {
+          this.renderer.setSelection({
+            startCol: bounds.startCol,
+            startRow: pos.row,
+            endCol: bounds.endCol,
+            endRow: pos.row,
+          });
+          this._scheduleRender();
+        }
+        return;
+      }
+      if (e.detail >= 3) {
+        const bounds = this.renderer.lineBoundsAt(this.lastSnap, pos.row);
+        if (bounds) {
+          this.renderer.setSelection({
+            startCol: bounds.startCol,
+            startRow: pos.row,
+            endCol: bounds.endCol,
+            endRow: pos.row,
+          });
+          this._scheduleRender();
+        }
+        return;
+      }
+
       this.draggingSelection = true;
       this.renderer.setSelection({
         startCol: pos.col,
@@ -854,6 +1001,7 @@ class ShellZeroApp {
         $("ssh-port").value = String(found.Port || 22);
         $("ssh-user").value = found.User || "";
         $("ssh-key").value = (found.IdentityFiles && found.IdentityFiles[0]) || "";
+        $("ssh-jump").value = found.ProxyJump || "";
       }
     });
 
@@ -865,6 +1013,7 @@ class ShellZeroApp {
         port: parseInt($("ssh-port").value, 10) || 22,
         user: $("ssh-user").value.trim(),
         key_path: $("ssh-key").value.trim(),
+        proxy_jump: $("ssh-jump").value.trim(),
         password: $("ssh-pass").value,
       };
       $("ssh-pass").value = "";
@@ -922,8 +1071,7 @@ class ShellZeroApp {
     $("btn-search-prev").addEventListener("click", () => this._stepSearch(-1));
     $("btn-search-next").addEventListener("click", () => this._stepSearch(1));
     $("search-input").addEventListener("input", () => {
-      this._refreshSearchMatches(this.lastSnap, true);
-      this._scheduleRender();
+      this._runFullSearch();
     });
     $("search-input").addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -957,6 +1105,7 @@ class ShellZeroApp {
 
     $("btn-hk-trust").addEventListener("click", () => {
       const prompt = this.pendingHostKey;
+      const saveKey = $("hk-save").checked;
       $("hostkey-modal").hidden = true;
       this.pendingHostKey = null;
       if (!prompt) return;
@@ -965,11 +1114,72 @@ class ShellZeroApp {
         this.bridge.openSSH(tab.id, {
           ...tab.pendingSSH,
           trust_fingerprint: prompt.fingerprint,
+          save_host_key: saveKey,
           cols: this.cols,
           rows: this.rows,
         });
       }
       this.browserIME.focus();
+    });
+
+    // Settings Modal
+    const syncSettingsModal = () => {
+      $("set-theme").value = this.theme;
+      $("set-font-family").value = this.fontFamily;
+      $("set-font-size").value = String(this.fontSize);
+      $("set-line-height").value = String(this.lineHeightRatio);
+      $("set-osc52").checked = this.osc52Enabled;
+    };
+    const applySettingsLive = () => {
+      this.fontFamily = $("set-font-family").value.trim();
+      this.fontSize = Math.max(9, Math.min(26, parseInt($("set-font-size").value, 10) || 13));
+      this.lineHeightRatio = Math.max(1.0, Math.min(1.5, parseFloat($("set-line-height").value) || 1.15));
+      this.osc52Enabled = $("set-osc52").checked;
+      this._applyTheme($("set-theme").value);
+      this.renderer.setFontOptions({
+        family: this.fontFamily,
+        size: this.fontSize,
+        lineHeightRatio: this.lineHeightRatio,
+      });
+      this._saveSettings({
+        theme: this.theme,
+        fontFamily: this.fontFamily,
+        fontSize: this.fontSize,
+        lineHeightRatio: this.lineHeightRatio,
+        osc52Enabled: this.osc52Enabled,
+      });
+      const rect = $("terminal-wrap").getBoundingClientRect();
+      const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
+      this.cols = cols;
+      this.rows = rows;
+      for (const tab of this.tabs.values()) {
+        tab.term.resize(cols, rows, cellW, cellH);
+        if (tab.kind === "local" || tab.kind === "ssh") this.bridge.resize(tab.id, cols, rows);
+      }
+      this._scheduleRender();
+    };
+    $("btn-settings").addEventListener("click", () => {
+      syncSettingsModal();
+      $("settings-modal").hidden = false;
+    });
+    const closeSettings = () => {
+      $("settings-modal").hidden = true;
+      this.browserIME.focus();
+    };
+    $("btn-settings-close").addEventListener("click", closeSettings);
+    $("btn-settings-done").addEventListener("click", closeSettings);
+    for (const id of ["set-theme", "set-font-family", "set-font-size", "set-line-height", "set-osc52"]) {
+      $(id).addEventListener("change", applySettingsLive);
+    }
+    $("btn-settings-reset").addEventListener("click", () => {
+      this.theme = "dark";
+      this.fontFamily = "";
+      this.fontSize = 13;
+      this.lineHeightRatio = 1.15;
+      this.osc52Enabled = true;
+      syncSettingsModal();
+      applySettingsLive();
+      this._showToast("Settings reset");
     });
 
     // IME Compose <-> Raw toggle

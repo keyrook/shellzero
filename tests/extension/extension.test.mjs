@@ -263,6 +263,48 @@ test("10-second setup command generator & clipboard WebSocket URL extractor", ()
   assert.equal(extractWebSocketURL("just random text"), "");
 });
 
+test("Full scrollback search (ghostty_search_*), chunked OSC 52 clipboard, and word/line selection", () => {
+  const t = vt.createTerminal(60, 6);
+  t.write("TOP_MATCH_Phượng line 0\r\n");
+  for (let i = 1; i <= 30; i++) {
+    t.write(`history row ${i}\r\n`);
+  }
+  t.write("BOTTOM_MATCH_Phượng ssh kanto@100.92.112.41\r\n");
+
+  // 1. Full scrollback search finds matches both in scrollback and active screen.
+  const first = t.searchStart("match_Phượng");
+  assert.equal(first.total, 2);
+  const next = t.searchNext();
+  assert.equal(next.total, 2);
+  assert.equal(t.scrollbar().atBottom, false, "searchNext must scroll viewport up to scrollback match");
+  t.searchClear();
+  t.scrollViewport(SCROLL_BOTTOM);
+
+  // 2. Chunked OSC 52 write-only clipboard (accepts UTF-8 copy, ignores '?' read probe).
+  const copied = [];
+  const payloadB64 = Buffer.from("Xin chào Phượng 🇻🇳", "utf8").toString("base64");
+  const oscSeq = `\x1b]52;c;${payloadB64}\x07`;
+  t.write(oscSeq.slice(0, 12), null, (txt) => copied.push(txt));
+  t.write(oscSeq.slice(12), null, (txt) => copied.push(txt));
+  t.write("\x1b]52;c;?\x07", null, (txt) => copied.push(txt)); // read probe must be ignored!
+  assert.deepEqual(copied, ["Xin chào Phượng 🇻🇳"]);
+
+  // 3. Double-click word selection & triple-click line selection (Vietnamese + user@host).
+  const t2 = vt.createTerminal(60, 4);
+  t2.write("ssh kanto@100.92.112.41 Phượng   ");
+  const snap = t2.snapshot();
+  const fakeRenderer = Object.create(TerminalRenderer.prototype);
+  const hostWord = fakeRenderer.wordBoundsAt(snap, 8, 0);
+  assert.deepEqual(hostWord, { startCol: 4, endCol: 22 });
+  const viWord = fakeRenderer.wordBoundsAt(snap, 26, 0);
+  assert.deepEqual(viWord, { startCol: 24, endCol: 29 });
+  const line = fakeRenderer.lineBoundsAt(snap, 0);
+  assert.deepEqual(line, { startCol: 0, endCol: 29 });
+
+  t2.close();
+  t.close();
+});
+
 function getFreePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();

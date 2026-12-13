@@ -85,6 +85,18 @@ const CELL_DATA_WIDE = 3;
 const FMT_OPT_UNWRAP = 2;
 const FMT_OPT_TRIM = 3;
 
+// GhosttySearchOption / Data
+const SEARCH_OPT_NEEDLE = 1;
+const SEARCH_DATA_TOTAL_MATCHES = 3;
+const SEARCH_DATA_SELECTED_INDEX = 4;
+
+// GhosttyRenderStateDirty
+export const DIRTY_FALSE = 0;
+export const DIRTY_PARTIAL = 1;
+export const DIRTY_FULL = 2;
+
+const MAX_OSC52_BYTES = 1024 * 1024; // 1 MiB safety cap
+
 // GhosttyTerminalScrollViewportTag
 export const SCROLL_TOP = 0;
 export const SCROLL_BOTTOM = 1;
@@ -236,6 +248,8 @@ export class GhosttyTerminal {
     this._render = takeOpaque((s) => this.e.ghostty_render_state_new(0, s));
     this._rowIter = takeOpaque((s) => this.e.ghostty_render_state_row_iterator_new(0, s));
     this._cells = takeOpaque((s) => this.e.ghostty_render_state_row_cells_new(0, s));
+    this._search = 0;
+    this._osc52Carry = "";
 
     // Pre-allocated scratch buffers reused on every render frame (zero per-frame allocs).
     this._scratchScalar = vt._alloc(32); // u16/u32/u64/bool/mode/string/scroll
@@ -256,12 +270,12 @@ export class GhosttyTerminal {
   }
 
   /**
-   * Feeds raw VT/UTF-8 bytes into libghostty-vt. When onReply is provided,
-   * responds immediately to standard desktop terminal queries (CSI 6n DSR,
-   * CSI 5n status, CSI c DA1, CSI >c DA2, DECRQM ?mode$p) so shells like zsh,
-   * fish, PowerShell, nvim, tmux, and AI CLIs never stall waiting for a reply.
+   * Feeds raw VT/UTF-8 bytes into libghostty-vt.
+   * Optional callbacks:
+   *   - onReply(Uint8Array): responds immediately to DSR (6n), DA1/DA2, DECRQM.
+   *   - onOsc52(string): receives write-only OSC 52 remote clipboard payloads (tmux/nvim).
    */
-  write(data, onReply = null) {
+  write(data, onReply = null, onOsc52 = null) {
     this._ensureOpen();
     const bytes = typeof data === "string" ? encoder.encode(data) : data;
     if (!bytes || bytes.length === 0) return;
@@ -275,6 +289,130 @@ export class GhosttyTerminal {
     if (onReply) {
       this._scanAndReplyQueries(bytes, onReply);
     }
+    if (onOsc52) {
+      this._scanOsc52(bytes, onOsc52);
+    }
+  }
+
+  _scanOsc52(bytes, onOsc52) {
+    // Fast path: skip decoding unless carrying an open OSC 52 or seeing ESC (0x1b).
+    if (!this._osc52Carry && !bytes.includes(0x1b)) return;
+    const chunk = decoder.decode(bytes);
+    let buf = this._osc52Carry + chunk;
+    this._osc52Carry = "";
+
+    let idx = 0;
+    while (idx < buf.length) {
+      const start = buf.indexOf("\x1b]52;", idx);
+      if (start === -1) break;
+      const bel = buf.indexOf("\x07", start + 5);
+      const st = buf.indexOf("\x1b\\", start + 5);
+      let end = -1;
+      let skipLen = 0;
+      if (bel !== -1 && (st === -1 || bel < st)) {
+        end = bel;
+        skipLen = 1;
+      } else if (st !== -1) {
+        end = st;
+        skipLen = 2;
+      }
+      if (end === -1) {
+        // Incomplete OSC 52 spanning chunks; buffer safely up to 1 MiB.
+        const rem = buf.slice(start);
+        if (rem.length <= MAX_OSC52_BYTES) {
+          this._osc52Carry = rem;
+        }
+        break;
+      }
+      const body = buf.slice(start + 5, end);
+      const semi = body.indexOf(";");
+      if (semi !== -1) {
+        const payload = body.slice(semi + 1).trim();
+        // Write-only policy: ignore "?" clipboard read probes from remote hosts.
+        if (payload && payload !== "?" && payload.length <= MAX_OSC52_BYTES) {
+          try {
+            const bin = atob(payload);
+            const out = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+            onOsc52(decoder.decode(out));
+          } catch {
+            // ignore malformed base64
+          }
+        }
+      }
+      idx = end + skipLen;
+    }
+  }
+
+  _ensureSearch() {
+    if (this._search) return this._search;
+    const res = this.e.ghostty_search_new(0, this._slot, this._term);
+    if (res !== RESULT_SUCCESS) {
+      throw new Error(`ghostty_search_new failed (${res})`);
+    }
+    this._search = this.e.ghostty_wasm_take_opaque(this._slot);
+    return this._search;
+  }
+
+  _readSearchStats() {
+    if (!this._search) return { total: 0, selectedIndex: -1 };
+    const sc = this._scratchScalar;
+    this.e.ghostty_search_get(this._search, SEARCH_DATA_TOTAL_MATCHES, sc);
+    const total = this.vt._views().dv.getUint32(sc, true);
+    const selRes = this.e.ghostty_search_get(this._search, SEARCH_DATA_SELECTED_INDEX, sc + 4);
+    const selectedIndex = selRes === RESULT_SUCCESS ? this.vt._views().dv.getUint32(sc + 4, true) : -1;
+    return { total, selectedIndex };
+  }
+
+  /**
+   * Searches the entire terminal scrollback + active screen via libghostty-vt
+   * and scrolls the viewport to the newest match when found.
+   */
+  searchStart(query) {
+    this._ensureOpen();
+    if (!query) {
+      this.searchClear();
+      return { total: 0, selectedIndex: -1 };
+    }
+    const sh = this._ensureSearch();
+    const bytes = encoder.encode(query);
+    const strBuf = this.vt._alloc(bytes.length);
+    try {
+      this.vt._views().u8.set(bytes, strBuf);
+      const sc = this._scratchScalar;
+      const { dv } = this.vt._views();
+      dv.setUint32(sc + 0, strBuf, true);
+      dv.setUint32(sc + 4, bytes.length, true);
+      this.e.ghostty_search_set(sh, SEARCH_OPT_NEEDLE, sc);
+      this.e.ghostty_search_run(sh);
+      const stats = this._readSearchStats();
+      if (stats.total > 0 && stats.selectedIndex < 0) {
+        this.e.ghostty_search_select_next(sh);
+        return this._readSearchStats();
+      }
+      return stats;
+    } finally {
+      this.vt._free(strBuf, bytes.length);
+    }
+  }
+
+  searchNext() {
+    this._ensureOpen();
+    if (!this._search) return { total: 0, selectedIndex: -1 };
+    this.e.ghostty_search_select_next(this._search);
+    return this._readSearchStats();
+  }
+
+  searchPrev() {
+    this._ensureOpen();
+    if (!this._search) return { total: 0, selectedIndex: -1 };
+    this.e.ghostty_search_select_prev(this._search);
+    return this._readSearchStats();
+  }
+
+  searchClear() {
+    if (!this._search) return;
+    this.e.ghostty_search_set(this._search, SEARCH_OPT_NEEDLE, 0);
   }
 
   _scanAndReplyQueries(bytes, onReply) {
@@ -631,6 +769,10 @@ export class GhosttyTerminal {
   close() {
     if (this.closed) return;
     this.closed = true;
+    if (this._search) {
+      this.e.ghostty_search_free(this._search);
+      this._search = 0;
+    }
     this.e.ghostty_render_state_row_cells_free(this._cells);
     this.e.ghostty_render_state_row_iterator_free(this._rowIter);
     this.e.ghostty_render_state_free(this._render);

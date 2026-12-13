@@ -14,6 +14,7 @@
  */
 
 import {
+  DIRTY_FULL,
   STYLE_BOLD,
   STYLE_FAINT,
   STYLE_INVERSE,
@@ -351,7 +352,9 @@ export class TerminalRenderer {
   constructor(canvas, opts = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d", { alpha: false });
+    this.fontFamily = opts.fontFamily || "";
     this.fontSize = opts.fontSize || 13;
+    this.lineHeightRatio = opts.lineHeightRatio || 1.15;
     this.theme = THEMES[opts.theme || "dark"] || THEMES.dark;
     this.paddingX = 8;
     this.paddingY = 6;
@@ -361,12 +364,109 @@ export class TerminalRenderer {
     this.selection = null; // { startCol, startRow, endCol, endRow }
     this.searchMatches = []; // [{ row, startCol, endCol }]
     this.activeSearchIdx = -1;
+    this._forceFullRedraw = true;
+    this._prevCursorRow = -1;
+    this._prevPreeditRow = -1;
+    this._prevFocused = null;
+    this._prevScrollSig = "";
+    this.lastRenderStats = { full: true, rowsDrawn: 0, totalRows: 0 };
     this._measure();
+  }
+
+  invalidate() {
+    this._forceFullRedraw = true;
+  }
+
+  setFontSize(px) {
+    this.fontSize = Math.max(9, Math.min(28, px));
+    this._measure();
+    this._forceFullRedraw = true;
+  }
+
+  setFontOptions({ family, size, lineHeightRatio } = {}) {
+    if (typeof family === "string") this.fontFamily = family.trim();
+    if (typeof size === "number" && Number.isFinite(size)) {
+      this.fontSize = Math.max(9, Math.min(28, size));
+    }
+    if (typeof lineHeightRatio === "number" && Number.isFinite(lineHeightRatio)) {
+      this.lineHeightRatio = Math.max(1.0, Math.min(1.5, lineHeightRatio));
+    }
+    this._measure();
+    this._forceFullRedraw = true;
+  }
+
+  setTheme(themeKey) {
+    this.theme = THEMES[themeKey] || THEMES.dark;
+    this._forceFullRedraw = true;
+  }
+
+  setSelection(sel) {
+    this.selection = sel;
+    this._forceFullRedraw = true;
   }
 
   setSearchHighlights(matches = [], activeIdx = -1) {
     this.searchMatches = matches;
     this.activeSearchIdx = activeIdx;
+    this._forceFullRedraw = true;
+  }
+
+  /**
+   * Computes grapheme-aware word bounds at (col, row) for double-click selection
+   * (preserves Vietnamese diacritics, URLs, file paths, and user@host tokens).
+   */
+  wordBoundsAt(snap, col, row) {
+    if (!snap || row < 0 || row >= snap.grid.length) return null;
+    const cells = snap.grid[row].cells;
+    if (col < 0 || col >= cells.length) return null;
+    let c = col;
+    if (cells[c].wide === WIDE_SPACER_TAIL && c > 0) c--;
+
+    const isWordChar = (g) => {
+      if (!g || /^\s+$/.test(g)) return false;
+      return !/^[()[\]{}<>"'`,;|\\]+$/.test(g);
+    };
+
+    const g0 = cells[c].grapheme || "";
+    if (!g0 || /^\s+$/.test(g0)) return { startCol: c, endCol: c };
+    const targetWord = isWordChar(g0);
+
+    let startCol = c;
+    while (startCol > 0) {
+      let prev = startCol - 1;
+      if (cells[prev].wide === WIDE_SPACER_TAIL && prev > 0) prev--;
+      const gp = cells[prev].grapheme || "";
+      if (!gp || /^\s+$/.test(gp) || isWordChar(gp) !== targetWord) break;
+      startCol = prev;
+    }
+
+    let endCol = cells[c].wide === WIDE_DOUBLE ? Math.min(cells.length - 1, c + 1) : c;
+    while (endCol + 1 < cells.length) {
+      const next = endCol + 1;
+      if (cells[next].wide === WIDE_SPACER_TAIL) {
+        endCol = next;
+        continue;
+      }
+      const gn = cells[next].grapheme || "";
+      if (!gn || /^\s+$/.test(gn) || isWordChar(gn) !== targetWord) break;
+      endCol = cells[next].wide === WIDE_DOUBLE ? Math.min(cells.length - 1, next + 1) : next;
+    }
+    return { startCol, endCol };
+  }
+
+  /**
+   * Computes non-empty trimmed line bounds at row for triple-click selection.
+   */
+  lineBoundsAt(snap, row) {
+    if (!snap || row < 0 || row >= snap.grid.length) return null;
+    const cells = snap.grid[row].cells;
+    let endCol = cells.length - 1;
+    while (endCol > 0) {
+      const g = cells[endCol].grapheme;
+      if (g && g !== " ") break;
+      endCol--;
+    }
+    return { startCol: 0, endCol };
   }
 
   /**
@@ -434,23 +534,11 @@ export class TerminalRenderer {
     return null;
   }
 
-  setFontSize(px) {
-    this.fontSize = Math.max(9, Math.min(28, px));
-    this._measure();
-  }
-
-  setTheme(themeKey) {
-    this.theme = THEMES[themeKey] || THEMES.dark;
-  }
-
-  setSelection(sel) {
-    this.selection = sel;
-  }
-
   _font(flags = 0) {
     const italic = flags & STYLE_ITALIC ? "italic " : "";
     const bold = flags & STYLE_BOLD ? "600 " : "400 ";
-    return `${italic}${bold}${this.fontSize}px ${FONT_STACK}`;
+    const stack = this.fontFamily ? `"${this.fontFamily.replace(/"/g, "")}", ${FONT_STACK}` : FONT_STACK;
+    return `${italic}${bold}${this.fontSize}px ${stack}`;
   }
 
   _measure() {
@@ -459,7 +547,7 @@ export class TerminalRenderer {
     this.cellW = Math.max(6, Math.ceil(m.width));
     const ascent = m.fontBoundingBoxAscent || Math.ceil(this.fontSize * 0.82);
     const descent = m.fontBoundingBoxDescent || Math.ceil(this.fontSize * 0.25);
-    this.cellH = Math.max(this.fontSize + 4, Math.ceil((ascent + descent) * 1.12));
+    this.cellH = Math.max(this.fontSize + 4, Math.ceil((ascent + descent) * this.lineHeightRatio));
     this.baselineOffset = Math.ceil(ascent + (this.cellH - (ascent + descent)) / 2);
   }
 
@@ -476,6 +564,7 @@ export class TerminalRenderer {
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this._forceFullRedraw = true;
 
     const cols = Math.max(16, Math.floor((w - this.paddingX * 2) / this.cellW));
     const rows = Math.max(4, Math.floor((h - this.paddingY * 2) / this.cellH));
@@ -570,25 +659,54 @@ export class TerminalRenderer {
   }
 
   /**
-   * Renders one complete Ghostty RenderSnapshot + optional IME pre-edit & scrollbar.
+   * Renders one Ghostty RenderSnapshot using incremental dirty-row redraws
+   * whenever possible, plus clamped IME pre-edit overlay & translucent scrollbar.
    */
   render(snap, preedit = null, focused = true, scrollbar = null) {
     const ctx = this.ctx;
     const dpr = window.devicePixelRatio || 1;
     const cssW = this.canvas.width / dpr;
     const cssH = this.canvas.height / dpr;
-
-    ctx.fillStyle = this.theme.bg;
-    ctx.fillRect(0, 0, cssW, cssH);
-
     const cw = this.cellW;
     const ch = this.cellH;
+
+    const scrollSig = scrollbar ? `${scrollbar.total}:${scrollbar.offset}:${scrollbar.len}` : "";
+    const curRow = snap.cursor?.hasValue ? snap.cursor.y : -1;
+    const preeditRow = preedit?.active && snap.cursor ? snap.cursor.y : -1;
+
+    const fullRedraw =
+      this._forceFullRedraw ||
+      snap.dirty === DIRTY_FULL ||
+      scrollSig !== this._prevScrollSig ||
+      focused !== this._prevFocused;
+
+    if (fullRedraw) {
+      ctx.fillStyle = this.theme.bg;
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+
     ctx.textBaseline = "alphabetic";
+    let rowsDrawn = 0;
 
     for (let r = 0; r < snap.grid.length; r++) {
       const row = snap.grid[r];
+      const mustDraw =
+        fullRedraw ||
+        row.dirty ||
+        r === curRow ||
+        r === this._prevCursorRow ||
+        r === preeditRow ||
+        r === this._prevPreeditRow;
+      if (!mustDraw) continue;
+
+      rowsDrawn++;
       const y = this.paddingY + r * ch;
       const cells = row.cells;
+
+      if (!fullRedraw) {
+        ctx.fillStyle = this.theme.bg;
+        ctx.fillRect(0, y, cssW - 7, ch + 0.5);
+      }
 
       // Pass 1: Backgrounds & selection highlights
       for (let c = 0; c < cells.length; c++) {
@@ -732,11 +850,12 @@ export class TerminalRenderer {
       ctx.restore();
     }
 
-    // Pass 4: Live IME Pre-Edit Overlay right at active cursor cell
+    // Pass 4: Live IME Pre-Edit Overlay right at active cursor cell (clamped to viewport)
     if (preedit && preedit.active && preedit.text && snap.cursor) {
-      const px = this.paddingX + snap.cursor.x * cw;
+      const pw = Math.max(cw, preedit.cellWidth * cw + 6);
+      const rawPx = this.paddingX + snap.cursor.x * cw;
+      const px = Math.max(this.paddingX, Math.min(rawPx, Math.max(this.paddingX, cssW - pw - 8)));
       const py = this.paddingY + snap.cursor.y * ch;
-      const pw = Math.max(cw, preedit.cellWidth * cw + 4);
       ctx.save();
       ctx.fillStyle = this.theme.preeditBg;
       ctx.fillRect(px, py, pw, ch);
@@ -744,8 +863,15 @@ export class TerminalRenderer {
       ctx.fillRect(px, py + ch - 2, pw, 2);
       ctx.font = this._font(0);
       ctx.fillStyle = this.theme.preeditFg;
-      ctx.fillText(preedit.text, px + 2, py + this.baselineOffset);
+      ctx.fillText(preedit.text, px + 3, py + this.baselineOffset);
       ctx.restore();
     }
+
+    this._forceFullRedraw = false;
+    this._prevCursorRow = curRow;
+    this._prevPreeditRow = preeditRow;
+    this._prevFocused = focused;
+    this._prevScrollSig = scrollSig;
+    this.lastRenderStats = { full: fullRedraw, rowsDrawn, totalRows: snap.grid.length };
   }
 }

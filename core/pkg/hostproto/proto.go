@@ -48,6 +48,8 @@ type Incoming struct {
 	KeyPath          string `json:"key_path,omitempty"`
 	KeyPassphrase    string `json:"key_passphrase,omitempty"`
 	TrustFingerprint string `json:"trust_fingerprint,omitempty"`
+	SaveHostKey      bool   `json:"save_host_key,omitempty"`
+	ProxyJump        string `json:"proxy_jump,omitempty"`
 }
 
 // Outgoing is a message sent from shellzero-host to the browser extension.
@@ -216,26 +218,29 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 	port := msg.Port
 	user := strings.TrimSpace(msg.User)
 	keyPath := strings.TrimSpace(msg.KeyPath)
+	proxyJump := strings.TrimSpace(msg.ProxyJump)
 	keepAlive := 30
+	sshCfg := loadUserSSHConfig()
 
-	if msg.Alias != "" {
-		if cfg := loadUserSSHConfig(); cfg != nil {
-			resolved := cfg.Resolve(msg.Alias)
-			if host == "" {
-				host = resolved.HostName
-			}
-			if port <= 0 {
-				port = resolved.Port
-			}
-			if user == "" {
-				user = resolved.User
-			}
-			if keyPath == "" && len(resolved.IdentityFiles) > 0 {
-				keyPath = resolved.IdentityFiles[0]
-			}
-			if resolved.ServerAliveInterval > 0 {
-				keepAlive = resolved.ServerAliveInterval
-			}
+	if msg.Alias != "" && sshCfg != nil {
+		resolved := sshCfg.Resolve(msg.Alias)
+		if host == "" {
+			host = resolved.HostName
+		}
+		if port <= 0 {
+			port = resolved.Port
+		}
+		if user == "" {
+			user = resolved.User
+		}
+		if keyPath == "" && len(resolved.IdentityFiles) > 0 {
+			keyPath = resolved.IdentityFiles[0]
+		}
+		if proxyJump == "" && resolved.ProxyJump != "" {
+			proxyJump = resolved.ProxyJump
+		}
+		if resolved.ServerAliveInterval > 0 {
+			keepAlive = resolved.ServerAliveInterval
 		}
 	}
 	if port <= 0 {
@@ -264,10 +269,14 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 		}
 	}
 
+	knownHostsPath := expandHome("~/.ssh/known_hosts")
 	knownHostsCB := loadKnownHostsCallback()
 	hostKeyCB := func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		fp := sshclient.FingerprintSHA256(key)
 		if msg.TrustFingerprint != "" && fp == msg.TrustFingerprint {
+			if msg.SaveHostKey {
+				_ = sshclient.AppendKnownHost(knownHostsPath, hostname, key)
+			}
 			return nil
 		}
 		if knownHostsCB != nil {
@@ -282,6 +291,26 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 		}
 	}
 
+	var jumpOpts *sshclient.Options
+	if proxyJump != "" && !strings.EqualFold(proxyJump, "none") {
+		jHost, jUser, jPort, jKey := resolveJumpSpec(proxyJump, sshCfg, user)
+		var jPEM []byte
+		if jKey != "" {
+			jPEM, _ = os.ReadFile(expandHome(jKey))
+		}
+		if len(jPEM) == 0 {
+			jPEM = keyPEM
+		}
+		jumpOpts = &sshclient.Options{
+			Host:            jHost,
+			Port:            jPort,
+			User:            jUser,
+			PrivateKeyPEM:   jPEM,
+			UseSSHAgent:     true,
+			HostKeyCallback: hostKeyCB,
+		}
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -292,6 +321,8 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 		Password:          msg.Password,
 		PrivateKeyPEM:     keyPEM,
 		KeyPassphrase:     []byte(msg.KeyPassphrase),
+		UseSSHAgent:       true,
+		ProxyJump:         jumpOpts,
 		HostKeyCallback:   hostKeyCB,
 		Cols:              msg.Cols,
 		Rows:              msg.Rows,
@@ -434,6 +465,37 @@ func discoverOpenSSHHosts() []config.SSHHostConfig {
 		out = append(out, cfg.Resolve(a))
 	}
 	return out
+}
+
+func resolveJumpSpec(spec string, sshCfg *config.SSHConfig, defaultUser string) (host, user string, port int, keyPath string) {
+	user = defaultUser
+	port = 22
+	target := strings.TrimSpace(spec)
+	if u, rest, ok := strings.Cut(target, "@"); ok {
+		user = u
+		target = rest
+	}
+	if h, pStr, err := net.SplitHostPort(target); err == nil {
+		target = h
+		_, _ = fmt.Sscanf(pStr, "%d", &port)
+	}
+	host = target
+	if sshCfg != nil {
+		r := sshCfg.Resolve(target)
+		if r.HostName != "" {
+			host = r.HostName
+		}
+		if r.User != "" && !strings.Contains(spec, "@") {
+			user = r.User
+		}
+		if r.Port > 0 && !strings.Contains(spec, ":") {
+			port = r.Port
+		}
+		if len(r.IdentityFiles) > 0 {
+			keyPath = r.IdentityFiles[0]
+		}
+	}
+	return host, user, port, keyPath
 }
 
 func loadKnownHostsCallback() ssh.HostKeyCallback {

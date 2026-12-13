@@ -17,8 +17,9 @@
       <button id="btn-keys" class="btn" type="button" title="Toggle quick-key bar">Keys</button>
       <button id="btn-font-dec" class="btn" type="button" title="Decrease font size (Cmd -)">A-</button>
       <button id="btn-font-inc" class="btn" type="button" title="Increase font size (Cmd +)">A+</button>
-      <button id="btn-search" class="btn" type="button" title="Find in terminal (Cmd+F / Ctrl+Shift+F)">⌕</button>
+      <button id="btn-search" class="btn" type="button" title="Find in scrollback (Cmd+F / Ctrl+Shift+F)">⌕</button>
       <button id="btn-theme" class="btn" type="button" title="Cycle theme (Dark / Tokyo / Gruvbox / Solarized / Light)">◐</button>
+      <button id="btn-settings" class="btn" type="button" title="Settings (Font, Nerd Font, Theme, OSC 52)">⚙</button>
       <button id="btn-popout" class="btn" type="button" title="Open in full browser tab">↗</button>
     </div>
   </header>
@@ -136,6 +137,10 @@
       </section>
 
       <section id="pane-ssh" class="modal-pane" hidden>
+        <div id="ssh-recent-wrap" class="recent-wrap" hidden>
+          <span class="recent-label">Quick reconnect</span>
+          <div id="ssh-recent-list" class="recent-list"></div>
+        </div>
         <form id="ssh-form">
           <label class="field">
             <span>From ~/.ssh/config</span>
@@ -146,7 +151,7 @@
           <div class="field-row">
             <label class="field grow">
               <span>Host</span>
-              <input id="ssh-host" type="text" placeholder="192.168.1.10" required />
+              <input id="ssh-host" type="text" placeholder="100.92.112.41" required />
             </label>
             <label class="field small">
               <span>Port</span>
@@ -156,17 +161,23 @@
           <div class="field-row">
             <label class="field grow">
               <span>User</span>
-              <input id="ssh-user" type="text" placeholder="root" required />
+              <input id="ssh-user" type="text" placeholder="kanto" required />
             </label>
             <label class="field grow">
-              <span>Key path (optional)</span>
+              <span>Key path (uses SSH Agent too)</span>
               <input id="ssh-key" type="text" placeholder="~/.ssh/id_ed25519" />
             </label>
           </div>
-          <label class="field">
-            <span>Password (optional, never stored)</span>
-            <input id="ssh-pass" type="password" autocomplete="off" />
-          </label>
+          <div class="field-row">
+            <label class="field grow">
+              <span>ProxyJump (optional)</span>
+              <input id="ssh-jump" type="text" placeholder="user@bastion" />
+            </label>
+            <label class="field grow">
+              <span>Password (optional, never stored)</span>
+              <input id="ssh-pass" type="password" autocomplete="off" />
+            </label>
+          </div>
           <div class="modal-actions">
             <button class="btn btn-accent" type="submit">Connect SSH</button>
           </div>
@@ -223,9 +234,65 @@
         <div>Key type: <code id="hk-type"></code></div>
         <div>Fingerprint: <code id="hk-fp"></code></div>
       </div>
+      <label class="check-row">
+        <input id="hk-save" type="checkbox" checked />
+        <span>Save verified key to <code>~/.ssh/known_hosts</code></span>
+      </label>
       <div class="modal-actions">
         <button id="btn-hk-cancel" class="btn" type="button">Cancel</button>
         <button id="btn-hk-trust" class="btn btn-accent" type="button">Trust &amp; Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (Font / Nerd Font / Line Height / Theme / OSC 52) -->
+  <div id="settings-modal" class="modal-backdrop" hidden>
+    <div class="modal">
+      <div class="modal-header">
+        <strong>ShellZero Settings</strong>
+        <button id="btn-settings-close" class="btn" type="button">×</button>
+      </div>
+      <label class="field">
+        <span>Theme</span>
+        <select id="set-theme">
+          <option value="dark">ShellZero Dark</option>
+          <option value="tokyo">Tokyo Night</option>
+          <option value="gruvbox">Gruvbox Dark</option>
+          <option value="solarized">Solarized Dark</option>
+          <option value="light">ShellZero Light</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Font Family (choose or type any local Nerd Font)</span>
+        <input id="set-font-family" type="text" list="font-presets" placeholder="Default (JetBrains Mono / SF Mono / Menlo)" />
+        <datalist id="font-presets">
+          <option value="JetBrainsMono Nerd Font"></option>
+          <option value="MesloLGS NF"></option>
+          <option value="FiraCode Nerd Font"></option>
+          <option value="Hack Nerd Font"></option>
+          <option value="SF Mono"></option>
+          <option value="JetBrains Mono"></option>
+          <option value="Menlo"></option>
+          <option value="Cascadia Mono"></option>
+        </datalist>
+      </label>
+      <div class="field-row">
+        <label class="field grow">
+          <span>Font Size (px)</span>
+          <input id="set-font-size" type="number" min="9" max="26" step="1" value="13" />
+        </label>
+        <label class="field grow">
+          <span>Line Height</span>
+          <input id="set-line-height" type="number" min="1.0" max="1.5" step="0.05" value="1.15" />
+        </label>
+      </div>
+      <label class="check-row">
+        <input id="set-osc52" type="checkbox" checked />
+        <span>Allow OSC 52 remote clipboard copy (<code>tmux</code> / <code>nvim</code>, write-only)</span>
+      </label>
+      <div class="modal-actions">
+        <button id="btn-settings-reset" class="btn" type="button">Reset Defaults</button>
+        <button id="btn-settings-done" class="btn btn-accent" type="button">Done</button>
       </div>
     </div>
   </div>

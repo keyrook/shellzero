@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/keyrook/shellzero/core/pkg/session"
 	"github.com/keyrook/shellzero/core/pkg/sshclient"
@@ -268,5 +270,34 @@ func TestLiveSSHSessionMultilingualEndToEnd(t *testing.T) {
 	}
 	if fp := sshclient.FingerprintSHA256(srv.hostPub); !strings.HasPrefix(fp, "SHA256:") {
 		t.Fatalf("unexpected fingerprint format: %q", fp)
+	}
+}
+
+func TestAppendKnownHostDeduplicatesAndVerifies(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	khPath := filepath.Join(t.TempDir(), ".ssh", "known_hosts")
+	if err := sshclient.AppendKnownHost(khPath, "100.92.112.41:22", signer.PublicKey()); err != nil {
+		t.Fatalf("AppendKnownHost #1: %v", err)
+	}
+	// Second append should deduplicate cleanly.
+	if err := sshclient.AppendKnownHost(khPath, "100.92.112.41:22", signer.PublicKey()); err != nil {
+		t.Fatalf("AppendKnownHost #2: %v", err)
+	}
+
+	cb, err := knownhosts.New(khPath)
+	if err != nil {
+		t.Fatalf("knownhosts.New: %v", err)
+	}
+	addr := &net.TCPAddr{IP: net.ParseIP("100.92.112.41"), Port: 22}
+	if err := cb("100.92.112.41:22", addr, signer.PublicKey()); err != nil {
+		t.Fatalf("expected persisted host key to verify cleanly: %v", err)
 	}
 }
