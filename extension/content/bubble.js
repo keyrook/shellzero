@@ -155,6 +155,10 @@
 
   function mountDOM() {
     if (host) return;
+    // Remove any orphaned orb left behind by a previous extension reload.
+    for (const stale of document.querySelectorAll('[data-shellzero-bubble="1"]')) {
+      stale.remove();
+    }
     host = document.createElement("div");
     host.setAttribute("data-shellzero-bubble", "1");
     host.style.cssText =
