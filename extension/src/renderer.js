@@ -551,12 +551,17 @@ export class TerminalRenderer {
     this.baselineOffset = Math.ceil(ascent + (this.cellH - (ascent + descent)) / 2);
   }
 
+  _dpr() {
+    const win = this.canvas?.ownerDocument?.defaultView || globalThis;
+    return win.devicePixelRatio || 1;
+  }
+
   /**
    * Computes exact grid (cols, rows) that fit inside the canvas's CSS container
    * and updates the canvas backing buffer for crisp Retina DPR rendering.
    */
   fitToContainer(cssWidth, cssHeight) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = this._dpr();
     const w = Math.max(120, Math.floor(cssWidth));
     const h = Math.max(80, Math.floor(cssHeight));
     this.canvas.width = Math.floor(w * dpr);
@@ -664,7 +669,7 @@ export class TerminalRenderer {
    */
   render(snap, preedit = null, focused = true, scrollbar = null) {
     const ctx = this.ctx;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = this._dpr();
     const cssW = this.canvas.width / dpr;
     const cssH = this.canvas.height / dpr;
     const cw = this.cellW;

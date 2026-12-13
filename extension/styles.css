@@ -46,6 +46,61 @@ body {
   flex-direction: column;
 }
 
+.app-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.pip-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--bg);
+}
+
+.pip-placeholder[hidden] {
+  display: none;
+}
+
+.pip-card {
+  max-width: 280px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pip-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.pip-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.pip-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  margin-bottom: 4px;
+}
+
 .topbar {
   height: 34px;
   background: var(--bar);

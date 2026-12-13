@@ -18,7 +18,7 @@ import {
   UNDERLINE_SINGLE,
   styleUnderline,
 } from "../../extension/src/ghostty-wasm.js";
-import { IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
+import { BrowserIME, IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
 import { THEMES, TerminalRenderer } from "../../extension/src/renderer.js";
 import {
   buildInstallCommand,
@@ -54,6 +54,10 @@ test("extension manifests are valid MV3 and all assets exist", () => {
   }
   assert.ok(fs.existsSync(path.join(ROOT, "extension/terminal.html")));
   assert.ok(fs.existsSync(path.join(ROOT, "extension/background.js")));
+  const html = fs.readFileSync(path.join(ROOT, "extension/terminal.html"), "utf8");
+  for (const id of ["app-root", "btn-float", "pip-placeholder", "btn-pip-return"]) {
+    assert.ok(html.includes(`id="${id}"`), `terminal.html missing #${id}`);
+  }
 });
 
 test("Ghostty VT WASM passes shared multilingual golden corpus + fragmented UTF-8", () => {
@@ -166,6 +170,75 @@ test("Browser IMEState handles Vietnamese Telex pre-edit, NFC commit, Raw mode, 
   ime.compositionUpdate("a");
   ime.encodeKey({ key: "Enter" });
   assert.equal(ime.isComposing, false);
+});
+
+test("Multi-window PiP migration: BrowserIME.attachDocument & TerminalRenderer._dpr follow active window", () => {
+  const makeTarget = () => {
+    const map = new Map();
+    return {
+      listeners: map,
+      addEventListener(type, fn) {
+        if (!map.has(type)) map.set(type, new Set());
+        map.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        map.get(type)?.delete(fn);
+      },
+      emit(type, ev) {
+        for (const fn of map.get(type) || []) fn(ev);
+      },
+    };
+  };
+
+  const mainWin = { devicePixelRatio: 2, navigator: {} };
+  const mainDoc = { ...makeTarget(), defaultView: mainWin, activeElement: null };
+  const pipWin = { devicePixelRatio: 1, navigator: {} };
+  const pipDoc = { ...makeTarget(), defaultView: pipWin, activeElement: null };
+
+  const textarea = {
+    ...makeTarget(),
+    ownerDocument: mainDoc,
+    value: "",
+    style: {},
+    focus() {
+      const doc = this.ownerDocument;
+      doc.activeElement = this;
+    },
+  };
+
+  const received = [];
+  const state = new IMEState((s) => vt.stringWidth(s));
+  const bIME = new BrowserIME(textarea, state, {
+    onData: (b) => received.push(new TextDecoder().decode(b)),
+    isModalOpen: () => false,
+  });
+
+  // Main document receives Ctrl+C before floating
+  mainDoc.emit("keydown", { key: "c", ctrlKey: true, preventDefault() {} });
+  assert.deepEqual(received, ["\x03"]);
+
+  // Migrate into floating PiP document: old doc detaches, new doc handles events
+  textarea.ownerDocument = pipDoc;
+  bIME.attachDocument(pipDoc, pipWin);
+  mainDoc.emit("keydown", { key: "d", ctrlKey: true, preventDefault() {} });
+  assert.deepEqual(received, ["\x03"], "mainDoc should no longer capture keydown while floating");
+  pipDoc.emit("keydown", { key: "d", ctrlKey: true, preventDefault() {} });
+  assert.deepEqual(received, ["\x03", "\x04"]);
+
+  // Dock back to main document
+  textarea.ownerDocument = mainDoc;
+  bIME.attachDocument(mainDoc, mainWin);
+  pipDoc.emit("keydown", { key: "l", ctrlKey: true, preventDefault() {} });
+  assert.deepEqual(received, ["\x03", "\x04"]);
+  mainDoc.emit("keydown", { key: "l", ctrlKey: true, preventDefault() {} });
+  assert.deepEqual(received, ["\x03", "\x04", "\x0c"]);
+
+  // Renderer DPR follows whichever window currently owns the canvas
+  const fakeRenderer = Object.create(TerminalRenderer.prototype);
+  fakeRenderer.canvas = { ownerDocument: mainDoc };
+  assert.equal(fakeRenderer._dpr(), 2);
+  fakeRenderer.canvas = { ownerDocument: pipDoc };
+  assert.equal(fakeRenderer._dpr(), 1);
 });
 
 test("Ghostty VT WASM answers DSR/DA1/DECRQM Mode 2027 queries & Playground handles CRLF/bracketed paste", () => {

@@ -30,7 +30,9 @@ import {
 } from "./setup.js";
 import { HostBridge, PlaygroundSession } from "./transport.js";
 
-const $ = (id) => document.getElementById(id);
+let activeDoc = document;
+const $ = (id) => activeDoc.getElementById(id) || document.getElementById(id);
+const $$ = (sel) => activeDoc.querySelectorAll(sel);
 
 class ShellZeroApp {
   constructor() {
@@ -47,6 +49,17 @@ class ShellZeroApp {
     this.activeTabId = null;
     this.nextTabSeq = 1;
     this.nextSessionSeq = 1;
+
+    this.activeWin = window;
+    this.pipWin = null;
+    this.pipWidth = 680;
+    this.pipHeight = 420;
+    this._pipResizeTimer = null;
+    this._resizeObserver = null;
+    this._onWinMouseMove = null;
+    this._onWinMouseUp = null;
+    this._onWinFocus = null;
+    this._onWinResize = null;
 
     this.rafPending = false;
     this.focused = true;
@@ -69,6 +82,10 @@ class ShellZeroApp {
     this.setupBrowser = detectBrowser(navigator.userAgent);
     this.setupSource = this._detectInstallSource();
     this._autoPollTimer = null;
+  }
+
+  _clipboard() {
+    return this.activeWin?.navigator?.clipboard || navigator.clipboard;
   }
 
   _detectInstallSource() {
@@ -105,10 +122,10 @@ class ShellZeroApp {
     $("host-install-cmd").value = cmd;
     $("ws-run-cmd").value = wsCmd;
     $("setup-os-hint").textContent = openTerminalHint(this.setupOS);
-    for (const b of document.querySelectorAll("[data-os]")) {
+    for (const b of $$("[data-os]")) {
       b.classList.toggle("active", b.dataset.os === this.setupOS);
     }
-    for (const b of document.querySelectorAll("[data-src]")) {
+    for (const b of $$("[data-src]")) {
       b.classList.toggle("active", b.dataset.src === this.setupSource);
     }
   }
@@ -160,7 +177,11 @@ class ShellZeroApp {
     const key = THEMES[themeKey] ? themeKey : "dark";
     this.theme = key;
     const t = THEMES[key];
-    document.documentElement.dataset.theme = t.uiScheme || "dark";
+    const scheme = t.uiScheme || "dark";
+    document.documentElement.dataset.theme = scheme;
+    if (this.pipWin && !this.pipWin.closed) {
+      this.pipWin.document.documentElement.dataset.theme = scheme;
+    }
     for (const r of this.renderers) {
       r?.setTheme(key);
     }
@@ -233,7 +254,15 @@ class ShellZeroApp {
     this._bindUI();
     this._bindPaneEvents();
     this._bindDragDrop();
-    this._setupResizeObserver();
+    this._attachWindowContext(document, window);
+
+    window.addEventListener("beforeunload", () => {
+      if (this.pipWin && !this.pipWin.closed) {
+        try {
+          this.pipWin.close();
+        } catch {}
+      }
+    });
 
     this._openPlaygroundTab();
     this.bridge.connectNative();
@@ -256,6 +285,8 @@ class ShellZeroApp {
           "osc52Enabled",
           "recentSSH",
           "wsUrl",
+          "pipWidth",
+          "pipHeight",
         ]);
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
         if (typeof saved.fontFamily === "string") this.fontFamily = saved.fontFamily;
@@ -264,6 +295,8 @@ class ShellZeroApp {
         if (typeof saved.osc52Enabled === "boolean") this.osc52Enabled = saved.osc52Enabled;
         if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
+        if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(360, Math.min(1600, saved.pipWidth));
+        if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(240, Math.min(1200, saved.pipHeight));
       }
     } catch {
       // storage optional outside extension context
@@ -314,10 +347,10 @@ class ShellZeroApp {
     wrap.hidden = false;
     for (const item of this.recentSSH) {
       const key = this._sshKeyOf(item);
-      const chip = document.createElement("span");
+      const chip = activeDoc.createElement("span");
       chip.className = "recent-chip";
 
-      const connectBtn = document.createElement("button");
+      const connectBtn = activeDoc.createElement("button");
       connectBtn.type = "button";
       connectBtn.className = "recent-chip-btn";
       connectBtn.textContent =
@@ -328,7 +361,7 @@ class ShellZeroApp {
         this._openSSHTab(item);
       });
 
-      const delBtn = document.createElement("button");
+      const delBtn = activeDoc.createElement("button");
       delBtn.type = "button";
       delBtn.className = "recent-chip-del";
       delBtn.textContent = "×";
@@ -628,7 +661,7 @@ class ShellZeroApp {
     const select = $("ssh-alias-select");
     select.innerHTML = '<option value="">— Custom host —</option>';
     for (const h of msg.ssh_hosts || []) {
-      const opt = document.createElement("option");
+      const opt = activeDoc.createElement("option");
       opt.value = h.Alias;
       opt.textContent = `${h.Alias} (${h.User ? h.User + "@" : ""}${h.HostName}:${h.Port || 22})`;
       select.appendChild(opt);
@@ -673,7 +706,7 @@ class ShellZeroApp {
     };
     const onOsc52 = this.osc52Enabled
       ? (text) => {
-          navigator.clipboard
+          this._clipboard()
             ?.writeText(text)
             .then(() => this._showToast("Copied (OSC 52)"))
             .catch(() => {});
@@ -739,12 +772,12 @@ class ShellZeroApp {
     const list = $("tab-list");
     list.innerHTML = "";
     for (const tab of this.tabs.values()) {
-      const btn = document.createElement("div");
+      const btn = activeDoc.createElement("div");
       btn.className = `tab-item${tab.id === this.activeTabId ? " active" : ""}`;
-      const label = document.createElement("span");
+      const label = activeDoc.createElement("span");
       label.className = "tab-label";
       label.textContent = tab.panes.length === 2 ? `${tab.title} ◫` : tab.title;
-      const close = document.createElement("button");
+      const close = activeDoc.createElement("button");
       close.className = "tab-close";
       close.type = "button";
       close.textContent = "×";
@@ -762,7 +795,8 @@ class ShellZeroApp {
   _scheduleRender() {
     if (this.rafPending) return;
     this.rafPending = true;
-    requestAnimationFrame(() => {
+    const raf = this.activeWin?.requestAnimationFrame?.bind(this.activeWin) || requestAnimationFrame;
+    raf(() => {
       this.rafPending = false;
       this._renderNow();
     });
@@ -834,13 +868,163 @@ class ShellZeroApp {
     }
   }
 
-  _setupResizeObserver() {
-    const ro = new ResizeObserver(() => {
+  _attachWindowContext(doc, win) {
+    if (this.activeWin) {
+      if (this._onWinMouseMove) this.activeWin.removeEventListener("mousemove", this._onWinMouseMove);
+      if (this._onWinMouseUp) this.activeWin.removeEventListener("mouseup", this._onWinMouseUp);
+      if (this._onWinFocus) this.activeWin.removeEventListener("focus", this._onWinFocus);
+      if (this._onWinResize) this.activeWin.removeEventListener("resize", this._onWinResize);
+    }
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+
+    activeDoc = doc;
+    this.activeWin = win;
+    this.rafPending = false;
+    this.browserIME?.attachDocument(doc, win);
+
+    if (this._onWinMouseMove) win.addEventListener("mousemove", this._onWinMouseMove);
+    if (this._onWinMouseUp) win.addEventListener("mouseup", this._onWinMouseUp);
+    if (this._onWinFocus) win.addEventListener("focus", this._onWinFocus);
+    if (this._onWinResize) win.addEventListener("resize", this._onWinResize);
+
+    const RO = win.ResizeObserver || ResizeObserver;
+    this._resizeObserver = new RO(() => {
       this._fitVisiblePanes();
       this._scheduleRender();
     });
-    ro.observe($("terminal-wrap"));
+    const wrap = $("terminal-wrap");
+    if (wrap) this._resizeObserver.observe(wrap);
+
+    for (const r of this.renderers) {
+      r?.invalidate();
+    }
     this._fitVisiblePanes();
+    this._scheduleRender();
+  }
+
+  _toggleFloat() {
+    if (this.pipWin && !this.pipWin.closed) {
+      this._dockFromPiP(true);
+      return;
+    }
+
+    const dpip = window.documentPictureInPicture;
+    if (dpip && typeof dpip.requestWindow === "function") {
+      // Must be called synchronously inside user gesture before any await.
+      dpip
+        .requestWindow({
+          width: this.pipWidth,
+          height: this.pipHeight,
+        })
+        .then((pipWin) => this._enterPiP(pipWin))
+        .catch(() => this._openPopupFallback());
+      return;
+    }
+
+    this._openPopupFallback();
+  }
+
+  _copyStylesToPiP(pipDoc) {
+    pipDoc.title = "ShellZero — Floating Terminal";
+    pipDoc.documentElement.dataset.theme = document.documentElement.dataset.theme || "dark";
+    for (const sheet of document.styleSheets) {
+      try {
+        const cssText = [...sheet.cssRules].map((r) => r.cssText).join("\n");
+        const style = pipDoc.createElement("style");
+        style.textContent = cssText;
+        pipDoc.head.appendChild(style);
+      } catch {
+        if (sheet.href) {
+          const link = pipDoc.createElement("link");
+          link.rel = "stylesheet";
+          link.href = sheet.href;
+          link.addEventListener("load", () => {
+            this._fitVisiblePanes();
+            this._scheduleRender();
+          });
+          pipDoc.head.appendChild(link);
+        }
+      }
+    }
+  }
+
+  _enterPiP(pipWin) {
+    if (!pipWin) return;
+    this.pipWin = pipWin;
+    this.draggingPaneIdx = -1;
+    const pipDoc = pipWin.document;
+    this._copyStylesToPiP(pipDoc);
+
+    const appRoot = $("app-root");
+    const placeholder = document.getElementById("pip-placeholder");
+    pipDoc.body.append(appRoot);
+    if (placeholder) placeholder.hidden = false;
+
+    const btnFloat = $("btn-float");
+    if (btnFloat) {
+      btnFloat.classList.add("btn-accent");
+      btnFloat.title = "Dock ShellZero back into browser panel";
+    }
+
+    this._attachWindowContext(pipDoc, pipWin);
+
+    pipWin.addEventListener("pagehide", () => {
+      this._dockFromPiP(false);
+    });
+
+    this._showToast("Floating always-on-top");
+    pipWin.focus();
+    this.browserIME.focus();
+  }
+
+  _dockFromPiP(closeWindow = false) {
+    const pipWin = this.pipWin;
+    if (!pipWin) return;
+    this.pipWin = null;
+    this.draggingPaneIdx = -1;
+
+    const appRoot = pipWin.document.getElementById("app-root") || document.getElementById("app-root");
+    const placeholder = document.getElementById("pip-placeholder");
+    if (appRoot && appRoot.parentNode !== document.body) {
+      document.body.insertBefore(appRoot, placeholder);
+    }
+    if (placeholder) placeholder.hidden = true;
+
+    this._attachWindowContext(document, window);
+
+    const btnFloat = $("btn-float");
+    if (btnFloat) {
+      btnFloat.classList.remove("btn-accent");
+      btnFloat.title = "Float always-on-top over any tab (Picture-in-Picture)";
+    }
+
+    if (closeWindow && !pipWin.closed) {
+      try {
+        pipWin.close();
+      } catch {}
+    }
+    this.browserIME.focus();
+  }
+
+  _openPopupFallback() {
+    const api = globalThis.chrome || globalThis.browser;
+    if (api?.windows?.create) {
+      api.windows.create({
+        url: api.runtime.getURL("terminal.html"),
+        type: "popup",
+        width: this.pipWidth,
+        height: this.pipHeight,
+      });
+    } else {
+      window.open(
+        window.location.href,
+        "shellzero_float",
+        `popup,width=${this.pipWidth},height=${this.pipHeight}`,
+      );
+    }
   }
 
   _openSearch() {
@@ -952,7 +1136,7 @@ class ShellZeroApp {
     const r = this._activeRenderer();
     const text = r.extractSelectedText(pane?.lastSnap);
     if (!text) return false;
-    navigator.clipboard?.writeText(text).then(() => this._showToast("Copied")).catch(() => {});
+    this._clipboard()?.writeText(text).then(() => this._showToast("Copied")).catch(() => {});
     return true;
   }
 
@@ -1130,7 +1314,7 @@ class ShellZeroApp {
       );
     }
 
-    window.addEventListener("mousemove", (e) => {
+    this._onWinMouseMove = (e) => {
       const idx = this.draggingPaneIdx;
       if (idx === -1) return;
       const tab = this._activeTab();
@@ -1145,9 +1329,9 @@ class ShellZeroApp {
         r.invalidate();
         this._scheduleRender();
       }
-    });
+    };
 
-    window.addEventListener("mouseup", (e) => {
+    this._onWinMouseUp = (e) => {
       const pane = this._activePane();
       if (pane && this.draggingPaneIdx === -1 && !e.shiftKey && e.button === 0 && pane.term.isMouseTracking()) {
         const idx = this._activeTab()?.activePaneIdx || 0;
@@ -1165,11 +1349,27 @@ class ShellZeroApp {
         this._scheduleRender();
       }
       this.browserIME.focus();
-    });
+    };
 
-    window.addEventListener("focus", () => {
+    this._onWinFocus = () => {
       if (!this._isModalOpen()) this.browserIME.focus();
-    });
+    };
+
+    this._onWinResize = () => {
+      if (this.pipWin && this.activeWin === this.pipWin) {
+        clearTimeout(this._pipResizeTimer);
+        this._pipResizeTimer = setTimeout(() => {
+          if (!this.pipWin || this.pipWin.closed) return;
+          const w = Math.max(360, Math.min(1600, Math.round(this.pipWin.innerWidth)));
+          const h = Math.max(240, Math.min(1200, Math.round(this.pipWin.innerHeight)));
+          this.pipWidth = w;
+          this.pipHeight = h;
+          this._saveSettings({ pipWidth: w, pipHeight: h });
+        }, 300);
+      }
+      this._fitVisiblePanes();
+      this._scheduleRender();
+    };
 
     $("ime-input").addEventListener("focus", () => {
       this.focused = true;
@@ -1189,10 +1389,10 @@ class ShellZeroApp {
   _showConnectModal(pane = "local") {
     $("connect-modal").hidden = false;
     $("ws-error").textContent = "";
-    for (const btn of document.querySelectorAll(".modal-tab")) {
+    for (const btn of $$(".modal-tab")) {
       btn.classList.toggle("active", btn.dataset.pane === pane);
     }
-    for (const el of document.querySelectorAll(".modal-pane")) {
+    for (const el of $$(".modal-pane")) {
       el.hidden = el.id !== `pane-${pane}`;
     }
     if (pane === "host") {
@@ -1242,13 +1442,13 @@ class ShellZeroApp {
     $("btn-modal-close").addEventListener("click", () => this._hideConnectModal());
 
     // 10-Second Setup Overlay Controls
-    for (const b of document.querySelectorAll("[data-os]")) {
+    for (const b of $$("[data-os]")) {
       b.addEventListener("click", () => {
         this.setupOS = b.dataset.os;
         this._syncSetupUI();
       });
     }
-    for (const b of document.querySelectorAll("[data-src]")) {
+    for (const b of $$("[data-src]")) {
       b.addEventListener("click", () => {
         this.setupSource = b.dataset.src;
         this._syncSetupUI();
@@ -1256,7 +1456,7 @@ class ShellZeroApp {
     }
     $("btn-setup-copy").addEventListener("click", () => {
       const cmd = this._installCommand();
-      navigator.clipboard
+      this._clipboard()
         ?.writeText(cmd)
         .then(() => {
           $("btn-setup-copy").textContent = "✓ Copied! Paste in Terminal & press Enter";
@@ -1288,7 +1488,7 @@ class ShellZeroApp {
       this._showSetupCard();
     });
 
-    for (const btn of document.querySelectorAll(".modal-tab")) {
+    for (const btn of $$(".modal-tab")) {
       btn.addEventListener("click", () => this._showConnectModal(btn.dataset.pane));
     }
 
@@ -1333,18 +1533,18 @@ class ShellZeroApp {
 
     $("btn-copy-install").addEventListener("click", () => {
       const cmd = $("host-install-cmd").value;
-      navigator.clipboard?.writeText(cmd).then(() => this._showToast("Install command copied")).catch(() => {});
+      this._clipboard()?.writeText(cmd).then(() => this._showToast("Install command copied")).catch(() => {});
     });
 
     $("btn-copy-ws-cmd").addEventListener("click", () => {
       const cmd = $("ws-run-cmd").value;
-      navigator.clipboard?.writeText(cmd).then(() => this._showToast("Host command copied")).catch(() => {});
+      this._clipboard()?.writeText(cmd).then(() => this._showToast("Host command copied")).catch(() => {});
     });
 
     $("btn-ws-paste-connect").addEventListener("click", async () => {
       $("ws-error").textContent = "";
       try {
-        const clip = await navigator.clipboard.readText();
+        const clip = await this._clipboard().readText();
         const url = extractWebSocketURL(clip);
         if (!url) {
           $("ws-error").textContent = "Clipboard does not contain a ws:// or wss:// URL.";
@@ -1515,6 +1715,9 @@ class ShellZeroApp {
       this.browserIME.focus();
     });
 
+    $("btn-float").addEventListener("click", () => this._toggleFloat());
+    $("btn-pip-return").addEventListener("click", () => this._dockFromPiP(true));
+
     $("btn-popout").addEventListener("click", () => {
       const api = globalThis.chrome || globalThis.browser;
       if (api?.tabs?.create) {
@@ -1536,7 +1739,7 @@ class ShellZeroApp {
       tilde: "~",
       dash: "-",
     };
-    for (const btn of document.querySelectorAll("[data-key]")) {
+    for (const btn of $$("[data-key]")) {
       btn.addEventListener("click", () => {
         const k = btn.dataset.key;
         if (k === "ctrl") {

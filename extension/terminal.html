@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div id="app-root" class="app-root">
   <header class="topbar">
     <div id="tab-list" class="tab-list" role="tablist"></div>
     <div class="toolbar">
@@ -21,6 +22,7 @@
       <button id="btn-search" class="btn" type="button" title="Find in scrollback (Cmd+F / Ctrl+Shift+F)">⌕</button>
       <button id="btn-theme" class="btn" type="button" title="Cycle theme (Dark / Tokyo / Gruvbox / Solarized / Light)">◐</button>
       <button id="btn-settings" class="btn" type="button" title="Settings (Font, Nerd Font, Theme, OSC 52)">⚙</button>
+      <button id="btn-float" class="btn" type="button" title="Float always-on-top over any tab (Picture-in-Picture)">📌</button>
       <button id="btn-popout" class="btn" type="button" title="Open in full browser tab">↗</button>
     </div>
   </header>
@@ -303,6 +305,17 @@
         <button id="btn-settings-reset" class="btn" type="button">Reset Defaults</button>
         <button id="btn-settings-done" class="btn btn-accent" type="button">Done</button>
       </div>
+    </div>
+  </div>
+  </div>
+
+  <!-- Shown in Side Panel / Tab while ShellZero is floating in Picture-in-Picture -->
+  <div id="pip-placeholder" class="pip-placeholder" hidden>
+    <div class="pip-card">
+      <div class="pip-icon">📌</div>
+      <div class="pip-title">ShellZero is floating on top</div>
+      <div class="pip-sub">Your live terminal &amp; SSH sessions stay active over any tab or desktop window.</div>
+      <button id="btn-pip-return" class="btn btn-accent" type="button">Dock Back Here</button>
     </div>
   </div>
 

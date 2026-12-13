@@ -47,6 +47,7 @@
 
 ## Shortcuts & Desktop Features
 
+- `📌` Float Always-on-Top: Pop ShellZero into a draggable, resizable floating window above any browser tab or desktop app (Document Picture-in-Picture on Chrome/Edge with zero session drop; mini popup fallback on Firefox)
 - `Cmd+Shift+Y` (macOS) / `Alt+Shift+T` (Linux & Windows): Toggle ShellZero Side Panel from any tab
 - `Cmd+D` / `Cmd+Shift+D` / `◫`: Split pane side-by-side or top/bottom
 - `Enter` on an ended SSH/Local session: Reconnect immediately in the same tab

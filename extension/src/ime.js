@@ -275,16 +275,40 @@ export class BrowserIME {
   constructor(textarea, state, callbacks) {
     this.el = textarea;
     this.state = state;
-    // callbacks: { onData, onPreeditChange, onStickyChange, getAppCursorKeys, getBracketedPaste, onCopy, isModalOpen }
+    // callbacks: { onData, onPreeditChange, onStickyChange, getAppCursorKeys, getBracketedPaste, onCopy, onClear, onZoom, onSearch, onSwitchTab, onSplit, isModalOpen }
     this.cb = callbacks;
     this._suppressNextInput = false;
     this._lastPasteHandledAt = 0;
-    this._bind();
+    this._doc = null;
+    this._win = null;
+    this._onDocPaste = (e) => this._handleDocPaste(e);
+    this._onDocKeyDown = (e) => this._handleDocKeyDown(e);
+    this._bindElement();
+    const initialDoc = textarea?.ownerDocument || globalThis.document;
+    const initialWin = initialDoc?.defaultView || globalThis.window;
+    if (initialDoc) {
+      this.attachDocument(initialDoc, initialWin);
+    }
+  }
+
+  /**
+   * Moves document-level keydown/paste listeners cleanly when ShellZero floats
+   * into or docks back from a Document Picture-in-Picture window.
+   */
+  attachDocument(doc, win) {
+    if (this._doc) {
+      this._doc.removeEventListener("paste", this._onDocPaste);
+      this._doc.removeEventListener("keydown", this._onDocKeyDown);
+    }
+    this._doc = doc;
+    this._win = win || doc?.defaultView || globalThis.window;
+    this._doc.addEventListener("paste", this._onDocPaste);
+    this._doc.addEventListener("keydown", this._onDocKeyDown);
   }
 
   focus() {
     if (this.cb.isModalOpen?.()) return;
-    if (document.activeElement !== this.el) {
+    if (this._doc && this._doc.activeElement !== this.el) {
       this.el.focus({ preventScroll: true });
     }
   }
@@ -317,8 +341,9 @@ export class BrowserIME {
   }
 
   pasteFromClipboard() {
-    if (!navigator.clipboard?.readText) return;
-    navigator.clipboard
+    const nav = this._win?.navigator || navigator;
+    if (!nav.clipboard?.readText) return;
+    nav.clipboard
       .readText()
       .then((txt) => {
         if (txt) {
@@ -329,7 +354,7 @@ export class BrowserIME {
       .catch(() => {});
   }
 
-  _bind() {
+  _bindElement() {
     this.el.addEventListener("compositionstart", () => {
       this.state.compositionStart();
       this.cb.onPreeditChange?.();
@@ -367,7 +392,6 @@ export class BrowserIME {
 
     this.el.addEventListener("input", (e) => {
       if (e.isComposing) return;
-      // Self-heal stale composition state when browser emits a non-composing input event.
       if (this.state.isComposing) {
         this.state.resetComposition();
         this.cb.onPreeditChange?.();
@@ -383,109 +407,106 @@ export class BrowserIME {
       const out = this.state.commitDirect(val);
       this._emit(out);
     });
+  }
 
-    // Document-level paste handler ensures Cmd+V / Ctrl+Shift+V ALWAYS works in
-    // Chrome Side Panel even if focus temporarily drifted to document.body.
-    document.addEventListener("paste", (e) => {
-      if (this.cb.isModalOpen?.() || isOtherFormControl(document.activeElement, this.el)) {
-        return;
-      }
-      const now = performance.now();
-      if (now - this._lastPasteHandledAt < 30) {
-        e.preventDefault();
-        return;
-      }
-      this._lastPasteHandledAt = now;
+  _handleDocPaste(e) {
+    if (this.cb.isModalOpen?.() || isOtherFormControl(this._doc?.activeElement, this.el)) {
+      return;
+    }
+    const now = performance.now();
+    if (now - this._lastPasteHandledAt < 30) {
       e.preventDefault();
-      const text = e.clipboardData?.getData("text/plain") || "";
-      this._handlePasteText(text);
-    });
+      return;
+    }
+    this._lastPasteHandledAt = now;
+    e.preventDefault();
+    const text = e.clipboardData?.getData("text/plain") || "";
+    this._handlePasteText(text);
+  }
 
-    // Document-level keydown auto-refocuses #ime-input if focus drifted away
-    // from the terminal (and no modal/form field is open).
-    document.addEventListener("keydown", (e) => {
-      if (this.cb.isModalOpen?.() || isOtherFormControl(document.activeElement, this.el)) {
+  _handleDocKeyDown(e) {
+    if (this.cb.isModalOpen?.() || isOtherFormControl(this._doc?.activeElement, this.el)) {
+      return;
+    }
+    if (this._doc && this._doc.activeElement !== this.el) {
+      this.focus();
+    }
+
+    const keyLower = (e.key || "").toLowerCase();
+
+    // Cmd+C / Ctrl+Shift+C copies terminal selection when present.
+    if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "c") {
+      if (this.cb.onCopy?.()) {
+        e.preventDefault();
         return;
       }
-      if (document.activeElement !== this.el) {
-        this.focus();
-      }
+    }
 
-      const keyLower = (e.key || "").toLowerCase();
+    // Cmd+F / Ctrl+Shift+F opens in-terminal search bar.
+    if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "f") {
+      e.preventDefault();
+      this.cb.onSearch?.();
+      return;
+    }
 
-      // Cmd+C / Ctrl+Shift+C copies terminal selection when present.
-      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "c") {
-        if (this.cb.onCopy?.()) {
-          e.preventDefault();
-          return;
+    // Cmd+1..9 switches terminal tabs like macOS Terminal / iTerm / Ghostty.
+    if (e.metaKey && !e.ctrlKey && !e.altKey && e.key >= "1" && e.key <= "9") {
+      e.preventDefault();
+      this.cb.onSwitchTab?.(parseInt(e.key, 10) - 1);
+      return;
+    }
+
+    // Cmd+D splits pane side-by-side; Cmd+Shift+D splits pane vertically (like iTerm2/Ghostty).
+    if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "d") {
+      e.preventDefault();
+      this.cb.onSplit?.(e.shiftKey ? "column" : "row");
+      return;
+    }
+
+    // Cmd+K clears screen like macOS Terminal / Ghostty.
+    if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "k") {
+      e.preventDefault();
+      this.cb.onClear?.();
+      return;
+    }
+
+    // Cmd+= / Cmd+- / Cmd+0 zooms font size like desktop terminals.
+    if (e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
+      e.preventDefault();
+      this.cb.onZoom?.(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
+      return;
+    }
+
+    // Cmd+V / Ctrl+Shift+V: let native document paste fire first; if Chrome Side Panel
+    // or PiP swallows the native paste event, fall back to clipboard.readText().
+    if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "v") {
+      this.state.resetComposition();
+      this.cb.onPreeditChange?.();
+      const before = this._lastPasteHandledAt;
+      const nav = this._win?.navigator || navigator;
+      setTimeout(() => {
+        if (this._lastPasteHandledAt === before && nav.clipboard?.readText) {
+          nav.clipboard
+            .readText()
+            .then((txt) => {
+              if (txt && this._lastPasteHandledAt === before) {
+                this._lastPasteHandledAt = performance.now();
+                this._handlePasteText(txt);
+              }
+            })
+            .catch(() => {});
         }
-      }
+      }, 40);
+      return;
+    }
 
-      // Cmd+F / Ctrl+Shift+F opens in-terminal search bar.
-      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "f") {
-        e.preventDefault();
-        this.cb.onSearch?.();
-        return;
-      }
-
-      // Cmd+1..9 switches terminal tabs like macOS Terminal / iTerm / Ghostty.
-      if (e.metaKey && !e.ctrlKey && !e.altKey && e.key >= "1" && e.key <= "9") {
-        e.preventDefault();
-        this.cb.onSwitchTab?.(parseInt(e.key, 10) - 1);
-        return;
-      }
-
-      // Cmd+D splits pane side-by-side; Cmd+Shift+D splits pane vertically (like iTerm2/Ghostty).
-      if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "d") {
-        e.preventDefault();
-        this.cb.onSplit?.(e.shiftKey ? "column" : "row");
-        return;
-      }
-
-      // Cmd+K clears screen like macOS Terminal / Ghostty.
-      if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "k") {
-        e.preventDefault();
-        this.cb.onClear?.();
-        return;
-      }
-
-      // Cmd+= / Cmd+- / Cmd+0 zooms font size like desktop terminals.
-      if (e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
-        e.preventDefault();
-        this.cb.onZoom?.(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
-        return;
-      }
-
-      // Cmd+V / Ctrl+Shift+V: let native document paste fire first; if Chrome Side Panel
-      // swallows the native paste event, fall back to navigator.clipboard.readText().
-      if ((e.metaKey || (e.ctrlKey && e.shiftKey)) && keyLower === "v") {
-        this.state.resetComposition();
-        this.cb.onPreeditChange?.();
-        const before = this._lastPasteHandledAt;
-        setTimeout(() => {
-          if (this._lastPasteHandledAt === before && navigator.clipboard?.readText) {
-            navigator.clipboard
-              .readText()
-              .then((txt) => {
-                if (txt && this._lastPasteHandledAt === before) {
-                  this._lastPasteHandledAt = performance.now();
-                  this._handlePasteText(txt);
-                }
-              })
-              .catch(() => {});
-          }
-        }, 40);
-        return;
-      }
-
-      const encoded = this.state.encodeKey(e, Boolean(this.cb.getAppCursorKeys?.()));
-      if (encoded) {
-        e.preventDefault();
-        this.el.value = "";
-        this._emit(encoded);
-        this.cb.onPreeditChange?.();
-        this.cb.onStickyChange?.();
-      }
-    });
+    const encoded = this.state.encodeKey(e, Boolean(this.cb.getAppCursorKeys?.()));
+    if (encoded) {
+      e.preventDefault();
+      this.el.value = "";
+      this._emit(encoded);
+      this.cb.onPreeditChange?.();
+      this.cb.onStickyChange?.();
+    }
   }
 }
