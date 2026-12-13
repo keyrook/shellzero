@@ -9,7 +9,7 @@
 .tmp/
 dist/
 build/
-release/
+/release/
 
 # Downloaded prebuilt vendor binaries (fetched via vendor/libghostty-vt/fetch.sh)
 vendor/libghostty-vt/dist/
