@@ -1,21 +1,21 @@
 {
   "extName": {
-    "message": "ShellZero: เทอร์มินัล CLI & SSH"
+    "message": "เทอร์มินัล SSH - ShellZero"
   },
   "extShortName": {
     "message": "ShellZero"
   },
   "extDescription": {
-    "message": "เทอร์มินัล CLI & SSH โอเพนซอร์สที่เบาและเร็วด้วย libghostty-vt WASM รองรับภาษาไทย เวียดนาม CJK อิโมจิ และ RTL ครบถ้วน"
+    "message": "เทอร์มินัล SSH, CLI และเชลล์ในเครื่องแบบโอเพนซอร์ส: ไคลเอนต์ SSH เร็วพร้อมปุ่มลอย แบ่งจอ สนิปเป็ต Unicode และ IME ไทยสมบูรณ์"
   },
   "actionTitle": {
-    "message": "เปิดเทอร์มินัล ShellZero"
+    "message": "เปิดเทอร์มินัล SSH ShellZero"
   },
   "cmdToggle": {
-    "message": "เปิด/ปิดแผงด้านข้าง ShellZero"
+    "message": "เปิด/ปิดแผงด้านข้างเทอร์มินัล ShellZero"
   },
   "cmdFloat": {
-    "message": "เปิดหน้าต่างลอย ShellZero ด้านบนสุด"
+    "message": "เปิดหน้าต่างลอยด้านบนสุด ShellZero"
   },
   "ctxBubble": {
     "message": "เปิด/ปิดปุ่มลอยบนหน้าเว็บ"

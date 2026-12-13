@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "A Keyrook által készített ShellZero első kiadása: gyors, nyílt forráskódú SSH Terminál, SSH kliens és helyi CLI shell WebAssembly VT emulációval, mattüveg lebegő buborékkal, mindig felül lévő mini ablakkal, osztott panelekkel, rögzített szerverekkel, parancsrészletekkel és makrókkal, UTF-8 munkamenet-napló exporttal, 10 témával, 52 felületi nyelvvel, teljes Unicode és IME támogatással."
+}

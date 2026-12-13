@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminale SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminale SSH, CLI e shell locale: client SSH open source veloce con bolla flottante, pannelli divisi, snippet, Unicode e IME."
+  },
+  "actionTitle": {
+    "message": "Apri Terminale SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Mostra/nascondi pannello laterale ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Avvia finestra flottante ShellZero sempre in primo piano"
+  },
+  "ctxBubble": {
+    "message": "Mostra/nascondi bolla flottante (pagine web)"
+  },
+  "ctxFloat": {
+    "message": "Finestra sempre in primo piano (tutte le app)"
+  },
+  "ctxTab": {
+    "message": "Apri in una scheda intera"
+  }
+}

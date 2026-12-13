@@ -1,0 +1,11 @@
+{
+  "appName": "SSH-pääte - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH-pääte, CLI ja paikallinen komentotulkki: nopea avoimen lähdekoodin SSH-asiakas, kelluva kupla, jaetut ruudut ja IME.",
+  "actionTitle": "Avaa ShellZero SSH-pääte",
+  "cmdToggle": "Näytä/piilota ShellZero-sivupaneeli",
+  "cmdFloat": "Avaa aina päällimmäinen ShellZero-ikkuna",
+  "ctxBubble": "Kelluva kupla päälle/pois (verkkosivut)",
+  "ctxFloat": "Aina päällimmäinen ikkuna (kaikki sovellukset)",
+  "ctxTab": "Avaa koko välilehdessä"
+}

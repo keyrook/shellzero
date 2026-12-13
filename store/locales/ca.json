@@ -1,0 +1,11 @@
+{
+  "appName": "Terminal SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminal SSH, CLI i shell local: client SSH de codi obert ràpid amb bombolla flotant, panells dividits, fragments i IME.",
+  "actionTitle": "Obre el Terminal SSH ShellZero",
+  "cmdToggle": "Mostra/oculta el panell lateral de ShellZero",
+  "cmdFloat": "Obre la finestra flotant de ShellZero sempre en primer pla",
+  "ctxBubble": "Activa/desactiva la bombolla flotant (pàgines web)",
+  "ctxFloat": "Finestra sempre en primer pla (totes les apps)",
+  "ctxTab": "Obre en una pestanya completa"
+}

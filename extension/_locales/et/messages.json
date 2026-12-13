@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminal - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminal, CLI ja kohalik kest: kiire avatud lähtekoodiga SSH-klient hõljuva mulli, jagatud paanide, lõikude ja IME-ga."
+  },
+  "actionTitle": {
+    "message": "Ava ShellZero SSH Terminal"
+  },
+  "cmdToggle": {
+    "message": "Lülita ShellZero terminali külgpaneel sisse/välja"
+  },
+  "cmdFloat": {
+    "message": "Käivita ShellZero alati pealmine ujuv aken"
+  },
+  "ctxBubble": {
+    "message": "Lülita hõljuv mull sisse/välja (veebilehed)"
+  },
+  "ctxFloat": {
+    "message": "Alati pealmine ujuv aken (kõik rakendused)"
+  },
+  "ctxTab": {
+    "message": "Ava täiskaardil"
+  }
+}

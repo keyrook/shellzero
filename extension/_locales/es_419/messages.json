@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminal SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal SSH, CLI y shell local open source: cliente SSH rápido con burbuja flotante, paneles divididos, snippets, Unicode e IME."
+  },
+  "actionTitle": {
+    "message": "Abrir Terminal SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Abrir o cerrar panel lateral de ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Abrir ventana flotante siempre visible de ShellZero"
+  },
+  "ctxBubble": {
+    "message": "Activar/desactivar burbuja flotante (páginas web)"
+  },
+  "ctxFloat": {
+    "message": "Ventana flotante siempre visible (todas las apps)"
+  },
+  "ctxTab": {
+    "message": "Abrir en pestaña completa"
+  }
+}

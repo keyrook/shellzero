@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH टर्मिनल - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH टर्मिनल, CLI व लोकल शेल: फ्लोटिंग बबल, स्प्लिट पेन, स्निपेट्स, पूर्ण युनिकोड व IME सह वेगवान ओपन-सोर्स SSH क्लायंट."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH टर्मिनल उघडा"
+  },
+  "cmdToggle": {
+    "message": "ShellZero टर्मिनल साइड पॅनेल चालू/बंद करा"
+  },
+  "cmdFloat": {
+    "message": "ShellZero नेहमी वर तरंगणारी विंडो सुरू करा"
+  },
+  "ctxBubble": {
+    "message": "फ्लोटिंग बबल चालू/बंद (वेब पेजेस)"
+  },
+  "ctxFloat": {
+    "message": "नेहमी वर तरंगणारी विंडो (सर्व अ‍ॅप्स)"
+  },
+  "ctxTab": {
+    "message": "पूर्ण टॅबमध्ये उघडा"
+  }
+}

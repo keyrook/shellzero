@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminál - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminál, CLI és helyi shell: gyors, nyílt forráskódú SSH kliens lebegő buborékkal, osztott panelekkel, Unicode és IME-vel.",
+  "actionTitle": "ShellZero SSH Terminál megnyitása",
+  "cmdToggle": "ShellZero terminál oldalsáv ki/be",
+  "cmdFloat": "ShellZero mindig felül lévő lebegő ablak indítása",
+  "ctxBubble": "Lebegő buborék ki/be (weboldalak)",
+  "ctxFloat": "Mindig felül lévő lebegő ablak (minden alkalmazás)",
+  "ctxTab": "Megnyitás teljes lapon"
+}

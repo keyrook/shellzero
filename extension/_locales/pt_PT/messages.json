@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminal SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal SSH, CLI e shell local de código aberto: cliente SSH rápido com bolha flutuante, painéis divididos, snippets e IME."
+  },
+  "actionTitle": {
+    "message": "Abrir Terminal SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Alternar painel lateral do ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Abrir janela flutuante sempre no topo do ShellZero"
+  },
+  "ctxBubble": {
+    "message": "Alternar bolha flutuante (páginas web)"
+  },
+  "ctxFloat": {
+    "message": "Janela sempre no topo (todas as aplicações)"
+  },
+  "ctxTab": {
+    "message": "Abrir num separador completo"
+  }
+}

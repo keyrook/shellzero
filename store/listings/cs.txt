@@ -1,0 +1,28 @@
+ShellZero je rychlý, lehký open-source SSH Terminál, SSH klient a lokální CLI shell, který běží přímo vedle vaší webové práce. Díky nativně rychlému WebAssembly VT enginu a High-DPI vykreslování nabízí emulaci terminálu na úrovni desktopové aplikace bez zbytečností, bez účtu a bez telemetrie.
+
+SKUTEČNÝ LOKÁLNÍ SHELL A SSH KLIENT
+• Připojujte se přímo ke vzdáleným serverům Linux, BSD a v cloudu přes nativní SSH2 s podporou SSH Agent, aliasů z ~/.ssh/config, ProxyJump a ověřování klíčů hostitele TOFU.
+• Spouštějte skutečné lokální relace zsh, bash nebo PowerShell přes odlehčený open-source most shellzero-host (10sekundový průvodce instalací nebo okamžitý lokální režim WebSocket).
+• Připínejte oblíbené servery s vlastními popisky a barevnými štítky a ukončené relace znovu připojte jediným stiskem klávesy Enter.
+• Vyzkoušejte plné vykreslování Unicode okamžitě v režimu offline pískoviště ještě před jakoukoli instalací.
+
+PLOVOUCÍ BUBLINA A PRACOVNÍ PROSTOR VŽDY NAVRCHU
+• Otevřete ShellZero v bočním panelu, na celé kartě, v plovoucím mini okně vždy navrchu nad všemi desktopovými aplikacemi nebo jako volitelnou kruhovou plovoucí bublinu nad libovolnou webovou stránkou.
+• Průsvitná skleněná karta s nastavitelnou neprůhledností (25 %–100 %), rozostřením pozadí, plynulou změnou velikosti ve všech 8 směrech a živým ukazatelem rozměrů.
+• Aktivní relace zsh a SSH plynule běží dál i při přepínání karet.
+
+NAVRŽENO PRO KAŽDÝ JAZYK A IME
+• Od základů navrženo pro českou diakritiku, vietnamské Telex/VNI (shoda NFC a NFD), široké znaky CJK, sekvence Emoji ZWJ, thajské a indické kombinační značky i písma RTL/BiDi bez posunu kurzoru nebo rozpadlých rámečků TUI.
+• Speciální překryvná vrstva pro skládání znaků IME a okamžité přepnutí do režimu RAW pro vim, neovim, tmux, btop a lazygit.
+• Rozhraní lokalizované do 52 jazyků včetně plného rozvržení zprava doleva při zachování příkazů CLI striktně zleva doprava.
+
+PRODUKTIVITA NA ÚROVNI DESKTOPU
+• Vícekartový pracovní prostor s přejmenováním karet dvojklikem a vodorovným či svislým dělením panelů.
+• Správce snippetů a maker s režimem Spustit nebo Vložit na jedno kliknutí a okamžitým vyhledáváním.
+• Kompletní vyhledávání v historii výstupu, otevírání odkazů přes Cmd/Ctrl+klik, vzdálená schránka OSC 52, přetahování cest k souborům s automatickým escapováním pro shell a export protokolu relace v UTF-8 (.txt).
+• Studio přizpůsobení s 10 vyladěnými motivy, vlastními barvami zvýraznění, podporou Nerd Font, styly kurzoru a exportem/importem nastavení v JSON.
+
+SOUKROMÉ, OPEN SOURCE A NAVŽDY ZDARMA
+• Žádné reklamy, žádné sledování, žádná analytika a žádný cloudový účet.
+• Hesla se nikdy neukládají do úložiště; přihlašovací údaje SSH zůstávají výhradně na vašem zařízení.
+• Open-source kód pod licencí MIT auditovaný a publikovaný týmem Keyrook.

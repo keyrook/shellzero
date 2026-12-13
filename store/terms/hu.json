@@ -1,0 +1,18 @@
+{
+  "searchTerms": [
+    "ssh terminál",
+    "ssh kliens",
+    "cli terminál",
+    "helyi shell",
+    "web terminál",
+    "lebegő terminál",
+    "nyílt forrású ssh"
+  ],
+  "captions": [
+    "Valódi SSH Terminál és helyi shell az oldalsávban",
+    "Lebegő mattüveg buborék bármely weboldal felett",
+    "Egykattintásos SSH rögzített szerverekkel és ~/.ssh/config",
+    "Osztott panelek, mentett parancsok és UTF-8 naplóexport",
+    "52 nyelv, 10 téma, Nerd Fonts és teljes IME támogatás"
+  ]
+}

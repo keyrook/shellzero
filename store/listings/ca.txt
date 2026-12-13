@@ -1,0 +1,28 @@
+ShellZero és un Terminal SSH, client SSH i shell local CLI ràpid, lleuger i de codi obert al costat del teu flux web. Basat en un motor VT WebAssembly a velocitat nativa i renderitzador canvas High-DPI, ofereix emulació d'escriptori sense pes superflu, sense compte i sense telemetria.
+
+SHELL LOCAL REAL I CLIENT SSH
+• Connecta't a servidors Linux, BSD i al núvol amb SSH2 natiu, SSH Agent, àlies ~/.ssh/config, ProxyJump i verificació TOFU de la clau d'amfitrió.
+• Executa sessions locals de zsh, bash o PowerShell amb el pont lleuger de codi obert shellzero-host (configuració guiada en 10s o WebSocket local instantani).
+• Fixa els servidors preferits amb etiquetes i marques de color, i reconnecta sessions acabades prement Retorn.
+• Prova la renderització Unicode completa immediatament en mode fora de línia abans d'instal·lar res.
+
+BOMBOLLA FLOTANT I ESPAI SEMPRE EN PRIMER PLA
+• Obre ShellZero al panell lateral, en una pestanya completa, en una minifinestra sempre en primer pla sobre totes les apps o com a bombolla circular sobre qualsevol pàgina web.
+• Targeta de vidre esmerilat real amb opacitat ajustable (25%–100%), desenfocament, redimensionament lliure pels 8 costats/cantonades i lectura de dimensions en directe.
+• Les sessions actives de zsh i SSH continuen vives sense talls quan canvies de pestanya.
+
+DISSENYAT PER A CADA IDIOMA I IME
+• Concebut per a diacrítics vietnamites Telex/VNI (paritat NFC/NFD), caràcters amples CJK, Emoji ZWJ, marques combinatòries tailandeses/índiques i escriptures RTL/BiDi sense desviació del cursor ni vores TUI trencades.
+• Capa IME dedicada i canvi instantani al mode RAW per a vim, neovim, tmux, btop i lazygit.
+• Interfície en 52 idiomes, amb disposició RTL completa mantenint les ordres CLI sempre d'esquerra a dreta.
+
+PRODUCTIVITAT D'ESCRIPTORI
+• Espai multipestanya amb canvi de nom amb doble clic i panells dividits horitzontalment o verticalment.
+• Gestor de fragments i macros amb execució o enganxat en 1 clic i cerca instantània.
+• Cerca a l'historial, obertura d'URL amb Cmd/Ctrl+clic, porta-retalls remot OSC 52, arrossegament de camins escapats per a la shell i exportació de registres UTF-8 (.txt).
+• Estudi de personalització amb 10 temes, colors d'accent, Nerd Font, estils de cursor i exportació/importació JSON.
+
+PRIVAT, DE CODI OBERT I GRATUÏT PER SEMPRE
+• Sense anuncis, sense rastrejadors, sense analítica ni cap compte al núvol.
+• Les contrasenyes mai no es desen; les credencials SSH romanen al teu equip.
+• Codi obert MIT auditat i publicat per Keyrook — ShellZero et dona control total.

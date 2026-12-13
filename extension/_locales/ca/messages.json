@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminal SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal SSH, CLI i shell local: client SSH de codi obert ràpid amb bombolla flotant, panells dividits, fragments i IME."
+  },
+  "actionTitle": {
+    "message": "Obre el Terminal SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Mostra/oculta el panell lateral de ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Obre la finestra flotant de ShellZero sempre en primer pla"
+  },
+  "ctxBubble": {
+    "message": "Activa/desactiva la bombolla flotant (pàgines web)"
+  },
+  "ctxFloat": {
+    "message": "Finestra sempre en primer pla (totes les apps)"
+  },
+  "ctxTab": {
+    "message": "Obre en una pestanya completa"
+  }
+}

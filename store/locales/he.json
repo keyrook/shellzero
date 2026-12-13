@@ -1,0 +1,11 @@
+{
+  "appName": "טרמינל SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "טרמינל SSH, CLI ומעטפת מקומית: לקוח SSH מהיר בקוד פתוח עם בועה צפה, פיצול חלוניות, מקטעים ותמיכה מלאה ב-Unicode ו-IME.",
+  "actionTitle": "פתיחת טרמינל SSH של ShellZero",
+  "cmdToggle": "הפעלה/כיבוי של חלונית הצד של טרמינל ShellZero",
+  "cmdFloat": "פתיחת חלון צף של ShellZero תמיד מעל הכול",
+  "ctxBubble": "הפעלה/כיבוי של בועה צפה (דפי אינטרנט)",
+  "ctxFloat": "חלון צף תמיד מעל הכול (כל היישומים)",
+  "ctxTab": "פתיחה בכרטיסייה מלאה"
+}

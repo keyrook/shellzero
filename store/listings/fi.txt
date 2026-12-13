@@ -1,0 +1,28 @@
+ShellZero on nopea, kevyt avoimen lähdekoodin SSH-pääte, SSH-asiakas ja paikallinen CLI-pääte suoraan verkkotyönkulkusi rinnalle. WebAssembly VT -moottori ja High-DPI-piirto tuovat työpöytätason emuloinnin ilman raskautta, tilipakkoa ja telemetriaa.
+
+OIKEA PAIKALLINEN KOMENTOTULKKI JA SSH-ASIAKAS
+• Yhdistä Linux-, BSD- ja pilvipalvelimiin natiivilla SSH2:lla tukien SSH Agentia, ~/.ssh/config-aliaksia, ProxyJumpia ja TOFU-varmennusta.
+• Suorita paikallisia zsh-, bash- ja PowerShell-istuntoja kevyen avoimen shellzero-host-sillan kautta (10 sekunnin asennus tai paikallinen WebSocket-tila).
+• Kiinnitä suosikkipalvelimet nimillä ja väritunnisteilla ja yhdistä päättyneet istunnot uudelleen yhdellä Enter-painalluksella.
+• Kokeile täyttä Unicode-hahmonnusta heti offline-testitilassa ennen asennusta.
+
+KELLUVA KUPLA JA AINA PÄÄLLIMMÄINEN TYÖTILA
+• Avaa ShellZero sivupaneelissa, koko välilehdessä, aina päällimmäisessä kelluvassa mini-ikkunassa sovellusten päällä tai pyöreänä kuplana millä tahansa verkkosivulla.
+• Huurrelasinen kelluva kortti: säädettävä peittävyys (25%–100%), lasin sumennus, vapaa koon muuttaminen 8 suunnasta ja reaaliaikainen mittojen näyttö.
+• Aktiiviset zsh- ja SSH-istunnot pysyvät käynnissä saumattomasti välilehtiä vaihdettaessa.
+
+RAKENNETTU KAIKILLE KIELILLE JA IME-SYÖTÖLLE
+• Suunniteltu alusta alkaen vietnamilaisten Telex/VNI-tarkkeiden (NFC/NFD), leveiden CJK-merkkien, Emoji ZWJ -sarjojen, thaimaalaisten/intialaisten yhdistelmämerkkien ja RTL/BiDi-kirjoitusten tarkkaan esitykseen ilman kohdistimen liukumista tai rikkoontuvia TUI-reunoja.
+• Oma IME-syöttökerros ja välitön RAW-tila vim-, neovim-, tmux-, btop- ja lazygit-käyttöön.
+• Käyttöliittymä 52 kielellä, mukaan lukien täysi RTL-asettelu CLI-komentojen pysyessä vasemmalta oikealle.
+
+TYÖPÖYTÄTASON TUOTTAVUUS
+• Monivälilehtinen työtila, kaksoisnapsautuksella nimettävät välilehdet sekä vaaka- ja pystyjaetut ruudut.
+• Katkelmien ja makrojen hallinta 1 klikkauksen suoritus- tai liittämistilalla ja välittömällä haulla.
+• Vierityshistorian haku, URL-avaus Cmd/Ctrl+napsautuksella, OSC 52 -etäleikepöytä, vedä ja pudota -tiedostopolkujen lainaus sekä UTF-8-lokivienti (.txt).
+• Mukautusstudio: 10 teemaa, omat korostusvärit, Nerd Font -tuki, kohdistintyylit ja JSON-vienti/-tuonti.
+
+YKSITYINEN, AVOIN LÄHDEKOODI JA IKUISESTI ILMAINEN
+• Ei mainoksia, ei seurantaa, ei analytiikkaa eikä pilvitiliä.
+• Salasanoja ei koskaan tallenneta; SSH-tunnistetiedot pysyvät omalla koneellasi.
+• Keyrook-tiimin tarkastama ja julkaisema MIT-lisensoitu avoin lähdekoodi — ShellZero pysyy hallinnassasi.

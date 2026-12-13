@@ -27,6 +27,7 @@
         "terminal.html",
         "styles.css",
         "src/*",
+        "src/locales/*",
         "wasm/*",
         "icons/*"
       ],

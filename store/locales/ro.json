@@ -1,0 +1,11 @@
+{
+  "appName": "Terminal SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminal SSH, CLI și shell local: client SSH open-source rapid cu bulă plutitoare, panouri divizate, fragmente, Unicode și IME.",
+  "actionTitle": "Deschide Terminal SSH ShellZero",
+  "cmdToggle": "Comută panoul lateral ShellZero",
+  "cmdFloat": "Lansează fereastra plutitoare ShellZero mereu deasupra",
+  "ctxBubble": "Comută bula plutitoare (pagini web)",
+  "ctxFloat": "Fereastră mereu deasupra (toate aplicațiile)",
+  "ctxTab": "Deschide într-o filă completă"
+}

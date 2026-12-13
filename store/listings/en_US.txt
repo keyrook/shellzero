@@ -1,0 +1,28 @@
+ShellZero is a fast, lightweight, open-source SSH Terminal, SSH client and local CLI shell that runs right beside your web workflow. Built on a native-speed WebAssembly VT engine and High-DPI canvas renderer, it delivers desktop-grade terminal emulation with zero bloat, zero account lock-in and zero telemetry.
+
+REAL LOCAL SHELL & SSH CLIENT
+• Connect directly to remote Linux, BSD and cloud servers over native SSH2 with SSH Agent, ~/.ssh/config aliases, ProxyJump and TOFU host-key verification.
+• Run real local zsh, bash or PowerShell sessions via the lightweight open-source shellzero-host bridge (guided 10-second setup or instant loopback WebSocket mode).
+• Pin favorite servers with custom labels and color tags, and reconnect ended sessions in place with a single press of Enter.
+• Try full Unicode rendering immediately in Offline Playground mode before installing anything.
+
+FLOATING BUBBLE & ALWAYS-ON-TOP WORKSPACE
+• Open in Side Panel, Full Tab, an Always-on-Top floating mini window above all desktop apps, or an optional circular Floating Bubble over any web page.
+• True frosted-glass floating card with adjustable opacity (25%–100%), glass blur, 8-direction border & corner free resize and live dimension readout.
+• Live zsh and SSH sessions stay active seamlessly when switching tabs.
+
+BUILT FOR EVERY LANGUAGE & IME
+• Engineered from day one for CJK wide characters, Emoji ZWJ sequences, Latin & diacritic scripts, Indic/Thai combining marks and RTL/BiDi text without cursor drift or broken TUI borders.
+• Dedicated IME compose overlay (CJK, Latin accents, Telex/VNI) plus instant RAW mode toggle for vim, neovim, tmux, btop and lazygit.
+• Interface localized in 52 languages, including full right-to-left layout while keeping CLI commands strictly left-to-right.
+
+DESKTOP-GRADE PRODUCTIVITY
+• Multi-tab workspace with double-click inline tab rename and horizontal or vertical split panes.
+• Snippets & Macros manager with 1-click Run or Paste mode and instant search.
+• Full scrollback search, Cmd/Ctrl+Click URL opening, OSC 52 remote clipboard, drag-and-drop shell-quoted file paths and UTF-8 session log export (.txt).
+• Customize Studio with 10 curated themes, custom accent colors, Nerd Font support, cursor styles and JSON settings export/import.
+
+PRIVATE, OPEN SOURCE & FREE FOREVER
+• No ads, no trackers, no analytics and no cloud account required.
+• Passwords are never saved to storage; SSH credentials stay on your own machine.
+• MIT open-source code audited and published by Keyrook.

@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Терминал - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Терминал, CLI и локален shell: бърз open-source SSH клиент с плаващ балон, разделени панели, фрагменти, Unicode и IME.",
+  "actionTitle": "Отвори SSH Терминал ShellZero",
+  "cmdToggle": "Превключи страничния панел на ShellZero",
+  "cmdFloat": "Стартирай плаващия прозорец ShellZero винаги отгоре",
+  "ctxBubble": "Превключи плаващия балон (уеб страници)",
+  "ctxFloat": "Плаващ прозорец винаги отгоре (всички приложения)",
+  "ctxTab": "Отвори в пълен раздел"
+}

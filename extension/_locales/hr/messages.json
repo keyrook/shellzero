@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminal SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal SSH, CLI i lokalni shell: brz open-source SSH klijent s plutajućim oblačićem, podjelom okna, isječcima, Unicode i IME."
+  },
+  "actionTitle": {
+    "message": "Otvori Terminal SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Uključi/isključi bočnu ploču terminala ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Pokreni plutajući prozor ShellZero uvijek na vrhu"
+  },
+  "ctxBubble": {
+    "message": "Uključi/isključi plutajući oblačić (web stranice)"
+  },
+  "ctxFloat": {
+    "message": "Plutajući prozor uvijek na vrhu (sve aplikacije)"
+  },
+  "ctxTab": {
+    "message": "Otvori na punoj kartici"
+  }
+}

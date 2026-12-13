@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Keyrook izstrādātā ShellZero pirmais laidiens: ātrs atvērtā koda SSH Terminālis, SSH klients un lokālā CLI čaula ar WebAssembly VT emulāciju, matēta stikla peldošo burbuli, minilogu vienmēr virspusē, dalītiem paneļiem, piespraustiem serveriem, fragmentiem un makrosiem, UTF-8 sesijas žurnāla eksportu, 10 tēmām un 52 saskarnes valodām ar pilnu Unicode un IME atbalstu."
+}

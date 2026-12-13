@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH ಟರ್ಮಿನಲ್ - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH ಟರ್ಮಿನಲ್, CLI & ಲೋಕಲ್ ಶೆಲ್: ಫ್ಲೋಟಿಂಗ್ ಬಬಲ್, ಸ್ಪ್ಲಿಟ್ ಪೇನ್, ಸ್ನಿಪ್ಪೆಟ್ಸ್ & ಪೂರ್ಣ IME ಹೊಂದಿರುವ ಓಪನ್-ಸೋರ್ಸ್ SSH ಕ್ಲೈಂಟ್."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH ಟರ್ಮಿನಲ್ ತೆರೆಯಿರಿ"
+  },
+  "cmdToggle": {
+    "message": "ShellZero ಟರ್ಮಿನಲ್ ಸೈಡ್ ಪ್ಯಾನೆಲ್ ಟಾಗಲ್ ಮಾಡಿ"
+  },
+  "cmdFloat": {
+    "message": "ShellZero ಯಾವಾಗಲೂ ಮೇಲೆ ತೇಲುವ ವಿಂಡೋ ಪ್ರಾರಂಭಿಸಿ"
+  },
+  "ctxBubble": {
+    "message": "ಫ್ಲೋಟಿಂಗ್ ಬಬಲ್ ಟಾಗಲ್ (ವೆಬ್ ಪುಟಗಳು)"
+  },
+  "ctxFloat": {
+    "message": "ಯಾವಾಗಲೂ ಮೇಲೆ ತೇಲುವ ವಿಂಡೋ (ಎಲ್ಲಾ ಆ್ಯಪ್‌ಗಳು)"
+  },
+  "ctxTab": {
+    "message": "ಪೂರ್ಣ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ"
+  }
+}

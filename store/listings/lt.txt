@@ -1,0 +1,28 @@
+ShellZero yra greitas, lengvas atvirojo kodo SSH Terminalas, SSH klientas ir vietinis CLI apvalkalas, veikiantis šalia jūsų žiniatinklio darbo eigos. Sukurtas naudojant natyvinio greičio WebAssembly VT variklį ir High-DPI drobės atvaizdavimą, jis užtikrina darbalaukio lygio terminalo emuliaciją be perteklinės apkrovos, be privalomos paskyros ir be telemetrijos.
+
+TIKRAS VIETINIS APVALKALAS IR SSH KLIENTAS
+• Prisijunkite tiesiogiai prie nuotolinių Linux, BSD ir debesijos serverių per natyvinį SSH2 su SSH Agent, ~/.ssh/config slapyvardžių, ProxyJump ir TOFU hosto rakto patvirtinimo palaikymu.
+• Paleiskite vietinius zsh, bash arba PowerShell seansus per lengvą atvirojo kodo tiltą shellzero-host (10 s sąranka arba momentinis WebSocket).
+• Prisekite mėgstamus serverius su pasirinktinėmis etiketėmis bei spalvomis ir atkurkite pasibaigusius seansus vietoje vienu Enter paspaudimu.
+• Iškart išbandykite visavertį Unicode atvaizdavimą bandymų aplinkoje be ryšio dar nieko nediegdami.
+
+PLAUKIOJANTIS BURBULAS IR DARBO ERDVĖ VISADA VIRŠUJE
+• Atidarykite ShellZero šoniniame skydelyje, visame skirtuke, mini lange virš visų programų arba kaip apvalų plaukiojantį burbulą virš tinklalapių.
+• Tikra matinio stiklo kortelė su reguliuojamu nepermatomumu (25%–100%), suliejimu, laisvu dydžio keitimu iš visų 8 pusių ir gyvu matmenų rodymu.
+• Aktyvūs zsh ir SSH seansai sklandžiai veikia toliau perjungiant skirtukus.
+
+SUKURTA KIEKVIENAI KALBAI IR IME
+• Nuo pirmos dienos suprojektuota diakritiniams ženklams, platiems CJK simboliams, Emoji ZWJ sekoms, jungiamiesiems ženklams ir RTL/BiDi raštams be žymeklio poslinkio ar suirusių TUI rėmelių.
+• Atskiras IME įvesties sluoksnis ir momentinis perjungimas į RAW režimą darbui su vim, neovim, tmux, btop ir lazygit.
+• Sąsaja išversta į 52 kalbas, įskaitant visavertį išdėstymą iš dešinės į kairę (RTL), tuo pat metu CLI komandas griežtai išlaikant iš kairės į dešinę.
+
+DARBALAUKIO LYGIO PRODUKTYVUMAS
+• Kelių skirtukų darbo erdvė su pervadinimu dukart spustelėjus bei horizontaliai arba vertikaliai padalintomis sritimis.
+• Ruošinių ir makrokomandų tvarkyklė su vykdymu arba įklijavimu 1 paspaudimu ir greita paieška.
+• Paieška išvesties istorijoje, URL su Cmd/Ctrl+spustelėjimu, nuotolinė iškarpinė OSC 52, failų kelių numetimas su kabutėmis ir žurnalo eksportas į UTF-8 (.txt).
+• Tinkinimo studija su 10 atrinktų temų, pasirinktinėmis akcento spalvomis, Nerd Font palaikymu, žymeklio stiliais ir JSON nustatymų eksportu/importu.
+
+PRIVATU, ATVIROJO KODO IR NEMOKAMA VISADA
+• Jokių reklamų, jokio sekimo, jokios analitikos ir nereikia jokios debesijos paskyros.
+• Slaptažodžiai niekada neišsaugomi; jūsų SSH raktai ir prisijungimo duomenys lieka tik jūsų kompiuteryje.
+• Atvirojo kodo ShellZero su MIT licencija, patikrintas ir paskelbtas Keyrook komandos.

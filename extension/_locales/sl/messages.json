@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminal - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminal, CLI in lokalna lupina: hiter odprtokodni odjemalec SSH z lebdečim mehurčkom, deljenimi podokni, izrezki in IME."
+  },
+  "actionTitle": {
+    "message": "Odpri ShellZero SSH Terminal"
+  },
+  "cmdToggle": {
+    "message": "Preklopi stransko ploščo terminala ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Zaženi lebdeče okno ShellZero vedno na vrhu"
+  },
+  "ctxBubble": {
+    "message": "Preklopi lebdeči mehurček (spletne strani)"
+  },
+  "ctxFloat": {
+    "message": "Lebdeče okno vedno na vrhu (vsi programi)"
+  },
+  "ctxTab": {
+    "message": "Odpri v polnem zavihku"
+  }
+}

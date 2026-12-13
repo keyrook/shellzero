@@ -1,0 +1,28 @@
+ShellZero là Terminal SSH, SSH client và shell CLI cục bộ nhanh, nhẹ, mã nguồn mở ngay cạnh quy trình làm việc web của bạn. Chạy trên lõi VT WebAssembly tốc độ gốc và trình dựng canvas High-DPI, tiện ích mang lại trải nghiệm dòng lệnh chuẩn desktop: không cồng kềnh, không ép tài khoản, không đo lường.
+
+SHELL CỤC BỘ & SSH CLIENT THỰC THỤ
+• Kết nối trực tiếp máy chủ Linux, BSD và đám mây qua SSH2 chuẩn với SSH Agent, bí danh ~/.ssh/config, ProxyJump và xác minh khoá TOFU.
+• Chạy phiên zsh, bash hoặc PowerShell thật qua cầu nối mã nguồn mở shellzero-host (cài hướng dẫn 10 giây hoặc WebSocket cục bộ tức thì).
+• Ghim máy chủ hay dùng với nhãn và thẻ màu riêng; kết nối lại phiên đã kết thúc tại chỗ chỉ bằng một phím Enter.
+• Thử hiển thị Unicode đầy đủ ngay trong chế độ Offline Playground trước khi cài đặt bất kỳ thành phần nào.
+
+BONG BÓNG NỔI & CỬA SỔ LUÔN TRÊN CÙNG
+• Mở ở Bảng bên, Tab toàn màn hình, Cửa sổ nổi luôn trên cùng đè mọi ứng dụng, hoặc Bong bóng nổi hình tròn trên bất kỳ trang web nào.
+• Thẻ kính mờ chân thực với độ trong suốt (25%–100%), độ mờ nền, kéo đổi cỡ tự do 8 cạnh và góc kèm chỉ số kích thước trực tiếp.
+• Các phiên zsh và SSH đang chạy giữ nguyên liền mạch khi bạn chuyển tab.
+
+THIẾT KẾ CHO MỌI NGÔN NGỮ & IME
+• Tối ưu từ đầu cho tiếng Việt Telex/VNI (đồng nhất NFC & NFD), ký tự rộng CJK, Emoji ZWJ, dấu ghép Thái/Ấn Độ và chữ RTL/BiDi mà không lệch con trỏ hay vỡ khung TUI.
+• Lớp phủ soạn thảo IME riêng kèm công tắc chuyển tức thì sang RAW cho vim, neovim, tmux, btop và lazygit.
+• Giao diện ShellZero bản địa hoá 52 ngôn ngữ, gồm bố cục RTL toàn diện nhưng luôn giữ lệnh CLI chuẩn trái-sang-phải.
+
+HIỆU SUẤT CHUẨN DESKTOP
+• Đa tab hỗ trợ nhấp đúp đổi tên trực tiếp và chia khung màn hình ngang hoặc dọc.
+• Quản lý Lệnh lưu sẵn (Snippets & Macros) với chế độ Chạy hoặc Điền 1 chạm và tìm kiếm tức thì.
+• Tìm kiếm toàn bộ lịch sử cuộn, Cmd/Ctrl+Click mở URL, clipboard từ xa OSC 52, kéo thả đường dẫn tệp bọc nháy shell và xuất nhật ký UTF-8 (.txt).
+• Tuỳ biến với 10 bảng màu chọn lọc, màu nhấn riêng, hỗ trợ Nerd Font, kiểu con trỏ và xuất/nhập cấu hình JSON.
+
+RIÊNG TƯ, MÃ NGUỒN MỞ & MIỄN PHÍ MÃI MÃI
+• Không quảng cáo, không trình theo dõi, không phân tích hành vi và không cần tài khoản đám mây.
+• Mật khẩu không bao giờ được lưu; mọi khoá và thông tin xác thực SSH luôn nằm trên máy của bạn.
+• Mã nguồn mở MIT của ShellZero được kiểm định và phát hành bởi Keyrook.

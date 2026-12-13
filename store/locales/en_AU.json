@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminal - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminal, CLI & local shell: fast open-source SSH client with floating bubble, split panes, snippets, full Unicode & IME.",
+  "actionTitle": "Open ShellZero SSH Terminal",
+  "cmdToggle": "Toggle ShellZero Terminal Side Panel",
+  "cmdFloat": "Launch ShellZero Always-on-Top Floating Window",
+  "ctxBubble": "Toggle Floating Bubble (Web Pages)",
+  "ctxFloat": "Float Always-on-Top Window (All Apps)",
+  "ctxTab": "Open in Full Tab"
+}

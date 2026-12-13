@@ -1,0 +1,28 @@
+ShellZero adalah Terminal SSH, klien SSH, dan shell CLI lokal yang cepat, ringan, dan sumber terbuka tepat di samping alur kerja web Anda. Dibangun dengan mesin VT WebAssembly berkecepatan asli dan perender kanvas High-DPI, alat ini menghadirkan emulasi terminal kelas desktop tanpa beban berlebih, tanpa akun, dan tanpa telemetri.
+
+SHELL LOKAL & KLIEN SSH ASLI
+• Hubungkan langsung ke server Linux, BSD, dan cloud melalui SSH2 asli dengan SSH Agent, alias ~/.ssh/config, ProxyJump, dan verifikasi kunci host TOFU.
+• Jalankan sesi zsh, bash, atau PowerShell nyata lewat bridge sumber terbuka shellzero-host (penyiapan terpandu 10 detik atau mode WebSocket loopback instan).
+• Sematkan server favorit dengan label dan tag warna kustom, lalu sambungkan ulang sesi yang berakhir di tempat cukup dengan menekan Enter.
+• Coba perenderan Unicode lengkap secara langsung di mode Playground Offline sebelum menginstal apa pun.
+
+GELEMBUNG MENGAMBANG & RUANG KERJA SELALU DI ATAS
+• Buka di Panel Samping, Tab Penuh, jendela mini Selalu di Atas di atas semua aplikasi desktop, atau Gelembung Mengambang bulat opsional di halaman web mana saja.
+• Kartu kaca buram asli dengan opasitas yang dapat diatur (25%–100%), buram kaca, ubah ukuran bebas 8 sisi dan sudut, serta tampilan dimensi langsung.
+• Sesi zsh dan SSH aktif tetap berjalan mulus saat Anda berpindah tab.
+
+DIRANCANG UNTUK SETIAP BAHASA & IME
+• Dioptimalkan sejak awal untuk diakritik Telex/VNI Vietnam (setara NFC & NFD), karakter lebar CJK, Emoji ZWJ, tanda gabung Thai/Indik, serta skrip RTL/BiDi tanpa geser kursor atau garis TUI pecah.
+• Overlay komposisi IME khusus plus tombol instan ke mode RAW untuk vim, neovim, tmux, btop, dan lazygit.
+• Antarmuka ShellZero tersedia dalam 52 bahasa, termasuk tata letak penuh kanan-ke-kiri (RTL) sembari menjaga perintah CLI tetap kiri-ke-kanan.
+
+PRODUKTIVITAS KELAS DESKTOP
+• Ruang kerja multi-tab dengan ganti nama tab lewat klik ganda serta bagi panel horizontal maupun vertikal.
+• Pengelola Cuplikan & Makro (Snippets) dengan mode Jalankan atau Tempel 1-klik dan pencarian instan.
+• Pencarian scrollback lengkap, Cmd/Ctrl+Klik buka URL, clipboard jarak jauh OSC 52, seret-lepas jalur file dengan kutipan shell, dan ekspor log sesi UTF-8 (.txt).
+• Studio Kustomisasi dengan 10 tema pilihan, warna aksen kustom, dukungan Nerd Font, gaya kursor, dan ekspor/impor pengaturan JSON.
+
+PRIVAT, SUMBER TERBUKA & GRATIS SELAMANYA
+• Tanpa iklan, tanpa pelacak, tanpa analitik, dan tanpa akun cloud.
+• Kata sandi tidak pernah disimpan; kredensial SSH tetap aman di perangkat Anda sendiri.
+• Kode sumber terbuka MIT untuk ShellZero diaudit dan diterbitkan oleh Keyrook.

@@ -1,0 +1,28 @@
+ShellZero je rýchly, ľahký open-source SSH Terminál, SSH klient a lokálny CLI shell, ktorý beží priamo vedľa vašej webovej práce. Vďaka natívne rýchlemu WebAssembly VT jadru a High-DPI vykresľovaniu ponúka emuláciu terminálu na úrovni desktopovej aplikácie bez balastu, bez viazanosti na účet a bez telemetrie.
+
+SKUTOČNÝ LOKÁLNY SHELL A SSH KLIENT
+• Pripájajte sa priamo k vzdialeným serverom Linux, BSD a v cloude cez natívny SSH2 s podporou SSH Agent, aliasov z ~/.ssh/config, ProxyJump a overovania kľúčov hostiteľa TOFU.
+• Spúšťajte skutočné lokálne relácie zsh, bash alebo PowerShell cez ľahký open-source most shellzero-host (10-sekundový sprievodca inštaláciou alebo okamžitý lokálny režim WebSocket).
+• Pripínajte obľúbené servery s vlastnými popiskami a farebnými štítkami a ukončené relácie znova pripojte jediným stlačením klávesu Enter.
+• Vyskúšajte plné vykresľovanie Unicode okamžite v režime offline ihriska ešte pred akoukoľvek inštaláciou.
+
+PLÁVAJÚCA BUBLINA A PRACOVNÝ PRIESTOR VŽDY NAVRCHU
+• Otvorte ShellZero v bočnom paneli, na celej karte, v plávajúcom mini okne vždy navrchu nad všetkými desktopovými aplikáciami alebo ako voliteľnú kruhovú plávajúcu bublinu nad akoukoľvek webovou stránkou.
+• Matná sklenená karta s nastaviteľnou nepriehľadnosťou (25 % – 100 %), rozostrením pozadia, voľnou zmenou veľkosti v 8 smeroch a živým zobrazením rozmerov.
+• Aktívne relácie zsh a SSH plynulo bežia ďalej aj pri prepínaní kariet.
+
+VYTVORENÉ PRE KAŽDÝ JAZYK A IME
+• Od prvého dňa navrhnuté pre slovenskú diakritiku, vietnamské Telex/VNI (zhoda NFC aj NFD), široké znaky CJK, sekvencie Emoji ZWJ, thajské a indické kombinačné značky aj písma RTL/BiDi bez posunu kurzora či rozpadnutých rámčekov TUI.
+• Vyhradená vrstva na skladanie znakov IME a okamžité prepnutie do režimu RAW pre vim, neovim, tmux, btop a lazygit.
+• Rozhranie lokalizované do 52 jazykov vrátane plného rozloženia sprava doľava pri zachovaní príkazov CLI striktne zľava doprava.
+
+PRODUKTIVITA NA ÚROVNI DESKTOPU
+• Viackartový pracovný priestor s premenovaním kariet dvojklikom a vodorovným alebo zvislým rozdelením panelov.
+• Správca úryvkov a makier s režimom Spustiť alebo Vložiť na jedno kliknutie a okamžitým vyhľadávaním.
+• Úplné vyhľadávanie v histórii výstupu, otváranie odkazov cez Cmd/Ctrl+klik, vzdialená schránka OSC 52, presúvanie ciest k súborom s automatickým escapovaním pre shell a export protokolu relácie v UTF-8 (.txt).
+• Štúdio prispôsobenia s 10 vyladenými témami, vlastnými farbami zvýraznenia, podporou Nerd Font, štýlmi kurzora a exportom/importom nastavení v JSON.
+
+SÚKROMNÉ, OPEN SOURCE A NAVŽDY ZADARMO
+• Žiadne reklamy, žiadne sledovanie, žiadna analytika a žiadny cloudový účet.
+• Heslá sa nikdy neukladajú do úložiska; prihlasovacie údaje SSH zostávajú výlučne na vašom počítači.
+• Open-source kód ShellZero pod licenciou MIT auditovaný a publikovaný tímom Keyrook.

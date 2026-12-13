@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminalas - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminalas, CLI ir vietinis apvalkalas: atvirojo kodo SSH klientas su plaukiojančiu burbulu, sričių padalijimu ir IME.",
+  "actionTitle": "Atidaryti ShellZero SSH Terminalą",
+  "cmdToggle": "Perjungti ShellZero terminalo šoninį skydelį",
+  "cmdFloat": "Paleisti ShellZero plaukiojantį langą visada viršuje",
+  "ctxBubble": "Perjungti plaukiojantį burbulą (tinklalapiuose)",
+  "ctxFloat": "Plaukiojantis langas visada viršuje (visos programos)",
+  "ctxTab": "Atidaryti visame skirtuke"
+}

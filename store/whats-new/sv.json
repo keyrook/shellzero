@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Första versionen av ShellZero av Keyrook: snabb SSH-terminal med öppen källkod, SSH-klient och lokalt CLI-skal med WebAssembly VT-emulering, frostat svävande glasbubbla, minifönster alltid överst, delade paneler, fästa servrar, snuttar och makron, UTF-8-loggexport, 10 teman och 52 gränssnittsspråk med fullt Unicode- och IME-stöd."
+}

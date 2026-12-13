@@ -1,0 +1,28 @@
+ShellZero is een snelle, lichte open-source SSH-terminal, SSH-client en lokale CLI-terminal direct naast je webworkflow. Met een WebAssembly VT-engine op native snelheid en High-DPI canvas-renderer krijg je desktopwaardige terminalemulatie zonder ballast, zonder account en zonder telemetrie.
+
+ECHTE LOKALE SHELL EN SSH-CLIENT
+• Verbind rechtstreeks met Linux-, BSD- en cloudservers via native SSH2 met SSH Agent, ~/.ssh/config-aliassen, ProxyJump en TOFU-hostsleutelverificatie.
+• Draai echte lokale zsh-, bash- of PowerShell-sessies via de lichte open-source shellzero-host-bridge (10-secondeninstallatie of directe lokale WebSocket).
+• Zet favoriete servers vast met labels en kleurtags en herverbind beëindigde sessies ter plekke met één druk op Enter.
+• Test volledige Unicode-weergave direct in de offline playground zonder iets te installeren.
+
+ZWEVENDE BUBBEL EN ALTIJD-OP-VOORGROND-WERKRUIMTE
+• Open ShellZero in het zijpaneel, een volledig tabblad, een zwevend minivenster altijd boven alle desktop-apps of als ronde zwevende bubbel boven elke webpagina.
+• Echte matglazen kaart met instelbare dekking (25%–100%), glasvervaging, vrij schalen aan alle 8 randen en hoeken en live maataanduiding.
+• Actieve zsh- en SSH-sessies blijven naadloos doorlopen wanneer je van tabblad wisselt.
+
+GEBOUWD VOOR ELKE TAAL EN IME
+• Ontworpen voor Vietnamese Telex/VNI-diakritische tekens (NFC/NFD-pariteit), brede CJK-tekens, Emoji ZWJ-reeksen, Thaise/Indische combinatietekens en RTL/BiDi-schriften zonder cursorverschuiving of gebroken TUI-randen.
+• Speciale IME-overlay plus directe omschakeling naar RAW-modus voor vim, neovim, tmux, btop en lazygit.
+• Interface in 52 talen, inclusief volledige RTL-indeling waarbij CLI-opdrachten strikt van links naar rechts blijven.
+
+DESKTOPWAARDIGE PRODUCTIVITEIT
+• Meerdere tabbladen met hernoemen via dubbelklik en horizontaal of verticaal gesplitste deelvensters.
+• Beheer voor snippets en macro's met 1-klik uitvoeren of plakken en direct zoeken.
+• Zoeken in de scrollgeschiedenis, URL's openen met Cmd/Ctrl+klik, OSC 52 extern klembord, verslepen van shell-gequote bestandspaden en UTF-8 sessielogboekexport (.txt).
+• Aanpasstudio met 10 thema's, eigen accentkleuren, Nerd Font-ondersteuning, cursorstijlen en JSON-export/-import.
+
+PRIVÉ, OPEN SOURCE EN VOOR ALTIJD GRATIS
+• Geen advertenties, geen trackers, geen statistieken en geen cloudaccount nodig.
+• Wachtwoorden worden nooit opgeslagen; SSH-inloggegevens blijven op je eigen apparaat.
+• MIT open-sourcecode gecontroleerd en uitgegeven door Keyrook — met ShellZero houd je volledige controle.

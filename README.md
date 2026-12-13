@@ -6,7 +6,7 @@
 
 - **Fast and compact:** Powered by official prebuilt `libghostty-vt` 1.1.0 (MIT — 855 KB WASM for browser extension, native static C ABI for mobile) and a shared Go core (`libshellzero.a` ~2.2 MB, `shellzero-host` ~7.2 MB). Zero `node_modules`, zero WebView bloat.
 - **Desktop-grade CLI compatibility:** Full VT100/xterm-256color/TrueColor emulation for `tmux`, `vim`/`neovim`, `btop`, `lazygit`, and AI coding CLIs. Supports native SSH2, `~/.ssh/config`, TOFU host-key verification, and real local PTYs.
-- **Correct multilingual text & IME:** Built from day one for Vietnamese (NFC & NFD diacritics, Telex/VNI pre-edit overlay), CJK wide characters, Emoji ZWJ sequences, Thai/Devanagari combining marks, and BiDi/RTL shaping (Arabic/Hebrew) without cursor drift or broken TUI borders.
+- **Correct multilingual text & IME:** Built from day one for CJK wide characters, Emoji ZWJ sequences, Latin & diacritic scripts (including NFC/NFD parity and Telex/VNI), Indic/Thai combining marks, and BiDi/RTL shaping (Arabic, Persian, Hebrew) without cursor drift or broken TUI borders.
 
 ## Repository Layout
 
@@ -36,10 +36,12 @@
 ./.tmp/shellzero-host --ws 127.0.0.1:47321
 #    Paste the printed ws://127.0.0.1:47321/ws?token=... URL into "Offline -> Host Bridge".
 
-# 4. Package Store-ready archives (~340 KB compressed):
+# 4. Package Store-ready archives & assemble 55-locale Store Submission Kit:
 ./scripts/package-extension.sh
+node scripts/store-kit.mjs
 #    -> dist/shellzero-chrome-edge-0.1.0.zip (Chrome Web Store / Edge Add-ons)
 #    -> dist/shellzero-firefox-0.1.0.xpi     (Firefox Add-ons / AMO)
+#    -> release/store-kit-0.1.0/index.html   (1-click copy station for 55 locales + Privacy)
 
 # 5. Cross-build shellzero-host for macOS, Linux, and Windows:
 ./scripts/build-hosts.sh
@@ -63,7 +65,7 @@
 - **Snippets & Macros (`Cmd+Shift+S` / `Ctrl+Shift+S`)**: Save reusable commands with 1-click **Run ↵** or **Paste** mode, instant search filter, and JSON Export/Import
 - **Pinned SSH Servers**: Pin favorite SSH hosts with custom labels and color tags (`Green` / `Cyan` / `Amber` / `Red` / `Purple`), 1-click pin from Quick Reconnect, zero password storage
 - **Export Session Log (`.txt`)**: Save the entire scrollback + active screen output as UTF-8 `.txt` from `⋯` menu
-- **Customize ShellZero Studio (`⋯ → Customize & Settings…`)**: 3-tab live customizer (`Appearance` / `Terminal` / `Floating`) with **14 UI languages** (`Auto (Browser)` + English, Tiếng Việt, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Русский, Bahasa Indonesia, ไทย, العربية with full **RTL layout** while keeping terminal grids/commands strictly LTR + Chrome/Edge/Firefox `_locales` Store localization), 10 curated color palettes (Keyrook Night, Keyrook Paper, Dark, Tokyo Night, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark, Solarized Dark, Light), Keyrook crayon & custom accent swatches + picker, Nerd Font / monospace picker with live multilingual preview, font size / line height / padding sliders, cursor style (`Block` / `Bar` / `Underline`) & blink toggle, Copy-on-Select, default IME/RAW mode, OSC 52 remote clipboard, floating glass opacity & blur, orb/card size presets & custom W×H, and JSON Export / Import / Reset
+- **Customize ShellZero Studio (`⋯ → Customize & Settings…`)**: 3-tab live customizer (`Appearance` / `Terminal` / `Floating`) with **52 UI languages (55 Store locales — 100% Chrome Web Store coverage)** including lazy-loaded per-locale dictionaries, full **RTL layout (`ar`, `fa`, `he`)** while keeping CLI grids strictly LTR, 10 curated color palettes (Keyrook Night, Keyrook Paper, Dark, Tokyo Night, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark, Solarized Dark, Light), Keyrook crayon & custom accent swatches + picker, Nerd Font / monospace picker with live multilingual preview, font size / line height / padding sliders, cursor style (`Block` / `Bar` / `Underline`) & blink toggle, Copy-on-Select, default IME/RAW mode, OSC 52 remote clipboard, floating glass opacity & blur, orb/card size presets & custom W×H, and JSON Export / Import / Reset
 
 ## License
 

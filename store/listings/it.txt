@@ -1,0 +1,28 @@
+ShellZero è un Terminale SSH, client SSH e shell CLI locale veloce, leggero e open source accanto al tuo flusso web. Basato su un motore VT WebAssembly a velocità nativa e renderer canvas High-DPI, offre emulazione da desktop senza zavorre, senza account e senza telemetria.
+
+SHELL LOCALE REALE E CLIENT SSH
+• Connettiti a server Linux, BSD e cloud via SSH2 nativo con SSH Agent, alias ~/.ssh/config, ProxyJump e verifica TOFU della chiave host.
+• Avvia sessioni locali zsh, bash o PowerShell con il bridge open source shellzero-host (configurazione guidata in 10s o WebSocket locale istantaneo).
+• Fissa i server preferiti con etichette e tag colorati; riconnetti le sessioni terminate premendo Invio.
+• Prova subito il rendering Unicode completo nella modalità Playground offline senza installare nulla.
+
+BOLLA FLOTTANTE E SPAZIO SEMPRE IN PRIMO PIANO
+• Apri ShellZero nel pannello laterale, in una scheda intera, in una mini finestra sempre in primo piano sopra tutte le app o come bolla flottante su qualsiasi pagina web.
+• Scheda in vero vetro satinato con opacità regolabile (25%–100%), sfocatura, ridimensionamento libero su 8 lati/angoli e dimensioni in tempo reale.
+• Le sessioni zsh e SSH attive continuano senza interruzioni quando cambi scheda.
+
+PROGETTATO PER OGNI LINGUA E IME
+• Creato fin dal primo giorno per diacritici vietnamiti Telex/VNI (parità NFC/NFD), caratteri larghi CJK, Emoji ZWJ, segni combinanti thailandesi/indiani e scritture RTL/BiDi senza deriva del cursore né bordi TUI spezzati.
+• Overlay IME dedicato e passaggio istantaneo a RAW per vim, neovim, tmux, btop e lazygit.
+• Interfaccia in 52 lingue, con layout RTL completo mantenendo i comandi CLI sempre da sinistra a destra.
+
+PRODUTTIVITÀ DA DESKTOP
+• Spazio multi-scheda con rinomina via doppio clic e pannelli divisi orizzontali o verticali.
+• Gestore di snippet e macro con esecuzione o incolla in 1 clic e ricerca istantanea.
+• Ricerca nella cronologia, apertura URL con Cmd/Ctrl+clic, appunti remoti OSC 52, trascinamento di percorsi file con escape per shell ed esportazione log UTF-8 (.txt).
+• Studio di personalizzazione con 10 temi curati, colori d'accento, Nerd Font, stili del cursore ed export/import JSON.
+
+PRIVATO, OPEN SOURCE E GRATUITO PER SEMPRE
+• Nessuna pubblicità, nessun tracker, nessuna analisi e nessun account cloud richiesto.
+• Le password non vengono mai salvate; le credenziali SSH restano sulla tua macchina.
+• Codice open source MIT verificato e pubblicato da Keyrook — ShellZero è libero e trasparente.

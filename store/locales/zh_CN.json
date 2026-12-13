@@ -1,0 +1,11 @@
+{
+  "appName": "SSH 终端 - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "轻量开源 SSH 终端、SSH 客户端与本地 CLI Shell：支持网页悬浮球、全局置顶、分屏、命令片段及中文 IME 与完整 Unicode。",
+  "actionTitle": "打开 ShellZero SSH 终端",
+  "cmdToggle": "切换 ShellZero 终端侧边栏",
+  "cmdFloat": "启动 ShellZero 全局置顶悬浮窗",
+  "ctxBubble": "开关网页悬浮球",
+  "ctxFloat": "全局置顶悬浮窗（跨应用）",
+  "ctxTab": "在新标签页全屏打开"
+}

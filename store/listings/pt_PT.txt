@@ -1,0 +1,28 @@
+O ShellZero é um Terminal SSH, cliente SSH e shell CLI local rápido, leve e de código aberto junto ao seu trabalho na web. Com motor VT em WebAssembly de velocidade nativa e canvas High-DPI, proporciona emulação de terminal de computador sem sobrecarga, sem conta obrigatória e sem telemetria.
+
+SHELL LOCAL REAL E CLIENTE SSH
+• Ligue-se a servidores Linux, BSD e na nuvem por SSH2 nativo com SSH Agent, aliases de ~/.ssh/config, ProxyJump e verificação TOFU de chaves de host.
+• Execute sessões reais de zsh, bash ou PowerShell com a ponte leve de código aberto shellzero-host (configuração guiada em 10 segundos ou WebSocket local imediato).
+• Afixe servidores favoritos com etiquetas e cores, e volte a ligar sessões terminadas no próprio ecrã premindo apenas Enter.
+• Experimente a renderização Unicode no ambiente offline antes de transferir ou instalar qualquer ficheiro.
+
+BOLHA FLUTUANTE E JANELA SEMPRE NO TOPO
+• Abra no painel lateral, separador completo, minijanela sempre no topo sobre todas as aplicações ou bolha circular sobre qualquer página web.
+• Vidro fosco real com opacidade ajustável (25%–100%), desfoque, redimensionamento livre a partir das 8 margens e cantos e dimensões em direto.
+• Com o ShellZero, as suas sessões ativas de zsh e SSH mantêm-se ligadas ao mudar de separador.
+
+CONCEBIDO PARA TODOS OS IDIOMAS E IME
+• Desenvolvido de raiz para acentuação complexa, caracteres largos CJK, Emoji ZWJ, marcas combinadas e escrita RTL/BiDi sem desvio do cursor nem molduras TUI partidas.
+• Sobreposição IME dedicada e alternância imediata para modo RAW em vim, neovim, tmux, btop e lazygit.
+• Interface em 52 idiomas, incluindo disposição completa da direita para a esquerda mantendo os comandos CLI estritamente da esquerda para a direita.
+
+PRODUTIVIDADE DE AMBIENTE DE TRABALHO
+• Vários separadores com mudança de nome por duplo clique e painéis divididos na horizontal ou vertical.
+• Gestor de snippets e macros com modo Executar ou Colar num clique e pesquisa instantânea.
+• Pesquisa no histórico, abertura de URLs com Cmd/Ctrl+clique, área de transferência remota OSC 52, arrastar e largar caminhos de ficheiros e exportação de registos UTF-8 (.txt).
+• 10 temas selecionados, cores de destaque, Nerd Fonts, estilos de cursor e importação/exportação de definições JSON.
+
+PRIVADO, CÓDIGO ABERTO E GRATUITO PARA SEMPRE
+• Sem anúncios, sem rastreadores, sem telemetria e sem conta na nuvem.
+• As palavras-passe nunca são guardadas; as suas credenciais SSH permanecem no seu computador.
+• O ShellZero é software livre sob licença MIT, auditado e publicado pela Keyrook.

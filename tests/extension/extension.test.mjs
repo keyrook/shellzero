@@ -4,7 +4,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   GhosttyVT,
@@ -19,13 +19,19 @@ import {
   styleUnderline,
 } from "../../extension/src/ghostty-wasm.js";
 import {
-  MANIFEST_KEYS,
-  MESSAGES,
+  LOCALE_LIST,
   SUPPORTED_LOCALES,
   isRTL,
+  loadLocale,
   resolveLocale,
   t,
 } from "../../extension/src/i18n.js";
+import {
+  STORE_LOCALES,
+  UI_LOCALES,
+  storeLocaleProblems,
+  uiLocaleProblems,
+} from "../../scripts/store-rules.mjs";
 import { BrowserIME, IMEState, INPUT_MODE_RAW } from "../../extension/src/ime.js";
 import {
   ACCENT_PRESETS,
@@ -149,72 +155,115 @@ test("extension manifests are valid MV3 and all assets exist", () => {
   assert.ok(!appSrc.includes('$("set-theme")'), "app.js must not reference removed #set-theme select");
 });
 
-test("14-language i18n parity, _locales/*/messages.json, RTL, and HTML/JS key integrity", () => {
-  const locales = Object.keys(MESSAGES);
-  assert.equal(locales.length, 14, "expected 14 UI locales");
-  assert.equal(SUPPORTED_LOCALES.length, 15, "expected auto + 14 locales in selector");
+test("52-language UI i18n, 55-locale SEO Store Kit, _locales, RTL, and Store PNG assets", async () => {
+  assert.equal(LOCALE_LIST.length, 52, "expected 52 UI locales");
+  assert.equal(UI_LOCALES.length, 52, "expected 52 UI_LOCALES");
+  assert.equal(STORE_LOCALES.length, 55, "expected 55 STORE_LOCALES (52 + en_AU/en_GB/en_US)");
+  assert.equal(SUPPORTED_LOCALES.length, 53, "expected auto + 52 locales in selector");
   assert.equal(SUPPORTED_LOCALES[0].code, "auto");
 
-  const enKeys = Object.keys(MESSAGES.en).sort();
-  const extractVars = (str) => [...String(str).matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]).sort();
+  const enDict = (await import(pathToFileURL(path.join(ROOT, "extension/src/locales/en.js")).href)).default;
+  const enWhatsNew = JSON.parse(fs.readFileSync(path.join(ROOT, "store/whats-new/en.json"), "utf8"));
 
-  for (const loc of locales) {
-    const dict = MESSAGES[loc];
-    assert.deepEqual(Object.keys(dict).sort(), enKeys, `key mismatch in locale ${loc}`);
-    for (const k of enKeys) {
-      assert.equal(typeof dict[k], "string", `${loc}.${k} must be string`);
-      assert.ok(dict[k].trim().length > 0, `${loc}.${k} must be non-empty`);
-      assert.deepEqual(
-        extractVars(dict[k]),
-        extractVars(MESSAGES.en[k]),
-        `interpolation placeholder mismatch in ${loc}.${k}`,
-      );
-    }
+  // 1. Validate all 52 UI locale modules for 100% key parity, placeholders, and non-English translation.
+  for (const loc of UI_LOCALES) {
+    const uiPath = path.join(ROOT, "extension/src/locales", `${loc}.js`);
+    assert.ok(fs.existsSync(uiPath), `missing extension/src/locales/${loc}.js`);
+    const dict = (await import(pathToFileURL(uiPath).href)).default;
+    const problems = uiLocaleProblems(loc, dict, enDict);
+    assert.deepEqual(problems, [], `UI locale ${loc} problems: ${problems.join("; ")}`);
+  }
 
-    // Verify Chrome/Edge/Firefox _locales/<loc>/messages.json matches dictionary.
-    const msgFile = path.join(ROOT, "extension/_locales", loc, "messages.json");
-    assert.ok(fs.existsSync(msgFile), `missing _locales/${loc}/messages.json`);
-    const parsed = JSON.parse(fs.readFileSync(msgFile, "utf8"));
-    for (const mk of MANIFEST_KEYS) {
-      assert.equal(parsed[mk]?.message, dict[mk], `_locales/${loc}/messages.json mismatch for ${mk}`);
+  // 2. Validate all 55 Store SEO locales & synced MV3 _locales/*/messages.json files.
+  const STORE_TO_MV3 = [
+    ["extName", "appName"],
+    ["extShortName", "appShortName"],
+    ["extDescription", "appDescription"],
+    ["actionTitle", "actionTitle"],
+    ["cmdToggle", "cmdToggle"],
+    ["cmdFloat", "cmdFloat"],
+    ["ctxBubble", "ctxBubble"],
+    ["ctxFloat", "ctxFloat"],
+    ["ctxTab", "ctxTab"],
+  ];
+  for (const loc of STORE_LOCALES) {
+    const meta = JSON.parse(fs.readFileSync(path.join(ROOT, "store/locales", `${loc}.json`), "utf8"));
+    const listing = fs.readFileSync(path.join(ROOT, "store/listings", `${loc}.txt`), "utf8");
+    const terms = JSON.parse(fs.readFileSync(path.join(ROOT, "store/terms", `${loc}.json`), "utf8"));
+    const wn = JSON.parse(fs.readFileSync(path.join(ROOT, "store/whats-new", `${loc}.json`), "utf8"));
+    const problems = storeLocaleProblems(loc, meta, listing, terms, wn, enWhatsNew);
+    assert.deepEqual(problems, [], `Store locale ${loc} problems: ${problems.join("; ")}`);
+
+    const mv3Path = path.join(ROOT, "extension/_locales", loc, "messages.json");
+    assert.ok(fs.existsSync(mv3Path), `missing extension/_locales/${loc}/messages.json`);
+    const mv3 = JSON.parse(fs.readFileSync(mv3Path, "utf8"));
+    for (const [mv3Key, storeKey] of STORE_TO_MV3) {
+      assert.equal(mv3[mv3Key]?.message, meta[storeKey], `_locales/${loc}/messages.json mismatch for ${mv3Key}`);
     }
   }
-  assert.ok(MESSAGES.en.extName.includes("ShellZero"));
 
-  // Every data-i18n* attribute in terminal.html must exist in MESSAGES.en.
+  // 3. Every data-i18n* attribute in terminal.html and static t("...") in app.js must exist in en.js.
   const html = fs.readFileSync(path.join(ROOT, "extension/terminal.html"), "utf8");
   const htmlKeys = [...html.matchAll(/data-i18n(?:-(?:placeholder|title|aria))?="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(htmlKeys.length >= 90, `expected >= 90 data-i18n attributes, got ${htmlKeys.length}`);
   for (const k of htmlKeys) {
-    assert.ok(Object.hasOwn(MESSAGES.en, k), `terminal.html references unknown i18n key: ${k}`);
+    assert.ok(Object.hasOwn(enDict, k), `terminal.html references unknown i18n key: ${k}`);
   }
-
-  // Every static t("...") call in app.js must exist in MESSAGES.en.
   const appSrc = fs.readFileSync(path.join(ROOT, "extension/src/app.js"), "utf8");
   for (const m of appSrc.matchAll(/\bt\(\s*["']([a-z0-9_]+)["']/g)) {
-    assert.ok(Object.hasOwn(MESSAGES.en, m[1]), `app.js references unknown i18n key: ${m[1]}`);
+    assert.ok(Object.hasOwn(enDict, m[1]), `app.js references unknown i18n key: ${m[1]}`);
   }
 
-  // Bubble content script must carry all 14 locales.
+  // 4. Bubble content script carries all 52 locales.
   const bubbleSrc = fs.readFileSync(path.join(ROOT, "extension/content/bubble.js"), "utf8");
-  for (const loc of locales) {
-    assert.ok(bubbleSrc.includes(`${loc}:`), `bubble.js missing BUBBLE_I18N locale ${loc}`);
+  for (const loc of UI_LOCALES) {
+    assert.ok(bubbleSrc.includes(`"${loc}":`), `bubble.js missing BUBBLE_I18N locale ${loc}`);
   }
 
-  // Locale resolution, RTL detection, and variable interpolation.
+  // 5. Locale resolution, RTL detection (ar, fa, he), and lazy loadLocale interpolation.
   assert.equal(resolveLocale("auto", "vi-VN"), "vi");
+  assert.equal(resolveLocale("auto", "es-MX"), "es_419");
+  assert.equal(resolveLocale("auto", "es-ES"), "es");
+  assert.equal(resolveLocale("auto", "pt-PT"), "pt_PT");
+  assert.equal(resolveLocale("auto", "pt-BR"), "pt_BR");
   assert.equal(resolveLocale("auto", "zh-Hant-TW"), "zh_TW");
   assert.equal(resolveLocale("auto", "zh-HK"), "zh_TW");
   assert.equal(resolveLocale("auto", "zh-CN"), "zh_CN");
-  assert.equal(resolveLocale("auto", "pt-PT"), "pt_BR");
+  assert.equal(resolveLocale("auto", "nb-NO"), "no");
+  assert.equal(resolveLocale("auto", "iw-IL"), "he");
+  assert.equal(resolveLocale("auto", "in-ID"), "id");
+  assert.equal(resolveLocale("auto", "tl-PH"), "fil");
   assert.equal(resolveLocale("auto", "ar-SA"), "ar");
+  assert.equal(resolveLocale("auto", "fa-IR"), "fa");
   assert.equal(resolveLocale("auto", "xx-ZZ"), "en");
-  assert.equal(resolveLocale("ja", "en-US"), "ja");
   assert.equal(isRTL("ar"), true);
-  assert.equal(isRTL("vi"), false);
+  assert.equal(isRTL("fa"), true);
+  assert.equal(isRTL("he"), true);
   assert.equal(isRTL("en"), false);
-  assert.equal(t("toast_win_size", { w: 680, h: 440 }, "vi"), "Cỡ cửa sổ nổi: 680×440");
+
+  await loadLocale("ja");
   assert.equal(t("status_connected_title", { detail: "host v0.1.0" }, "ja"), "接続済み (host v0.1.0) — クリックでクイック SSH");
+  await loadLocale("vi");
+  assert.equal(t("toast_win_size", { w: 680, h: 440 }, "vi"), "Cỡ cửa sổ nổi: 680×440");
+  await loadLocale("he");
+  assert.equal(isRTL("he"), true);
+  await loadLocale("en");
+
+  // 6. Store graphics exist with exact PNG dimensions required by Chrome Web Store & Edge Add-ons.
+  const pngDim = (rel) => {
+    const buf = fs.readFileSync(path.join(ROOT, rel));
+    assert.equal(buf.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", `${rel} is not a PNG`);
+    return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  };
+  assert.deepEqual(pngDim("store/assets/promo/icon-128.png"), { w: 128, h: 128 });
+  assert.deepEqual(pngDim("store/assets/promo/edge-logo-300x300.png"), { w: 300, h: 300 });
+  assert.deepEqual(pngDim("store/assets/promo/small-440x280.png"), { w: 440, h: 280 });
+  assert.deepEqual(pngDim("store/assets/promo/marquee-1400x560.png"), { w: 1400, h: 560 });
+  for (const shot of ["1-terminal.png", "2-floating-bubble.png", "3-ssh-pinned.png", "4-snippets-split.png", "5-customize.png"]) {
+    assert.deepEqual(pngDim(`store/assets/screenshots/${shot}`), { w: 1280, h: 800 });
+  }
+  assert.ok(fs.existsSync(path.join(ROOT, "docs/store-listing.md")));
+  assert.ok(fs.existsSync(path.join(ROOT, "docs/privacy-policy.md")));
 });
 
 test("Ghostty VT WASM passes shared multilingual golden corpus + fragmented UTF-8", () => {

@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminali - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminali, CLI ve yerel kabuk: kayan baloncuk, bölünmüş panel, tam Unicode ve IME destekli açık kaynak SSH istemcisi.",
+  "actionTitle": "ShellZero SSH Terminalini Aç",
+  "cmdToggle": "ShellZero Terminal Yan Panelini Aç/Kapat",
+  "cmdFloat": "ShellZero Her Zaman Üstte Kayan Pencereyi Başlat",
+  "ctxBubble": "Kayan Baloncuğu Aç/Kapat (Web Sayfaları)",
+  "ctxFloat": "Her Zaman Üstte Pencere (Tüm Uygulamalar)",
+  "ctxTab": "Tam Sekmede Aç"
+}

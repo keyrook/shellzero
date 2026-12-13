@@ -1,0 +1,28 @@
+ShellZero ir ātrs, viegls un atvērtā koda SSH Terminālis, SSH klients un lokālā CLI čaula, kas darbojas tieši blakus jūsu tīmekļa darbam. Veidots uz natīva ātruma WebAssembly VT dzinēja un High-DPI audekla renderētāja, tas nodrošina darbvirsmas līmeņa termināļa emulāciju bez lieka svara, bez konta piesaistes un bez telemetrijas.
+
+ĪSTA LOKĀLĀ ČAULA UN SSH KLIENTS
+• Savienojieties tieši ar attāliem Linux, BSD un mākoņserveriem, izmantojot natīvo SSH2 ar SSH Agent, ~/.ssh/config aizstājvārdu, ProxyJump un TOFU resursdatora atslēgas pārbaudes atbalstu.
+• Palaidiet lokālās zsh, bash vai PowerShell sesijas caur vieglo atvērtā koda tiltu shellzero-host (10 s iestatīšana vai tūlītējs WebSocket).
+• Piespraudiet iecienītākos serverus ar pielāgotām etiķetēm un krāsu birkām, un atjaunojiet beigušās sesijas uz vietas ar vienu Enter nospiedienu.
+• Izmēģiniet pilnu Unicode attēlošanu uzreiz bezsaistes izmēģinājumu vidē, vēl pirms jebkādas instalēšanas.
+
+PELDOŠAIS BURBULIS UN DARBA VIDE VIENMĒR VIRSPUSĒ
+• Atveriet ShellZero sānu panelī, pilnā cilnē, minilogā virs visām lietotnēm vai kā apaļu peldošo burbuli virs jebkuras tīmekļa lapas.
+• Īsta matēta stikla peldošā kartīte ar pielāgojamu necaurredzamību (25%–100%), izpludinājumu, brīvu izmēra maiņu no visām 8 pusēm un izmēru rādījumu tiešraidē.
+• Aktīvās zsh un SSH sesijas nemanāmi turpina darboties, pārslēdzoties starp cilnēm.
+
+IZSTRĀDĀTS IKVIENAI VALODAI UN IME
+• Jau no pirmās dienas veidots diakritiskajām zīmēm, platajiem CJK simboliem, Emoji ZWJ virknēm, kombinējamām zīmēm un RTL/BiDi rakstībām bez kursora nobīdes vai salauztiem TUI rāmjiem.
+• Atsevišķs IME ievades pārklājums un tūlītēja pārslēgšanās uz RAW režīmu darbam ar vim, neovim, tmux, btop un lazygit.
+• Saskarne ir lokalizēta 52 valodās, tostarp ar pilnu izkārtojumu no labās uz kreiso pusi (RTL), vienlaikus CLI komandas stingri saglabājot no kreisās uz labo pusi.
+
+DARBVIRSMAS LĪMEŅA PRODUKTIVITĀTE
+• Vairāku cilņu darba vide ar pārdēvēšanu ar dubultklikšķi un horizontāli vai vertikāli dalītiem paneļiem.
+• Fragmentu un makrosu pārvaldnieks ar palaišanu vai ielīmēšanu ar 1 klikšķi un tūlītēju meklēšanu.
+• Pilna ritināšanas vēstures meklēšana, URL atvēršana ar Cmd/Ctrl+klikšķi, attālā starpliktuve OSC 52, velc-un-nomet failu ceļi ar čaulas pēdiņām un sesijas žurnāla eksports UTF-8 (.txt) formātā.
+• Pielāgošanas studija ar 10 atlasītām tēmām, pielāgotām akcenta krāsām, Nerd Font atbalstu, kursora stiliem un JSON iestatījumu eksportu/importu.
+
+PRIVĀTS, ATVĒRTĀ KODA UN BEZ MAKSAS VIENMĒR
+• Nav reklāmu, nav izsekotāju, nav analītikas un nav nepieciešams mākoņkonts.
+• Paroles nekad netiek saglabātas krātuvē; jūsu SSH atslēgas un akreditācijas dati paliek tikai jūsu datorā.
+• Atvērtā koda ShellZero ar MIT licenci — pārbaudījusi un publicējusi Keyrook komanda.

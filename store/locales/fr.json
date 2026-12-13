@@ -1,0 +1,11 @@
+{
+  "appName": "Terminal SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminal SSH, CLI et shell local open source : client SSH rapide avec bulle flottante, panneaux scindés, extraits et IME.",
+  "actionTitle": "Ouvrir le Terminal SSH ShellZero",
+  "cmdToggle": "Afficher/masquer le panneau latéral ShellZero",
+  "cmdFloat": "Ouvrir la fenêtre flottante toujours visible ShellZero",
+  "ctxBubble": "Activer/désactiver la bulle flottante",
+  "ctxFloat": "Fenêtre toujours au premier plan",
+  "ctxTab": "Ouvrir dans un onglet complet"
+}

@@ -1,0 +1,11 @@
+{
+  "appName": "SSH-Terminal - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH-Terminal, CLI & lokale Shell: schneller Open-Source-SSH-Client mit schwebender Blase, Split-Panes, Snippets, Unicode & IME.",
+  "actionTitle": "ShellZero SSH-Terminal öffnen",
+  "cmdToggle": "ShellZero Terminal-Seitenleiste umschalten",
+  "cmdFloat": "ShellZero Immer-im-Vordergrund-Fenster starten",
+  "ctxBubble": "Schwebende Blase umschalten (Webseiten)",
+  "ctxFloat": "Immer-im-Vordergrund-Fenster (alle Apps)",
+  "ctxTab": "In eigenem Tab öffnen"
+}

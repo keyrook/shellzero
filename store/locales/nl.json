@@ -1,0 +1,11 @@
+{
+  "appName": "SSH-terminal - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH-terminal, CLI & lokale shell: snelle open-source SSH-client met zwevende bubbel, gesplitste deelvensters, snippets & IME.",
+  "actionTitle": "ShellZero SSH-terminal openen",
+  "cmdToggle": "ShellZero-zijpaneel aan/uitzetten",
+  "cmdFloat": "Zwevend ShellZero-venster altijd op voorgrond openen",
+  "ctxBubble": "Zwevende bubbel aan/uit (webpagina's)",
+  "ctxFloat": "Altijd-op-voorgrond-venster (alle apps)",
+  "ctxTab": "Openen in volledig tabblad"
+}

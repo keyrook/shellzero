@@ -1,0 +1,28 @@
+ShellZero ist ein schnelles, schlankes Open-Source-SSH-Terminal, ein SSH-Client und eine lokale CLI-Shell direkt neben deinem Web-Workflow. Mit WebAssembly-VT-Engine in nativer Geschwindigkeit und High-DPI-Canvas-Renderer bietet es Desktop-Emulation ohne Ballast, ohne Kontozwang und ohne Telemetrie.
+
+ECHTE LOKALE SHELL & SSH-CLIENT
+• Verbinde dich direkt mit Linux-, BSD- und Cloud-Servern per nativem SSH2 mit SSH Agent, ~/.ssh/config-Aliasen, ProxyJump und TOFU-Hostschlüsselprüfung.
+• Starte echte lokale zsh-, bash- oder PowerShell-Sitzungen über die leichte Open-Source-Bridge shellzero-host (10-Sekunden-Einrichtung oder lokaler WebSocket-Modus).
+• Hefte bevorzugte Server mit Namen und Farben an und verbinde beendete Sitzungen direkt per Enter neu.
+• Teste die vollständige Unicode-Darstellung sofort im Offline-Modus, ohne etwas zu installieren.
+
+SCHWEBENDE BLASE & IMMER-IM-VORDERGRUND-MODUS
+• Öffne das Terminal in der Seitenleiste, im eigenen Tab, als schwebendes Immer-im-Vordergrund-Minifenster über allen Apps oder als runde Blase über jeder Webseite.
+• Echte Milchglas-Optik mit einstellbarer Deckkraft (25 %–100 %), Unschärfe, freier Größenänderung an allen 8 Kanten und Ecken sowie Live-Maßanzeige.
+• Mit ShellZero bleiben aktive zsh- und SSH-Sitzungen beim Tab-Wechsel nahtlos erhalten.
+
+GEMACHT FÜR JEDE SPRACHE & IME
+• Entwickelt für komplexe Diakritika, breite CJK-Zeichen, Emoji-ZWJ-Sequenzen, kombinierende Zeichen und RTL-/BiDi-Schriften ohne Cursorversatz oder gebrochene TUI-Rahmen.
+• Eigenes IME-Overlay plus Sofortwechsel in den RAW-Modus für vim, neovim, tmux, btop und lazygit.
+• Oberfläche in 52 Sprachen, inklusive vollständigem Rechts-nach-Links-Layout bei strikt linksbündigen CLI-Befehlen.
+
+PRODUKTIVITÄT WIE AM DESKTOP
+• Multi-Tab-Bereich mit Doppelklick-Umbenennung sowie horizontal und vertikal geteilten Ansichten.
+• Snippets- & Makro-Manager mit 1-Klick-Ausführen oder Einfügen und Sofortsuche.
+• Verlaufssuche, URL-Öffnung per Cmd/Strg+Klick, Remote-Zwischenablage über OSC 52, Drag-and-Drop für Dateipfade und UTF-8-Protokollexport (.txt).
+• 10 abgestimmte Farbschemata, eigene Akzentfarben, Nerd-Font-Support, Cursor-Stile und JSON-Import/Export.
+
+PRIVAT, OPEN SOURCE & DAUERHAFT KOSTENLOS
+• Keine Werbung, keine Tracker, keine Analysen und kein Cloud-Konto erforderlich.
+• Passwörter werden niemals gespeichert; deine SSH-Daten bleiben auf deinem eigenen Rechner.
+• ShellZero ist MIT-lizenzierter Open-Source-Code, geprüft und veröffentlicht von Keyrook.

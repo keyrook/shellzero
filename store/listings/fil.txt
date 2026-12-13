@@ -1,0 +1,28 @@
+Ang ShellZero ay isang mabilis, magaan at open-source na SSH Terminal, SSH client at lokal na CLI shell na gumagana mismo sa tabi ng iyong gawaing pang-web. Ginawa gamit ang WebAssembly VT engine na may bilis na pang-desktop at High-DPI canvas renderer, naghahatid ito ng kumpletong terminal emulation nang walang pabigat, walang kinakailangang account at walang telemetry.
+
+TUNAY NA LOKAL NA SHELL AT SSH CLIENT
+• Kumonekta nang direkta sa Linux, BSD at cloud server gamit ang native SSH2 na may SSH Agent, ~/.ssh/config, ProxyJump at TOFU host-key verification.
+• Magpatakbo ng lokal na zsh, bash o PowerShell sa pamamagitan ng open-source na shellzero-host (10-segundong setup o agarang WebSocket mode).
+• I-pin ang paboritong server gamit ang custom label at tag, at muling kumonekta sa isang pindot ng Enter.
+• Subukan agad ang Unicode rendering sa Offline Playground bago mag-install ng kahit ano.
+
+LUMULUTANG NA BULA AT LAGING NASA IBABAW NA WORKSPACE
+• Buksan sa Side Panel, Buong Tab, lumulutang na maliit na bintana na Laging nasa Ibabaw ng lahat ng desktop app, o opsyonal na bilog na Lumulutang na Bula sa ibabaw ng anumang web page.
+• Tunay na frosted-glass card na may adjustable opacity (25%–100%), glass blur, 8-way resize at live na sukat.
+• Ang mga live na sesyon ng zsh at SSH sa ShellZero ay nananatiling aktibo nang tuloy-tuloy kapag nagpapalit ka ng tab.
+
+GINAWA PARA SA BAWAT WIKA AT IME
+• Dinisenyo mula sa unang araw para sa mga malalapad na karakter ng CJK, Emoji ZWJ, mga tuldik ng Telex/VNI (NFC at NFD parity), mga combining mark ng Thai/Indic at mga script na RTL/BiDi nang walang pagkalihis ng cursor o sira sa mga border ng TUI.
+• May nakalaang IME compose overlay at mabilisang paglipat sa RAW mode para sa vim, neovim, tmux, btop at lazygit.
+• Isinalin ang interface sa 52 wika, kabilang ang buong right-to-left na layout habang pinananatiling striktong left-to-right ang mga CLI command.
+
+PRODUKTIBIDAD NA PANG-DESKTOP
+• Multi-tab na workspace na may pagpapalit ng pangalan ng tab sa double-click at pahalang o patayong hatiing panel.
+• Tagapamahala ng Mga Snippet at Macro na may 1-click na Patakbuhin o I-paste at agarang paghahanap.
+• Paghahanap sa scrollback, pagbukas ng URL sa Cmd/Ctrl+Click, OSC 52 clipboard, drag-and-drop ng file path at pag-export ng UTF-8 log (.txt).
+• Customize Studio na may 10 tema, kulay ng accent, Nerd Font, mga istilo ng cursor at JSON export/import ng setting.
+
+PRIBADO, OPEN SOURCE AT LIBRE MAGPAKAILANMAN
+• Walang ad, walang tracker, walang analytics at walang kinakailangang cloud account.
+• Hindi kailanman sine-save ang mga password sa storage; mananatili sa sarili mong computer ang mga kredensyal ng SSH.
+• Open-source na MIT code ng ShellZero na sinuri at inilathala ng Keyrook.

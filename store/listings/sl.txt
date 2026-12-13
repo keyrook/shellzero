@@ -1,0 +1,28 @@
+ShellZero je hiter, lahek in odprtokodni SSH Terminal, odjemalec SSH ter lokalna lupina CLI, ki teče neposredno ob vašem spletnem delu. Zasnovan na nativno hitrem pogonu WebAssembly VT in izrisovalniku High-DPI canvas zagotavlja emulacijo na ravni namizja brez navlake, brez obveznega računa in brez telemetrije.
+
+PRAVA LOKALNA LUPINA IN ODJEMALEC SSH
+• Povežite se neposredno z oddaljenimi strežniki Linux, BSD in v oblaku prek nativnega SSH2 s podporo za SSH Agent, vzdevke ~/.ssh/config, ProxyJump ter preverjanje ključa gostitelja TOFU.
+• Zaženite lokalne seje zsh, bash ali PowerShell prek lahkega odprtokodnega mostu shellzero-host (10-sekundna nastavitev ali takojšnji WebSocket).
+• Pripnite priljubljene strežnike z lastnimi oznakami in barvami ter končane seje ponovno povežite na mestu z enim samim pritiskom tipke Enter.
+• Takoj preizkusite popoln izris Unicode v peskovniku brez povezave, še preden kar koli namestite.
+
+LEBDEČI MEHURČEK IN DELOVNI PROSTOR VEDNO NA VRHU
+• Odprite ShellZero v stranski plošči, polnem zavihku, lebdečem mini oknu nad vsemi programi ali kot okrogel lebdeči mehurček nad katero koli spletno stranjo.
+• Kartica iz pravega motnega stekla z nastavljivo prosojnostjo (25%–100%), zameglitvijo, prostim spreminjanjem velikosti z vseh 8 strani in vogalov ter prikazom mer v živo.
+• Aktivne seje zsh in SSH ostanejo brezhibno dejavne tudi med preklapljanjem zavihkov.
+
+ZASNOVANO ZA VSAK JEZIK IN IME
+• Že od prvega dne izdelano za šumnike in diakritiko, široke znake CJK, zaporedja Emoji ZWJ, kombinirajoče znake ter pisave RTL/BiDi brez zdrsa kazalca ali prelomljenih okvirjev TUI.
+• Namenski sloj za vnos IME ter takojšen preklop v način RAW za vim, neovim, tmux, btop in lazygit.
+• Vmesnik je preveden v 52 jezikov, vključno s popolno postavitvijo od desne proti levi (RTL), medtem ko ukazi CLI ostajajo strogo od leve proti desni.
+
+PRODUKTIVNOST NA RAVNI NAMIZJA
+• Večzavihkovni delovni prostor s preimenovanjem zavihkov z dvoklikom ter vodoravno ali navpično razdeljenimi podokni.
+• Upravitelj izrezkov in makrov z zagonom ali lepljenjem z 1 klikom in takojšnjim iskanjem.
+• Iskanje po celotni zgodovini izpisa, odpiranje povezav URL s Cmd/Ctrl+klikom, oddaljeno odložišče OSC 52, povleci-in-spusti poti datotek z navednicami za lupino ter izvoz dnevnika seje v UTF-8 (.txt).
+• Studio za prilagajanje z 10 izbranimi temami, poudarjenimi barvami po meri, podporo za Nerd Font, slogi kazalca ter izvozom/uvozom nastavitev JSON.
+
+ZASEBNO, ODPRTOKODNO IN ZA VEDNO BREZPLAČNO
+• Brez oglasov, brez sledilnikov, brez analitike in brez potrebe po oblačnem računu.
+• Gesla se nikoli ne shranjujejo; vaši ključi in poverilnice SSH ostanejo izključno na vašem računalniku.
+• Odprtokodna koda ShellZero pod licenco MIT, ki jo je pregledala in objavila ekipa Keyrook.

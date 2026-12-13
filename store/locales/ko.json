@@ -1,0 +1,11 @@
+{
+  "appName": "SSH 터미널 - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "빠른 오픈소스 SSH 터미널·SSH 클라이언트·로컬 CLI 셸. 플로팅 버블, 화면 분할, 스니펫, 한글 IME 및 유니코드 완벽 지원.",
+  "actionTitle": "ShellZero SSH 터미널 열기",
+  "cmdToggle": "ShellZero 터미널 사이드 패널 전환",
+  "cmdFloat": "ShellZero 항상 위 플로팅 창 실행",
+  "ctxBubble": "플로팅 버블 전환 (웹 페이지)",
+  "ctxFloat": "항상 위 창 띄우기 (모든 앱)",
+  "ctxTab": "전체 탭으로 열기"
+}

@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH-pääte - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH-pääte, CLI ja paikallinen komentotulkki: nopea avoimen lähdekoodin SSH-asiakas, kelluva kupla, jaetut ruudut ja IME."
+  },
+  "actionTitle": {
+    "message": "Avaa ShellZero SSH-pääte"
+  },
+  "cmdToggle": {
+    "message": "Näytä/piilota ShellZero-sivupaneeli"
+  },
+  "cmdFloat": {
+    "message": "Avaa aina päällimmäinen ShellZero-ikkuna"
+  },
+  "ctxBubble": {
+    "message": "Kelluva kupla päälle/pois (verkkosivut)"
+  },
+  "ctxFloat": {
+    "message": "Aina päällimmäinen ikkuna (kaikki sovellukset)"
+  },
+  "ctxTab": {
+    "message": "Avaa koko välilehdessä"
+  }
+}

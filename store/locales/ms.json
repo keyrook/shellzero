@@ -1,0 +1,11 @@
+{
+  "appName": "Terminal SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminal SSH, CLI & shell tempatan: klien SSH sumber terbuka pantas dengan buih terapung, panel belah, coretan, Unicode & IME.",
+  "actionTitle": "Buka Terminal SSH ShellZero",
+  "cmdToggle": "Togol Panel Sisi Terminal ShellZero",
+  "cmdFloat": "Lancarkan Tetingkap Terapung Sentiasa di Atas ShellZero",
+  "ctxBubble": "Togol Buih Terapung (Laman Web)",
+  "ctxFloat": "Tetingkap Terapung Sentiasa di Atas (Semua Apl)",
+  "ctxTab": "Buka dalam Tab Penuh"
+}

@@ -1,0 +1,28 @@
+ShellZero ialah Terminal SSH, klien SSH dan shell tempatan CLI yang pantas, ringan dan sumber terbuka yang berjalan terus di sebelah aliran kerja web anda. Dibina berasaskan enjin VT WebAssembly berkelajuan asli dan pemapar kanvas High-DPI, ia membawakan emulasi terminal bertaraf desktop tanpa beban berlebihan, tanpa sekatan akaun dan tanpa telemetri.
+
+SHELL TEMPATAN SEBENAR & KLIEN SSH
+• Sambung terus ke pelayan Linux, BSD dan awan melalui SSH2 asli dengan sokongan SSH Agent, alias ~/.ssh/config, ProxyJump dan pengesahan kunci hos TOFU.
+• Jalankan sesi zsh, bash atau PowerShell tempatan sebenar melalui jambatan sumber terbuka ringan shellzero-host (persediaan berpandu 10 saat atau mod WebSocket gelung balik segera).
+• Semat pelayan kegemaran dengan label tersuai dan tag warna, serta sambung semula sesi yang tamat di tempat yang sama dengan satu tekanan Enter.
+• Uji paparan penuh Unicode serta-merta dalam mod Taman Permainan Luar Talian sebelum memasang apa-apa.
+
+BUIH TERAPUNG & RUANG KERJA SENTIASA DI ATAS
+• Buka dalam Panel Sisi, Tab Penuh, tetingkap mini terapung Sentiasa di Atas semua apl desktop, atau Buih Terapung bulat pilihan di atas mana-mana laman web.
+• Kad terapung kaca kabur tulen dengan kelegapan boleh laras (25%–100%), kabur kaca, ubah saiz bebas 8 arah dari tepi dan bucu serta paparan dimensi langsung.
+• Sesi zsh dan SSH langsung dalam ShellZero kekal aktif tanpa gangguan apabila anda bertukar tab.
+
+DIBINA UNTUK SETIAP BAHASA & IME
+• Direka sejak hari pertama untuk aksara lebar CJK, urutan Emoji ZWJ, tanda diakritik Telex/VNI (pariti NFC & NFD), tanda gabungan Thai/Indik dan skrip RTL/BiDi tanpa kursor tersasar atau sempadan TUI pecah.
+• Tindihan gubahan IME khusus bersama togol pantas mod RAW untuk vim, neovim, tmux, btop dan lazygit.
+• Antara muka disetempatkan dalam 52 bahasa, termasuk susun atur kanan-ke-kiri penuh sambil mengekalkan perintah CLI kiri-ke-kanan secara tepat.
+
+PRODUKTIVITI BERTARAF DESKTOP
+• Ruang kerja berbilang tab dengan penamaan semula tab melalui klik dua kali serta panel belah melintang atau menegak.
+• Pengurus Coretan & Makro dengan mod Jalan atau Tampal 1-klik dan carian pantas.
+• Carian penuh sejarah tatal, buka URL dengan Cmd/Ctrl+Klik, papan keratan jauh OSC 52, seret dan lepas laluan fail berpetik shell serta eksport log sesi UTF-8 (.txt).
+• Studio Penyesuaian dengan 10 tema pilihan, warna aksen tersuai, sokongan Nerd Font, gaya kursor dan eksport/import tetapan JSON.
+
+PERIBADI, SUMBER TERBUKA & PERCUMA SELAMANYA
+• Tiada iklan, tiada penjejak, tiada analitik dan tiada akaun awan diperlukan.
+• Kata laluan tidak pernah disimpan dalam storan; kelayakan SSH kekal pada mesin anda sendiri.
+• Kod sumber terbuka MIT bagi ShellZero yang diaudit dan diterbitkan oleh Keyrook.

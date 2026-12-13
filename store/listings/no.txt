@@ -1,0 +1,28 @@
+ShellZero er en rask, lett SSH-terminal med åpen kildekode, SSH-klient og lokalt CLI-skall som kjører rett ved siden av nettarbeidet ditt. Bygget på en WebAssembly VT-motor i native hastighet og en High-DPI canvas-renderer gir den skrivebordskvalitet uten unødvendig last, uten kontokrav og uten telemetri.
+
+EKTE LOKALT SKALL OG SSH-KLIENT
+• Koble direkte til eksterne Linux-, BSD- og skyservere over innebygd SSH2 med SSH Agent, aliaser fra ~/.ssh/config, ProxyJump og TOFU-bekreftelse av vertsnøkler.
+• Kjør ekte lokale zsh-, bash- eller PowerShell-økter via den lette vertsbroen shellzero-host med åpen kildekode (veiledet 10-sekunders oppsett eller umiddelbar lokal WebSocket-modus).
+• Fest favorittservere med egne etiketter og fargemerker, og koble til avsluttede økter igjen på stedet med ett trykk på Enter.
+• Prøv fullstendig Unicode-visning umiddelbart i frakoblet testmiljø før du installerer noe.
+
+FLYTENDE BOBLE OG ARBEIDSFLYT ALLTID ØVERST
+• Åpne ShellZero i sidepanelet, i en full fane, i et flytende minivindu alltid øverst over alle skrivebordsapper eller som en valgfri rund flytende boble over enhver nettside.
+• Ekte frostet glasskort med justerbar dekkevne (25%–100%), glassuskarphet, fri størrelsesendring langs alle 8 kanter og hjørner samt sanntidsvisning av mål.
+• Aktive zsh- og SSH-økter holder seg i gang sømløst når du bytter faner.
+
+BYGGET FOR ALLE SPRÅK OG IME
+• Utviklet fra første dag for vietnamesiske Telex/VNI-diakritiske tegn (NFC- og NFD-paritet), brede CJK-tegn, Emoji ZWJ-sekvenser, thailandske/indiske kombinasjonstegn og RTL/BiDi-skrift uten markøravvik eller ødelagte TUI-rammer.
+• Eget IME-inndatafelt pluss umiddelbar veksling til RAW-modus for vim, neovim, tmux, btop og lazygit.
+• Grensesnitt oversatt til 52 språk, inkludert full høyre-til-venstre-layout mens CLI-kommandoer alltid holdes venstre-til-høyre.
+
+PRODUKTIVITET PÅ SKRIVEBORDSNIVÅ
+• Arbeidsområde med flere faner, navneendring ved dobbeltklikk samt horisontalt eller vertikalt delte paneler.
+• Snutt- og makrobehandler med 1-klikks kjøring eller innliming og øyeblikkelig søk.
+• Fullstendig søk i historikken, åpning av URL-er med Cmd/Ctrl+klikk, OSC 52 ekstern utklippstavle, dra-og-slipp av skallsiterte filbaner og eksport av øktlogger i UTF-8 (.txt).
+• Tilpasningsstudio med 10 utvalgte temaer, egne aksentfarger, støtte for Nerd Font, markørstiler samt JSON-eksport og -import av innstillinger.
+
+PRIVAT, ÅPEN KILDEKODE OG GRATIS FOR ALLTID
+• Ingen annonser, ingen sporere, ingen analyse og intet krav om skykonto.
+• Passord lagres aldri; dine SSH-legitimasjoner forblir på din egen maskin.
+• MIT-lisensiert åpen kildekode gjennomgått og utgitt av Keyrook — ShellZero er fritt og gjennomsiktig.

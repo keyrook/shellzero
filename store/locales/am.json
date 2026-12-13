@@ -1,0 +1,11 @@
+{
+  "appName": "SSH ተርሚናል - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH ተርሚናል፣ CLI እና የአካባቢ ሼል፡ ፈጣን ክፍት ምንጭ SSH ደንበኛ፣ ተንሳፋፊ አረፋ፣ የተከፈሉ ፓኔሎች፣ ቅንጥቦች፣ ሙሉ ዩኒኮድ እና IME።",
+  "actionTitle": "የ ShellZero SSH ተርሚናል ክፈት",
+  "cmdToggle": "የ ShellZero ተርሚናል ጎን ፓኔል አብራ/አጥፋ",
+  "cmdFloat": "ሁልጊዜ ከላይ የሚታይ የ ShellZero ተንሳፋፊ መስኮት አስጀምር",
+  "ctxBubble": "ተንሳፋፊ አረፋ አብራ/አጥፋ (ድረ-ገጾች)",
+  "ctxFloat": "ሁልጊዜ ከላይ የሚታይ ተንሳፋፊ መስኮት (ሁሉም መተግበሪያዎች)",
+  "ctxTab": "በሙሉ ትር ክፈት"
+}

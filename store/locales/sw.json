@@ -1,0 +1,11 @@
+{
+  "appName": "Terminali ya SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminali ya SSH, CLI na shell ya ndani: mteja wa SSH wa kasi na huria wenye kiputo kinachoelea, vijisehemu, Unicode na IME.",
+  "actionTitle": "Fungua Terminali ya SSH ya ShellZero",
+  "cmdToggle": "Washa/Zima Paneli ya Pembeni ya Terminali ShellZero",
+  "cmdFloat": "Zindua Dirisha Linaloelea Juu Daima la ShellZero",
+  "ctxBubble": "Washa/Zima Kiputo Kinachoelea (Kurasa za Wavuti)",
+  "ctxFloat": "Dirisha Linaloelea Juu Daima (Programu Zote)",
+  "ctxTab": "Fungua katika Kichupo Kamili"
+}

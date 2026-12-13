@@ -1,0 +1,28 @@
+A ShellZero egy gyors, pehelykönnyű, nyílt forráskódú SSH Terminál, SSH kliens és helyi CLI shell, amely közvetlenül a webes munkafolyamatai mellett fut. Natív sebességű WebAssembly VT motorra és nagy felbontású (High-DPI) vászonmegjelenítőre épül, így asztali szintű terminálemulációt nyújt felesleges ballaszt, fiókkényszer és telemetria nélkül.
+
+VALÓDI HELYI SHELL ÉS SSH KLIENS
+• Csatlakozzon közvetlenül távoli Linux, BSD és felhőszerverekhez natív SSH2-n keresztül, SSH Agent, ~/.ssh/config aliasok, ProxyJump és TOFU gazdakulcs-ellenőrzés támogatásával.
+• Futtasson valódi helyi zsh, bash vagy PowerShell munkameneteket a pehelykönnyű, nyílt forráskódú shellzero-host hídon keresztül (irányított 10 másodperces beállítás vagy azonnali helyi WebSocket mód).
+• Rögzítse kedvenc szervereit egyéni címkékkel és színjelzőkkel, a lezárt munkamenetekhez pedig egyetlen Enter lenyomásával csatlakozzon újra helyben.
+• Próbálja ki a teljes Unicode megjelenítést azonnal az Offline játszótér módban, még bármilyen telepítés előtt.
+
+LEBEGŐ BUBORÉK ÉS MINDIG FELÜL LÉVŐ MUNKATERÜLET
+• Nyissa meg a ShellZero felületét oldalsávban, teljes lapon, minden asztali alkalmazás felett maradó lebegő mini ablakban vagy opcionális kör alakú lebegő buborékként bármely weboldal felett.
+• Valódi mattüveg lebegő kártya állítható átlátszatlansággal (25%–100%), üvegelmosással, 8 irányú szabad él- és sarokméretezéssel, valamint élő méretkijelzéssel.
+• Az élő zsh és SSH munkamenetek zökkenőmentesen aktívak maradnak lapváltáskor is.
+
+MINDEN NYELVHEZ ÉS IME-HEZ TERVEZVE
+• Az első naptól kezdve magyar ékezetes karakterekre, vietnámi Telex/VNI diakritikákra (NFC és NFD egyezéssel), széles CJK karakterekre, Emoji ZWJ sorozatokra, thai/indiai összetett jelekre és RTL/BiDi írásrendszerekre tervezve, kurzorcsúszás és széteső TUI keretek nélkül.
+• Dedikált IME szerkesztőréteg és azonnali RAW mód kapcsoló a vim, neovim, tmux, btop és lazygit programokhoz.
+• 52 nyelvre lefordított kezelőfelület, beleértve a teljes jobbról balra elrendezést úgy, hogy a CLI parancsok szigorúan balról jobbra maradnak.
+
+ASZTALI SZINTŰ HATÉKONYSÁG
+• Többlapos munkaterület dupla kattintásos átnevezéssel, valamint vízszintes és függőleges panelosztással.
+• Parancsrészlet- és makrókezelő egykattintásos Futtatás vagy Beillesztés móddal és azonnali kereséssel.
+• Teljes előzménykeresés, Cmd/Ctrl+kattintásos URL-megnyitás, OSC 52 távoli vágólap, húzd-és-ejtsd shell-biztos fájlelérési utak és UTF-8 munkamenet-napló exportálás (.txt).
+• Testreszabási stúdió 10 válogatott témával, egyéni kiemelőszínekkel, Nerd Font támogatással, kurzorstílusokkal és JSON beállítás export/import lehetőséggel.
+
+PRIVÁT, NYÍLT FORRÁSKÓDÚ ÉS ÖRÖKRE INGYENES
+• Nincsenek hirdetések, nyomkövetők, analitika és nincs szükség felhőfiókra.
+• A jelszavak soha nem kerülnek mentésre; SSH hitelesítő adatai a saját gépén maradnak.
+• A Keyrook által auditált és kiadott MIT-licencű, nyílt forráskódú ShellZero.

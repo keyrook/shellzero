@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminālis - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminālis, CLI un lokālā čaula: ātrs atvērtā koda SSH klients ar peldošu burbuli, dalītiem paneļiem, fragmentiem un IME."
+  },
+  "actionTitle": {
+    "message": "Atvērt ShellZero SSH Termināli"
+  },
+  "cmdToggle": {
+    "message": "Pārslēgt ShellZero termināļa sānu paneli"
+  },
+  "cmdFloat": {
+    "message": "Palaist ShellZero peldošo logu vienmēr virspusē"
+  },
+  "ctxBubble": {
+    "message": "Ieslēgt/izslēgt peldošo burbuli (tīmekļa lapās)"
+  },
+  "ctxFloat": {
+    "message": "Peldošs logs vienmēr virspusē (visas lietotnes)"
+  },
+  "ctxTab": {
+    "message": "Atvērt pilnā cilnē"
+  }
+}

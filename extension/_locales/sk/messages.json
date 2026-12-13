@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminál - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminál, CLI a lokálny shell: rýchly open-source SSH klient s plávajúcou bublinou, delením okien, úryvkami, Unicode a IME."
+  },
+  "actionTitle": {
+    "message": "Otvoriť SSH Terminál ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Prepnúť bočný panel terminálu ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Spustiť plávajúce okno ShellZero vždy navrchu"
+  },
+  "ctxBubble": {
+    "message": "Prepnúť plávajúcu bublinu (webové stránky)"
+  },
+  "ctxFloat": {
+    "message": "Plávajúce okno vždy navrchu (všetky aplikácie)"
+  },
+  "ctxTab": {
+    "message": "Otvoriť na celej karte"
+  }
+}

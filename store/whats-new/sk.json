@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Prvé vydanie ShellZero od Keyrook: rýchly open-source SSH Terminál, SSH klient a lokálny CLI shell s WebAssembly VT emuláciou, polopriehľadnou plávajúcou bublinou, mini oknom vždy navrchu, delenými panelmi, pripnutými servermi, úryvkami a makrami, exportom UTF-8 záznamov relácií, 10 témami a 52 jazykmi rozhrania s plnou podporou Unicode a IME."
+}

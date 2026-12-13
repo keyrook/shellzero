@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH ተርሚናል - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH ተርሚናል፣ CLI እና የአካባቢ ሼል፡ ፈጣን ክፍት ምንጭ SSH ደንበኛ፣ ተንሳፋፊ አረፋ፣ የተከፈሉ ፓኔሎች፣ ቅንጥቦች፣ ሙሉ ዩኒኮድ እና IME።"
+  },
+  "actionTitle": {
+    "message": "የ ShellZero SSH ተርሚናል ክፈት"
+  },
+  "cmdToggle": {
+    "message": "የ ShellZero ተርሚናል ጎን ፓኔል አብራ/አጥፋ"
+  },
+  "cmdFloat": {
+    "message": "ሁልጊዜ ከላይ የሚታይ የ ShellZero ተንሳፋፊ መስኮት አስጀምር"
+  },
+  "ctxBubble": {
+    "message": "ተንሳፋፊ አረፋ አብራ/አጥፋ (ድረ-ገጾች)"
+  },
+  "ctxFloat": {
+    "message": "ሁልጊዜ ከላይ የሚታይ ተንሳፋፊ መስኮት (ሁሉም መተግበሪያዎች)"
+  },
+  "ctxTab": {
+    "message": "በሙሉ ትር ክፈት"
+  }
+}

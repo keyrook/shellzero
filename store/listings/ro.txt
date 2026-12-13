@@ -1,0 +1,28 @@
+ShellZero este un Terminal SSH, client SSH și shell CLI local rapid, ușor și open-source, care rulează chiar lângă fluxul dvs. de lucru web. Construit pe un motor VT WebAssembly cu viteză nativă și un motor de randare canvas High-DPI, oferă emulare de terminal la nivel desktop fără încărcare inutilă, fără cont obligatoriu și fără telemetrie.
+
+SHELL LOCAL REAL ȘI CLIENT SSH
+• Conectați-vă direct la servere Linux, BSD și cloud prin SSH2 nativ, cu suport pentru SSH Agent, aliasuri din ~/.ssh/config, ProxyJump și verificarea cheilor de gazdă TOFU.
+• Rulați sesiuni locale reale zsh, bash sau PowerShell prin puntea ușoară open-source shellzero-host (configurare ghidată în 10 secunde sau mod WebSocket local instant).
+• Fixați serverele preferate cu etichete personalizate și culori și reconectați sesiunile închise printr-o singură apăsare a tastei Enter.
+• Testați imediat randarea completă Unicode în modul de test offline înainte de a instala orice componentă.
+
+BULĂ PLUTITOARE ȘI SPAȚIU DE LUCRU MEREU DEASUPRA
+• Deschideți ShellZero în panoul lateral, într-o filă completă, într-o minifereastră plutitoare mereu deasupra tuturor aplicațiilor desktop sau ca bulă plutitoare circulară opțională peste orice pagină web.
+• Card plutitor cu efect de sticlă mată, opacitate reglabilă (25%–100%), estompare a fundalului, redimensionare liberă pe 8 direcții și afișare live a dimensiunilor.
+• Sesiunile active zsh și SSH rămân neîntrerupte atunci când comutați între file.
+
+CONSTRUIT PENTRU FIECARE LIMBĂ ȘI IME
+• Proiectat din prima zi pentru diacritice românești, vietnameză Telex/VNI (paritate NFC și NFD), caractere late CJK, secvențe Emoji ZWJ, semne combinate thailandeze/indice și scripturi RTL/BiDi, fără deplasarea cursorului sau chenare TUI deteriorate.
+• Strat dedicat de compunere IME și comutare instantanee la modul RAW pentru vim, neovim, tmux, btop și lazygit.
+• Interfață localizată în 52 de limbi, inclusiv aspect complet de la dreapta la stânga, păstrând comenzile CLI strict de la stânga la dreapta.
+
+PRODUCTIVITATE LA NIVEL DESKTOP
+• Spațiu de lucru cu file multiple, redenumire prin dublu clic și panouri divizate orizontal sau vertical.
+• Manager de fragmente și macrocomenzi cu rulare sau lipire dintr-un singur clic și căutare instantanee.
+• Căutare completă în istoric, deschidere URL cu Cmd/Ctrl+clic, clipboard la distanță OSC 52, căi de fișiere protejate automat prin drag-and-drop și export jurnal de sesiune UTF-8 (.txt).
+• Studio de personalizare cu 10 teme alese, culori de accent personalizate, suport Nerd Font, stiluri de cursor și export/import al setărilor în format JSON.
+
+CONFIDENȚIAL, OPEN SOURCE ȘI GRATUIT PENTRU TOTDEAUNA
+• Fără reclame, fără trackere, fără analitică și fără cont în cloud.
+• Parolele nu sunt salvate niciodată; datele de autentificare SSH rămân exclusiv pe computerul dvs.
+• Cod open-source ShellZero sub licență MIT, auditat și publicat de Keyrook.

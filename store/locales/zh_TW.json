@@ -1,0 +1,11 @@
+{
+  "appName": "SSH 終端機 - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "輕量開源 SSH 終端機、SSH 用戶端與本機 CLI Shell：支援網頁懸浮球、分割視窗、指令片段、注音倉頡 IME 與完整 Unicode。",
+  "actionTitle": "開啟 ShellZero SSH 終端機",
+  "cmdToggle": "切換 ShellZero 終端機側邊欄",
+  "cmdFloat": "啟動 ShellZero 全局置頂懸浮視窗",
+  "ctxBubble": "切換網頁懸浮球",
+  "ctxFloat": "全局置頂懸浮視窗（跨應用）",
+  "ctxTab": "在新分頁全螢幕開啟"
+}

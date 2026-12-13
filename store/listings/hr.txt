@@ -1,0 +1,28 @@
+ShellZero je brz, lagan i open-source Terminal SSH, SSH klijent i lokalni CLI shell koji radi neposredno uz vaš web tijek rada. Izgrađen na WebAssembly VT mehanizmu nativne brzine i High-DPI canvas prikazu, donosi emulaciju terminala na razini stolne aplikacije bez suvišnog opterećenja, bez obveznog računa i bez telemetrije.
+
+PRAVI LOKALNI SHELL I SSH KLIJENT
+• Povežite se izravno s udaljenim Linux, BSD i cloud poslužiteljima putem nativnog SSH2 protokola uz podršku za SSH Agent, alias zapise iz ~/.ssh/config, ProxyJump i TOFU provjeru ključa poslužitelja.
+• Pokrećite prave lokalne zsh, bash ili PowerShell sesije pomoću laganog open-source mosta shellzero-host (vođeno 10-sekundno postavljanje ili trenutni lokalni WebSocket način rada).
+• Prikvačite omiljene poslužitelje s vlastitim nazivima i oznakama u boji te ponovno povežite završene sesije na licu mjesta jednim pritiskom tipke Enter.
+• Odmah isprobajte puni prikaz Unicode znakova u izvanmrežnom načinu igrališta prije bilo kakve instalacije.
+
+PLUTAJUĆI OBLAČIĆ I RADNI PROSTOR UVIJEK NA VRHU
+• Otvorite ShellZero u bočnoj ploči, na punoj kartici, u plutajućem mini prozoru uvijek na vrhu svih stolnih aplikacija ili kao opcionalni kružni plutajući oblačić iznad bilo koje web stranice.
+• Prava matirana staklena plutajuća kartica s podesivom neprozirnošću (25%–100%), zamućenjem stakla, slobodnom promjenom veličine u 8 smjerova i prikazom dimenzija uživo.
+• Aktivne zsh i SSH sesije ostaju neprekinute prilikom prebacivanja kartica.
+
+IZRAĐENO ZA SVAKI JEZIK I IME
+• Dizajnirano od prvog dana za hrvatska dijakritička slova, vijetnamski Telex/VNI (NFC i NFD usklađenost), široke CJK znakove, Emoji ZWJ nizove, tajlandske/indijske kombinirajuće oznake i RTL/BiDi pisma bez pomicanja kursora ili slomljenih TUI okvira.
+• Namjenski IME sloj za unos te trenutni prelazak u RAW način rada za vim, neovim, tmux, btop i lazygit.
+• Sučelje prevedeno na 52 jezika, uključujući potpuni raspored zdesna nalijevo dok CLI naredbe ostaju strogo slijeva nadesno.
+
+PRODUKTIVNOST NA RAZINI STOLNOG RAČUNALA
+• Radni prostor s više kartica, preimenovanjem dvoklikom te vodoravnim ili okomitim dijeljenjem okna.
+• Upravitelj isječaka i makroa s pokretanjem ili lijepljenjem jednim klikom i trenutnim pretraživanjem.
+• Potpuno pretraživanje povijesti ispisa, otvaranje URL-ova uz Cmd/Ctrl+klik, udaljeni međuspremnik OSC 52, povlačenje i ispuštanje putanja datoteka s automatskim shell navodnicima te izvoz zapisa sesije u UTF-8 (.txt).
+• Studio za prilagodbu s 10 pažljivo odabranih tema, prilagođenim bojama naglaska, podrškom za Nerd Font, stilovima kursora i JSON izvozom/uvozom postavki.
+
+PRIVATNO, OPEN SOURCE I ZAUVIJEK BESPLATNO
+• Bez oglasa, bez praćenja, bez analitike i bez potrebe za računom u oblaku.
+• Lozinke se nikada ne spremaju; vaše SSH vjerodajnice ostaju isključivo na vašem računalu.
+• Open-source kod alata ShellZero pod MIT licencom, pregledan i objavljen od strane tima Keyrook.

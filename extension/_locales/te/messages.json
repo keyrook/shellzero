@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH టెర్మినల్ - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH టెర్మినల్, CLI & లోకల్ షెల్: ఫ్లోటింగ్ బబుల్, స్ప్లిట్ పేన్స్, స్నిప్పెట్స్ & పూర్తి IME తో ఓపెన్-సోర్స్ SSH క్లయింట్."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH టెర్మినల్ తెరవండి"
+  },
+  "cmdToggle": {
+    "message": "ShellZero టెర్మినల్ సైడ్ ప్యానెల్ టోగుల్ చేయండి"
+  },
+  "cmdFloat": {
+    "message": "ShellZero ఎల్లప్పుడూ పైన తేలే విండో ప్రారంభించండి"
+  },
+  "ctxBubble": {
+    "message": "ఫ్లోటింగ్ బబుల్ టోగుల్ (వెబ్ పేజీలు)"
+  },
+  "ctxFloat": {
+    "message": "ఎల్లప్పుడూ పైన తేలే విండో (అన్ని యాప్స్)"
+  },
+  "ctxTab": {
+    "message": "పూర్తి ట్యాబ్‌లో తెరవండి"
+  }
+}

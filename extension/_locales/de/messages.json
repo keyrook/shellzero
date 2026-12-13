@@ -1,21 +1,21 @@
 {
   "extName": {
-    "message": "ShellZero: CLI- & SSH-Terminal"
+    "message": "SSH-Terminal - ShellZero"
   },
   "extShortName": {
     "message": "ShellZero"
   },
   "extDescription": {
-    "message": "Schnelles, leichtes Open-Source-CLI- & SSH-Terminal mit libghostty-vt WASM und voller Unicode- & IME-Unterstützung."
+    "message": "SSH-Terminal, CLI & lokale Shell: schneller Open-Source-SSH-Client mit schwebender Blase, Split-Panes, Snippets, Unicode & IME."
   },
   "actionTitle": {
-    "message": "ShellZero-Terminal öffnen"
+    "message": "ShellZero SSH-Terminal öffnen"
   },
   "cmdToggle": {
-    "message": "ShellZero-Seitenleiste umschalten"
+    "message": "ShellZero Terminal-Seitenleiste umschalten"
   },
   "cmdFloat": {
-    "message": "ShellZero-Fenster immer im Vordergrund öffnen"
+    "message": "ShellZero Immer-im-Vordergrund-Fenster starten"
   },
   "ctxBubble": {
     "message": "Schwebende Blase umschalten (Webseiten)"

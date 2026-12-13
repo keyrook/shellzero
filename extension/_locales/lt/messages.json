@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminalas - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminalas, CLI ir vietinis apvalkalas: atvirojo kodo SSH klientas su plaukiojančiu burbulu, sričių padalijimu ir IME."
+  },
+  "actionTitle": {
+    "message": "Atidaryti ShellZero SSH Terminalą"
+  },
+  "cmdToggle": {
+    "message": "Perjungti ShellZero terminalo šoninį skydelį"
+  },
+  "cmdFloat": {
+    "message": "Paleisti ShellZero plaukiojantį langą visada viršuje"
+  },
+  "ctxBubble": {
+    "message": "Perjungti plaukiojantį burbulą (tinklalapiuose)"
+  },
+  "ctxFloat": {
+    "message": "Plaukiojantis langas visada viršuje (visos programos)"
+  },
+  "ctxTab": {
+    "message": "Atidaryti visame skirtuke"
+  }
+}

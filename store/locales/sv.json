@@ -1,0 +1,11 @@
+{
+  "appName": "SSH-terminal - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH-terminal, CLI & lokalt skal: snabb SSH-klient med öppen källkod, svävande bubbla, delade paneler, kodsnuttar & IME.",
+  "actionTitle": "Öppna ShellZero SSH-terminal",
+  "cmdToggle": "Växla ShellZero-sidopanel",
+  "cmdFloat": "Starta ShellZero svävande fönster alltid överst",
+  "ctxBubble": "Växla svävande bubbla (webbsidor)",
+  "ctxFloat": "Fönster alltid överst (alla appar)",
+  "ctxTab": "Öppna i full flik"
+}

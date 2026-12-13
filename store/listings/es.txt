@@ -1,0 +1,28 @@
+ShellZero es un Terminal SSH, cliente SSH y shell CLI local rápido, ligero y de código abierto junto a tu flujo de trabajo web. Con motor VT en WebAssembly de velocidad nativa y lienzo High-DPI, ofrece emulación de escritorio sin sobrecarga, sin cuenta obligatoria y sin telemetría.
+
+SHELL LOCAL REAL Y CLIENTE SSH
+• Conéctate a servidores Linux, BSD y en la nube mediante SSH2 nativo con SSH Agent, alias de ~/.ssh/config, ProxyJump y verificación TOFU de claves de host.
+• Ejecuta sesiones reales de zsh, bash o PowerShell con el puente abierto shellzero-host (instalación guiada en 10 segundos o WebSocket local al instante).
+• Fija servidores favoritos con etiquetas y colores, y reconecta sesiones cerradas en el sitio pulsando Enter.
+• Prueba el renderizado Unicode al instante en modo sin conexión antes de instalar nada.
+
+BURBUJA FLOTANTE Y ESPACIO SIEMPRE ENCIMA
+• Ábrelo en panel lateral, pestaña completa, mini ventana flotante siempre encima de todas las apps o burbuja circular sobre cualquier página web.
+• Cristal esmerilado real con opacidad ajustable (25%–100%), desenfoque, redimensionado libre desde 8 bordes y esquinas y lectura de tamaño en directo.
+• Con ShellZero, tus sesiones activas de zsh y SSH siguen abiertas al cambiar de pestaña.
+
+DISEÑADO PARA TODOS LOS IDIOMAS E IME
+• Preparado para acentos complejos, caracteres anchos CJK, Emoji ZWJ, marcas combinadas y escritura RTL/BiDi sin desplazamiento del cursor ni bordes TUI rotos.
+• Superposición IME dedicada y cambio instantáneo a modo RAW para vim, neovim, tmux, btop y lazygit.
+• Interfaz en 52 idiomas, con diseño completo de derecha a izquierda manteniendo los comandos CLI de izquierda a derecha.
+
+PRODUCTIVIDAD DE ESCRITORIO
+• Multipestaña con renombrado por doble clic y paneles divididos horizontales o verticales.
+• Gestor de snippets y macros con modo Ejecutar o Pegar en 1 clic y búsqueda instantánea.
+• Búsqueda en el historial, apertura de URL con Cmd/Ctrl+clic, portapapeles remoto OSC 52, arrastrar y soltar rutas de archivos y exportación de registros UTF-8 (.txt).
+• 10 temas seleccionados, colores de acento, Nerd Fonts, estilos de cursor e importación/exportación de ajustes JSON.
+
+PRIVADO, DE CÓDIGO ABIERTO Y GRATIS PARA SIEMPRE
+• Sin anuncios, sin rastreadores, sin analíticas y sin cuenta en la nube.
+• Las contraseñas nunca se guardan; tus credenciales SSH permanecen en tu ordenador.
+• ShellZero es código abierto bajo licencia MIT, auditado y publicado por Keyrook.

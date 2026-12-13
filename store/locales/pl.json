@@ -1,0 +1,11 @@
+{
+  "appName": "Terminal SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminal SSH, CLI i lokalna powłoka: szybki klient SSH open source z pływającą bańką, podziałem paneli, snippetami i IME.",
+  "actionTitle": "Otwórz Terminal SSH ShellZero",
+  "cmdToggle": "Przełącz panel boczny ShellZero",
+  "cmdFloat": "Uruchom pływające okno ShellZero zawsze na wierzchu",
+  "ctxBubble": "Przełącz pływającą bańkę (strony WWW)",
+  "ctxFloat": "Okno zawsze na wierzchu (wszystkie aplikacje)",
+  "ctxTab": "Otwórz na pełnej karcie"
+}

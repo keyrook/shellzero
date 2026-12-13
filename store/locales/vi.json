@@ -1,0 +1,11 @@
+{
+  "appName": "Terminal SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminal SSH, CLI & shell cục bộ mã nguồn mở: SSH client nhanh với bong bóng nổi, chia khung, lệnh lưu sẵn, Unicode & bộ gõ IME.",
+  "actionTitle": "Mở Terminal SSH ShellZero",
+  "cmdToggle": "Bật/tắt bảng bên Terminal ShellZero",
+  "cmdFloat": "Mở cửa sổ nổi luôn trên cùng ShellZero",
+  "ctxBubble": "Bật/tắt Bong bóng nổi (Trang web)",
+  "ctxFloat": "Cửa sổ nổi luôn trên cùng (Mọi ứng dụng)",
+  "ctxTab": "Mở toàn màn hình trong Tab"
+}

@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Lanzamiento inicial de ShellZero por Keyrook: Terminal SSH, cliente SSH y shell CLI local de código abierto con motor VT en WebAssembly, burbuja flotante de cristal esmerilado, ventana siempre encima, paneles divididos, servidores fijados, snippets y macros, exportación de registros UTF-8, 10 temas y 52 idiomas con soporte completo de Unicode e IME."
+}

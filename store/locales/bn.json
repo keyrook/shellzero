@@ -1,0 +1,11 @@
+{
+  "appName": "SSH টার্মিনাল - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH টার্মিনাল, CLI ও লোকাল শেল: ভাসমান বাবল, স্প্লিট পেন, স্নিপেট, পূর্ণ ইউনিকোড ও IME সহ দ্রুত ওপেন-সোর্স SSH ক্লায়েন্ট।",
+  "actionTitle": "ShellZero SSH টার্মিনাল খুলুন",
+  "cmdToggle": "ShellZero টার্মিনাল সাইড প্যানেল চালু/বন্ধ করুন",
+  "cmdFloat": "ShellZero সর্বদা-উপরে ভাসমান উইন্ডো চালু করুন",
+  "ctxBubble": "ভাসমান বাবল চালু/বন্ধ (ওয়েব পেজ)",
+  "ctxFloat": "সর্বদা-উপরে ভাসমান উইন্ডো (সব অ্যাপ)",
+  "ctxTab": "পূর্ণ ট্যাবে খুলুন"
+}

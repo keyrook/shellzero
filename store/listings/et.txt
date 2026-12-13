@@ -1,0 +1,28 @@
+ShellZero on kiire, kerge ja avatud lähtekoodiga SSH Terminal, SSH-klient ning kohalik CLI kest, mis töötab otse sinu veebitöö kõrval. Natiivkiirusega WebAssembly VT-mootori ja High-DPI lõuendirenderdaja abil pakub see töölauatasemel terminaliemulatsiooni ilma liigse ballasti, kontosõltuvuse ja telemeetriata.
+
+PÄRIS KOHALIK KEST JA SSH-KLIENT
+• Ühendu otse kaug-Linuxi, BSD ja pilveserveritega natiivse SSH2 kaudu, toetades SSH Agenti, ~/.ssh/config aliaseid, ProxyJumpi ja TOFU hostivõtme kinnitamist.
+• Käivita päris kohalikke zsh, bash või PowerShelli seansse kerge avatud lähtekoodiga shellzero-host silla kaudu (juhendatud 10-sekundiline seadistamine või kohene kohalik WebSocket-režiim).
+• Kinnita lemmikserverid kohandatud siltide ja värvitunnustega ning taasühenda lõppenud seansid samas kohas ühe Enter-klahvi vajutusega.
+• Katseta täielikku Unicode'i kuvamist kohe võrguühenduseta liivakastis enne millegi paigaldamist.
+
+HÕLJUV MULL JA ALATI PEALMINE TÖÖALA
+• Ava ShellZero külgpaneelis, täiskaardil, alati pealmises ujuvas miniaknas kõigi töölauarakenduste kohal või valikulise ümmarguse hõljuva mullina iga veebilehe peal.
+• Ehtne mattklaasist ujuv kaart reguleeritava läbipaistmatusega (25%–100%), klaasi hägususega, vaba suuruse muutmisega kõigist 8 suunast ning reaalajas mõõtmete kuvaga.
+• Aktiivsed zsh ja SSH seansid püsivad kaartide vahetamisel katkematult töös.
+
+LOODUD IGA KEELE JA IME JAOKS
+• Esimesest päevast loodud täpitähtede ja diakriitikute, laiade CJK märkide, Emoji ZWJ jadade, kombineeruvate märkide ja RTL/BiDi kirjasüsteemide jaoks ilma kursori nihkumise või katkiste TUI piirjoonteta.
+• Eraldi IME sisestuskiht ning kiire lülitus RAW-režiimi vim, neovim, tmux, btop ja lazygit jaoks.
+• Kasutajaliides on lokaliseeritud 52 keelde, sealhulgas täielik paremalt vasakule (RTL) paigutus, hoides samal ajal CLI käsud rangelt vasakult paremale.
+
+TÖÖLAUATASEMEL TOOTLIKKUS
+• Mitme kaardiga tööala topeltklõpsuga kaardi ümbernimetamise ning horisontaalselt või vertikaalselt jagatud paanidega.
+• Lõikude ja makrode haldur 1 klõpsuga käivitamise või kleepimise ning kiire otsinguga.
+• Täielik kerimisajaloo otsing, URL-ide avamine Cmd/Ctrl+klõpsuga, kaug-lõikelaud OSC 52, lohistatavad kestale sobivalt jutumärgistatud failiteed ja UTF-8 seansilogi eksport (.txt).
+• Kohandamisstuudio 10 valitud teema, oma rõhuvärvide, Nerd Fonti toe, kursori stiilide ja JSON-seadete ekspordi/impordiga.
+
+PRIVAATNE, AVATUD LÄHTEKOODIGA JA IGAVESTI TASUTA
+• Pole reklaame, jälgijaid, analüütikat ega nõutavat pilvekontot.
+• Paroole ei salvestata kunagi; sinu SSH-võtmed ja mandaadid jäävad ainult sinu enda arvutisse.
+• MIT-litsentsiga avatud lähtekoodiga ShellZero on auditeeritud ja avaldatud Keyrooki poolt.

@@ -1,0 +1,18 @@
+{
+  "searchTerms": [
+    "ssh-pääte",
+    "ssh-asiakas",
+    "cli-pääte",
+    "paikallinen komentotulkki",
+    "verkkopääte",
+    "kelluva pääte",
+    "avoimen lähdekoodin ssh"
+  ],
+  "captions": [
+    "Oikea SSH-pääte ja paikallinen komentotulkki sivupaneelissa",
+    "Kellu huurrelasikuplana minkä tahansa verkkosivun päällä",
+    "1 klikkauksen SSH, kiinnitetyt palvelimet & ~/.ssh/config",
+    "Jaetut ruudut, tallennetut katkelmat ja UTF-8-lokit",
+    "52 kieltä, 10 teemaa, Nerd Fonts ja täysi IME-tuki"
+  ]
+}

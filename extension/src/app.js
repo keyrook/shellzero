@@ -18,10 +18,10 @@ import {
   SCROLL_DELTA,
 } from "./ghostty-wasm.js";
 import {
-  MESSAGES,
   SUPPORTED_LOCALES,
   applyI18nToDocument,
-  setLocale,
+  isSupportedLocale,
+  loadLocale,
   t,
 } from "./i18n.js";
 import { BrowserIME, IMEState, INPUT_MODE_COMPOSE, INPUT_MODE_RAW } from "./ime.js";
@@ -226,10 +226,10 @@ class ShellZeroApp {
     sel.value = this.language;
   }
 
-  _applyLanguage(pref = "auto") {
-    const valid = typeof pref === "string" && (pref === "auto" || MESSAGES[pref]) ? pref : "auto";
+  async _applyLanguage(pref = "auto") {
+    const valid = pref === "auto" || isSupportedLocale(pref) ? pref : "auto";
     this.language = valid;
-    setLocale(valid);
+    await loadLocale(valid);
     applyI18nToDocument(document);
     if (this.pipWin && !this.pipWin.closed) {
       applyI18nToDocument(this.pipWin.document);
@@ -484,7 +484,7 @@ class ShellZeroApp {
     }
 
     await this._loadSettings();
-    this._applyLanguage(this.language);
+    await this._applyLanguage(this.language);
 
     if (this.isBubble) {
       $("app-root")?.classList.add("is-bubble");
@@ -794,7 +794,7 @@ class ShellZeroApp {
           "bubbleEnabled",
           "pendingFloatSSH",
         ]);
-        if (typeof saved.language === "string" && (saved.language === "auto" || MESSAGES[saved.language])) {
+        if (typeof saved.language === "string" && (saved.language === "auto" || isSupportedLocale(saved.language))) {
           this.language = saved.language;
         }
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
@@ -3487,8 +3487,9 @@ class ShellZeroApp {
     });
 
     $("set-language")?.addEventListener("change", (e) => {
-      this._applyLanguage(e.target.value);
-      this._saveSettings({ language: this.language });
+      this._applyLanguage(e.target.value).then(() => {
+        this._saveSettings({ language: this.language });
+      });
     });
 
     $("set-accent-custom").addEventListener("input", (e) => {
@@ -3664,7 +3665,7 @@ class ShellZeroApp {
         const obj = JSON.parse(raw);
         if (!obj || typeof obj !== "object") throw new Error("invalid");
         const patch = {};
-        if (typeof obj.language === "string" && (obj.language === "auto" || MESSAGES[obj.language])) {
+        if (typeof obj.language === "string" && (obj.language === "auto" || isSupportedLocale(obj.language))) {
           this.language = obj.language;
           patch.language = obj.language;
         }
@@ -3775,7 +3776,7 @@ class ShellZeroApp {
           this._showToast(t("toast_settings_none"));
           return;
         }
-        if (patch.language) this._applyLanguage(this.language);
+        if (patch.language) await this._applyLanguage(this.language);
         this._applyTheme(this.theme);
         for (const r of this.renderers) {
           r.setFontOptions({
@@ -3795,7 +3796,7 @@ class ShellZeroApp {
       }
     });
 
-    $("btn-settings-reset").addEventListener("click", () => {
+    $("btn-settings-reset").addEventListener("click", async () => {
       Object.assign(this, {
         language: DEFAULT_SETTINGS.language,
         theme: DEFAULT_SETTINGS.theme,
@@ -3819,7 +3820,7 @@ class ShellZeroApp {
       this.imeState.setMode(this.defaultInputMode);
       this._syncInputModeUI();
       this._applyQuickKeys(DEFAULT_SETTINGS.showQuickKeys);
-      this._applyLanguage(this.language);
+      await this._applyLanguage(this.language);
       this._applyTheme(this.theme);
       for (const r of this.renderers) {
         r.setFontOptions({

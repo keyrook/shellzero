@@ -1,21 +1,21 @@
 {
   "extName": {
-    "message": "ShellZero: طرفية CLI و SSH"
+    "message": "طرفية SSH - ShellZero"
   },
   "extShortName": {
     "message": "ShellZero"
   },
   "extDescription": {
-    "message": "طرفية CLI و SSH مفتوحة المصدر وسريعة وخفيفة بمحرك libghostty-vt WASM مع دعم كامل للغة العربية و Unicode و IME."
+    "message": "طرفية SSH وعميل SSH وصدفة محلية مفتوحة المصدر: CLI سريع بفقاعة عائمة وتقسيم شاشة وأوامر محفوظة ودعم Unicode وIME."
   },
   "actionTitle": {
-    "message": "فتح طرفية ShellZero"
+    "message": "فتح طرفية SSH ShellZero"
   },
   "cmdToggle": {
-    "message": "إظهار/إخفاء اللوحة الجانبية لـ ShellZero"
+    "message": "تبديل اللوحة الجانبية لطرفية ShellZero"
   },
   "cmdFloat": {
-    "message": "فتح نافذة ShellZero العائمة دائماً في المقدمة"
+    "message": "تشغيل نافذة ShellZero العائمة في المقدمة"
   },
   "ctxBubble": {
     "message": "تبديل الفقاعة العائمة (صفحات الويب)"

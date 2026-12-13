@@ -1,21 +1,21 @@
 {
   "extName": {
-    "message": "ShellZero: Terminal CLI & SSH"
+    "message": "Terminal SSH - ShellZero"
   },
   "extShortName": {
     "message": "ShellZero"
   },
   "extDescription": {
-    "message": "Terminal CLI & SSH open-source super cepat dan ringan dengan libghostty-vt WASM serta dukungan penuh Unicode & IME."
+    "message": "Terminal SSH, CLI & shell lokal sumber terbuka: klien SSH cepat dengan gelembung mengambang, bagi panel, cuplikan, Unicode & IME."
   },
   "actionTitle": {
-    "message": "Buka Terminal ShellZero"
+    "message": "Buka Terminal SSH ShellZero"
   },
   "cmdToggle": {
-    "message": "Buka/tutup Panel Samping ShellZero"
+    "message": "Buka/Tutup Panel Samping Terminal ShellZero"
   },
   "cmdFloat": {
-    "message": "Buka Jendela Mengambang ShellZero"
+    "message": "Buka Jendela Mengambang Selalu di Atas ShellZero"
   },
   "ctxBubble": {
     "message": "Aktifkan/nonaktifkan Gelembung Mengambang"

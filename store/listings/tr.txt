@@ -1,0 +1,28 @@
+ShellZero, web iş akışınızın hemen yanında çalışan hızlı, hafif ve açık kaynaklı bir SSH Terminali, SSH istemcisi ve yerel CLI kabuğudur. Yerel hızda WebAssembly VT motoru ve Yüksek DPI kanvas işleyicisi üzerine kurulan bu araç; gereksiz yük, hesap zorunluluğu ve telemetri olmadan masaüstü düzeyinde terminal öykünmesi sunar.
+
+GERÇEK YEREL KABUK VE SSH İSTEMCİSİ
+• SSH Agent, ~/.ssh/config takma adları, ProxyJump ve TOFU sunucu anahtarı doğrulamasıyla uzak Linux, BSD ve bulut sunucularına yerel SSH2 üzerinden doğrudan bağlanın.
+• Hafif ve açık kaynaklı shellzero-host köprüsü aracılığıyla gerçek yerel zsh, bash veya PowerShell oturumları çalıştırın (10 saniyelik rehberli kurulum veya anında yerel WebSocket modu).
+• Favori sunucularınızı özel etiketler ve renk işaretleriyle sabitleyin; sonlanan oturumları tek bir Enter tuşuyla yerinde yeniden bağlayın.
+• Hiçbir şey kurmadan önce Çevrimdışı Deneme Alanı modunda tam Unicode görüntülemeyi hemen test edin.
+
+KAYAN BALONCUK VE HER ZAMAN ÜSTTE ÇALIŞMA ALANI
+• Yan Panelde, Tam Sekmede, tüm masaüstü uygulamalarının üzerinde duran Her Zaman Üstte kayan mini pencerede veya herhangi bir web sayfasının üzerinde isteğe bağlı dairesel Kayan Baloncuk olarak açın.
+• Ayarlanabilir opaklık (%25–%100), cam bulanıklığı, 8 yönlü kenar ve köşe serbest boyutlandırma ve canlı boyut göstergesine sahip gerçek buzlu cam kayan kart.
+• Sekmeler arasında geçiş yaparken canlı zsh ve SSH oturumlarınız kesintisiz biçimde aktif kalır.
+
+HER DİL VE IME İÇİN TASARLANDI
+• İmleç kayması veya bozuk TUI kenarlıkları olmadan Türkçe karakterler, Vietnamca Telex/VNI aksanları (NFC ve NFD uyumlu), CJK geniş karakterleri, Emoji ZWJ dizileri, Tay/Hint birleştirme işaretleri ve RTL/BiDi yazıları için ilk günden itibaren geliştirildi.
+• vim, neovim, tmux, btop ve lazygit için özel IME birleştirme katmanı ve anında RAW modu geçişi.
+• Komut satırı girişlerini kesinlikle soldan sağa korurken tam sağdan sola düzen desteği dahil 52 dilde yerelleştirilmiş arayüz.
+
+MASAÜSTÜ DÜZEYİNDE VERİMLİLİK
+• Çift tıklamayla satır içi sekme yeniden adlandırma ve yatay veya dikey bölünmüş paneller içeren çok sekmeli çalışma alanı.
+• Tek tıkla Çalıştır veya Yapıştır modu ve anında arama sunan Parçacıklar ve Makrolar yöneticisi.
+• Tam kaydırma geçmişi araması, Cmd/Ctrl+Tık ile URL açma, OSC 52 uzak pano, sürükle-bırak kabuk kaçışlı dosya yolları ve UTF-8 oturum günlüğü dışa aktarma (.txt).
+• 10 seçkin tema, özel vurgu renkleri, Nerd Font desteği, imleç stilleri ve JSON ayar dışa/içe aktarma özellikli Özelleştirme Stüdyosu.
+
+GİZLİ, AÇIK KAYNAK VE SONSUZA DEK ÜCRETSİZ
+• Reklam yok, izleyici yok, analitik yok ve bulut hesabı gerekmez.
+• Parolalar asla depolamaya kaydedilmez; SSH kimlik bilgileriniz yalnızca kendi makinenizde kalır.
+• Keyrook tarafından denetlenen ve yayımlanan MIT lisanslı açık kaynak kodlu ShellZero.

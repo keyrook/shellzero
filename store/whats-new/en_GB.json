@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Initial release of ShellZero by Keyrook: fast open-source SSH Terminal, SSH client and local CLI shell with WebAssembly VT emulation, frosted-glass Floating Bubble, Always-on-Top mini window, split panes, pinned servers, Snippets & Macros, UTF-8 session log export, 10 themes and 52 UI languages with full Unicode and IME support."
+}

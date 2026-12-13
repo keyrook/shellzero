@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminal - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminal, CLI at lokal na shell: mabilis na open-source SSH client na may lumulutang na bula, hatiing panel, Unicode at IME.",
+  "actionTitle": "Buksan ang ShellZero SSH Terminal",
+  "cmdToggle": "I-toggle ang Side Panel ng ShellZero Terminal",
+  "cmdFloat": "Ilunsad ang Lumulutang na Bintana ng ShellZero na Laging nasa Ibabaw",
+  "ctxBubble": "I-toggle ang Lumulutang na Bula (Mga Web Page)",
+  "ctxFloat": "Lumulutang na Bintanang Laging nasa Ibabaw (Lahat ng App)",
+  "ctxTab": "Buksan sa Buong Tab"
+}

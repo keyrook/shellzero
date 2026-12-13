@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Keyrooki loodud ShellZero esmaväljalase: kiire avatud lähtekoodiga SSH Terminal, SSH-klient ja kohalik CLI kest WebAssembly VT-emulatsiooni, mattklaasist hõljuva mulli, alati pealmise miniakna, jagatud paanide, kinnitatud serverite, lõikude ja makrode, UTF-8 seansilogi ekspordi, 10 teema ning 52 kasutajaliidese keelega koos täieliku Unicode'i ja IME toega."
+}

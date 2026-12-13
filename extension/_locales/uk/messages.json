@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Термінал - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Термінал, CLI та локальний shell: відкритий SSH-клієнт із плаваючою бульбашкою, розділеними панелями, сніпетами та IME."
+  },
+  "actionTitle": {
+    "message": "Відкрити SSH Термінал ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Перемкнути бічну панель термінала ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Запустити вікно ShellZero поверх усіх програм"
+  },
+  "ctxBubble": {
+    "message": "Увімк./вимк. плаваючу бульбашку (вебсторінки)"
+  },
+  "ctxFloat": {
+    "message": "Вікно поверх усіх програм"
+  },
+  "ctxTab": {
+    "message": "Відкрити у повній вкладці"
+  }
+}

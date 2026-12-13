@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "טרמינל SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "טרמינל SSH, CLI ומעטפת מקומית: לקוח SSH מהיר בקוד פתוח עם בועה צפה, פיצול חלוניות, מקטעים ותמיכה מלאה ב-Unicode ו-IME."
+  },
+  "actionTitle": {
+    "message": "פתיחת טרמינל SSH של ShellZero"
+  },
+  "cmdToggle": {
+    "message": "הפעלה/כיבוי של חלונית הצד של טרמינל ShellZero"
+  },
+  "cmdFloat": {
+    "message": "פתיחת חלון צף של ShellZero תמיד מעל הכול"
+  },
+  "ctxBubble": {
+    "message": "הפעלה/כיבוי של בועה צפה (דפי אינטרנט)"
+  },
+  "ctxFloat": {
+    "message": "חלון צף תמיד מעל הכול (כל היישומים)"
+  },
+  "ctxTab": {
+    "message": "פתיחה בכרטיסייה מלאה"
+  }
+}

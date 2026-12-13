@@ -1,0 +1,11 @@
+{
+  "appName": "เทอร์มินัล SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "เทอร์มินัล SSH, CLI และเชลล์ในเครื่องแบบโอเพนซอร์ส: ไคลเอนต์ SSH เร็วพร้อมปุ่มลอย แบ่งจอ สนิปเป็ต Unicode และ IME ไทยสมบูรณ์",
+  "actionTitle": "เปิดเทอร์มินัล SSH ShellZero",
+  "cmdToggle": "เปิด/ปิดแผงด้านข้างเทอร์มินัล ShellZero",
+  "cmdFloat": "เปิดหน้าต่างลอยด้านบนสุด ShellZero",
+  "ctxBubble": "เปิด/ปิดปุ่มลอยบนหน้าเว็บ",
+  "ctxFloat": "หน้าต่างลอยเหนือทุกแอป",
+  "ctxTab": "เปิดเต็มแท็บ"
+}

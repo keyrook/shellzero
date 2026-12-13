@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminal SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal SSH, CLI i lokalna powłoka: szybki klient SSH open source z pływającą bańką, podziałem paneli, snippetami i IME."
+  },
+  "actionTitle": {
+    "message": "Otwórz Terminal SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Przełącz panel boczny ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Uruchom pływające okno ShellZero zawsze na wierzchu"
+  },
+  "ctxBubble": {
+    "message": "Przełącz pływającą bańkę (strony WWW)"
+  },
+  "ctxFloat": {
+    "message": "Okno zawsze na wierzchu (wszystkie aplikacje)"
+  },
+  "ctxTab": {
+    "message": "Otwórz na pełnej karcie"
+  }
+}

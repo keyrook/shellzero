@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH-terminal - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH-terminal, CLI & lokale shell: snelle open-source SSH-client met zwevende bubbel, gesplitste deelvensters, snippets & IME."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH-terminal openen"
+  },
+  "cmdToggle": {
+    "message": "ShellZero-zijpaneel aan/uitzetten"
+  },
+  "cmdFloat": {
+    "message": "Zwevend ShellZero-venster altijd op voorgrond openen"
+  },
+  "ctxBubble": {
+    "message": "Zwevende bubbel aan/uit (webpagina's)"
+  },
+  "ctxFloat": {
+    "message": "Altijd-op-voorgrond-venster (alle apps)"
+  },
+  "ctxTab": {
+    "message": "Openen in volledig tabblad"
+  }
+}

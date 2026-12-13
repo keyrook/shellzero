@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Primera versió de ShellZero de Keyrook: Terminal SSH de codi obert ràpid, client SSH i shell local CLI amb emulació VT WebAssembly, bombolla flotant de vidre esmerilat, minifinestra sempre en primer pla, panells dividits, servidors fixats, fragments i macros, exportació de registres UTF-8, 10 temes i 52 idiomes d'interfície amb suport Unicode i IME complet."
+}

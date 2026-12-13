@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Терминал - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Терминал, CLI и локална љуска: брзи SSH клијент отвореног кода са плутајућим балоном, подељеним панелима, исечцима и IME."
+  },
+  "actionTitle": {
+    "message": "Отвори ShellZero SSH Терминал"
+  },
+  "cmdToggle": {
+    "message": "Укључи/искључи бочни панел терминала ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Покрени ShellZero прозор увек на врху"
+  },
+  "ctxBubble": {
+    "message": "Укључи/искључи плутајући балон (веб-странице)"
+  },
+  "ctxFloat": {
+    "message": "Прозор увек на врху (све апликације)"
+  },
+  "ctxTab": {
+    "message": "Отвори у пуној картици"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Prvo izdanje alata ShellZero tima Keyrook: brz open-source Terminal SSH, SSH klijent i lokalni CLI shell s WebAssembly VT emulacijom, matiranim staklenim plutajućim oblačićem, mini prozorom uvijek na vrhu, podijeljenim oknima, prikvačenim serverima, isječcima i makroima, UTF-8 izvozom zapisa sesije, 10 tema i 52 jezika sučelja uz punu podršku za Unicode i IME."
+}

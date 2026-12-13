@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminal SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal SSH, CLI & shell tempatan: klien SSH sumber terbuka pantas dengan buih terapung, panel belah, coretan, Unicode & IME."
+  },
+  "actionTitle": {
+    "message": "Buka Terminal SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Togol Panel Sisi Terminal ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Lancarkan Tetingkap Terapung Sentiasa di Atas ShellZero"
+  },
+  "ctxBubble": {
+    "message": "Togol Buih Terapung (Laman Web)"
+  },
+  "ctxFloat": {
+    "message": "Tetingkap Terapung Sentiasa di Atas (Semua Apl)"
+  },
+  "ctxTab": {
+    "message": "Buka dalam Tab Penuh"
+  }
+}

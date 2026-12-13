@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminal - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminal, CLI in lokalna lupina: hiter odprtokodni odjemalec SSH z lebdečim mehurčkom, deljenimi podokni, izrezki in IME.",
+  "actionTitle": "Odpri ShellZero SSH Terminal",
+  "cmdToggle": "Preklopi stransko ploščo terminala ShellZero",
+  "cmdFloat": "Zaženi lebdeče okno ShellZero vedno na vrhu",
+  "ctxBubble": "Preklopi lebdeči mehurček (spletne strani)",
+  "ctxFloat": "Lebdeče okno vedno na vrhu (vsi programi)",
+  "ctxTab": "Odpri v polnem zavihku"
+}

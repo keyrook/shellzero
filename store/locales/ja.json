@@ -1,0 +1,11 @@
+{
+  "appName": "SSHターミナル - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "高速・オープンソースのSSHターミナル＆ローカルCLIシェル。フローティングバブル、画面分割、スニペット、日本語IME・Unicode完全対応のSSHクライアント。",
+  "actionTitle": "ShellZero SSHターミナルを開く",
+  "cmdToggle": "ShellZero ターミナルのサイドパネルを切替",
+  "cmdFloat": "ShellZero 最前面フローティングウィンドウを起動",
+  "ctxBubble": "フローティングバブルを切替（Webページ）",
+  "ctxFloat": "最前面ウィンドウで表示（全アプリ上）",
+  "ctxTab": "フルタブで開く"
+}

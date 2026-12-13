@@ -1,0 +1,28 @@
+ShellZero ni Terminali ya SSH, mteja wa SSH na shell ya ndani ya CLI yenye kasi, nyepesi na huria inayofanya kazi moja kwa moja kando ya kazi zako za wavuti. Imejengwa juu ya injini ya VT ya WebAssembly ya kasi ya asili na kionyeshi cha Canvas cha High-DPI, ikikupa utendaji wa terminali ya kompyuta bila uzito wa ziada, bila akaunti ya lazima na bila ufuatiliaji.
+
+SHELL YA NDANI HALISI NA MTEJA WA SSH
+• Unganisha moja kwa moja na seva za Linux, BSD na wingu kupitia SSH2 ukitumia SSH Agent, ~/.ssh/config, ProxyJump na uthibitishaji wa ufunguo wa TOFU.
+• Endesha vipindi halisi vya zsh, bash au PowerShell vya ndani kupitia daraja huria la shellzero-host (usanidi wa sekunde 10 au WebSocket ya papo hapo).
+• Pini seva unazozipenda kwa lebo na rangi maalum, kisha uunganishe tena vipindi vilivyoisha kwa kubonyeza Enter mara moja.
+• Jaribu Unicode kamili mara moja katika Eneo la Majaribio Nje ya Mtandao kabla ya kusakinisha chochote.
+
+KIPUTO KINACHOELEA NA ENEO LA KAZI JUU DAIMA
+• Fungua katika Paneli ya Pembeni, Kichupo Kamili, dirisha dogo linaloelea juu ya programu zote za kompyuta, au Kiputo Kinachoelea cha duara juu ya ukurasa wowote wa wavuti.
+• Kadi ya kioo chenye uwazi unaorekebishika (25%–100%), ukungu, kubadili ukubwa kutoka pande 8 na kipimo cha ukubwa papo hapo.
+• Vipindi hai vya zsh na SSH ndani ya ShellZero vinaendelea kufanya kazi bila kukatika unapobadilisha vichupo.
+
+IMEJENGWA KWA KILA LUGHA NA IME
+• Imeundwa tangu siku ya kwanza kwa herufi za Unicode, alama za lugha za Kiasia na Kihindi, CJK, Emoji za ZWJ, Telex/VNI na maandishi ya RTL/BiDi bila kielekezi kuhama au mipaka ya TUI kuharibika.
+• Dirisha maalum la uundaji wa IME pamoja na kubadili haraka kwenda hali ya RAW kwa vim, neovim, tmux, btop na lazygit.
+• Kiolesura kilichotafsiriwa katika lugha 52, ikijumuisha mpangilio kamili wa kulia kwenda kushoto huku amri za CLI zikibaki kushoto kwenda kulia.
+
+TIJA YA KIWANGO CHA KOMPYUTA
+• Nafasi ya vichupo vingi yenye kubadili jina la kichupo kwa kubofya mara mbili na kugawanya vidirisha kwa ulalo au wima.
+• Kidhibiti cha Vijisehemu na Makro chenye hali ya Endesha au Bandika kwa mbofyo mmoja na utafutaji wa papo hapo.
+• Utafutaji kwenye historia, kufungua viungo kwa Cmd/Ctrl+Bofya, ubao wa kunakili wa OSC 52, kuburuta njia za faili na kuhamisha kumbukumbu za UTF-8 (.txt).
+• Studio ya kubinafsisha yenye mandhari 10, rangi za msisitizo, Nerd Font, mitindo ya kielekezi na kuhamisha/kuleta mipangilio ya JSON.
+
+FARAGHA, HURIA NA BURE DAIMA
+• Hakuna matangazo, hakuna vifuatiliaji, hakuna takwimu za uchunguzi na hakuna akaunti ya wingu inayohitajika.
+• Manenosiri hayahifadhiwi kamwe; funguo na vitambulisho vya SSH hubaki kwenye kompyuta yako pekee.
+• Msimbo chanzo huria wa ShellZero chini ya leseni ya MIT, uliokaguliwa na kuchapishwa na Keyrook.

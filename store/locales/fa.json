@@ -1,0 +1,11 @@
+{
+  "appName": "ترمینال SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "ترمینال SSH، خط فرمان و شل محلی: کلاینت سریع و متن‌باز با حباب شناور، تقسیم صفحه، اسنیپت‌ها، یونیکد کامل و IME.",
+  "actionTitle": "باز کردن ترمینال SSH در ShellZero",
+  "cmdToggle": "تغییر وضعیت پنل کناری ترمینال ShellZero",
+  "cmdFloat": "اجرای پنجره شناور همیشه در رو ShellZero",
+  "ctxBubble": "تغییر وضعیت حباب شناور (صفحات وب)",
+  "ctxFloat": "پنجره شناور همیشه در رو (همه برنامه‌ها)",
+  "ctxTab": "باز کردن در زبانه کامل"
+}

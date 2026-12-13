@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Терминал - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Терминал, CLI и локален shell: бърз open-source SSH клиент с плаващ балон, разделени панели, фрагменти, Unicode и IME."
+  },
+  "actionTitle": {
+    "message": "Отвори SSH Терминал ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Превключи страничния панел на ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Стартирай плаващия прозорец ShellZero винаги отгоре"
+  },
+  "ctxBubble": {
+    "message": "Превключи плаващия балон (уеб страници)"
+  },
+  "ctxFloat": {
+    "message": "Плаващ прозорец винаги отгоре (всички приложения)"
+  },
+  "ctxTab": {
+    "message": "Отвори в пълен раздел"
+  }
+}

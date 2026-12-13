@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminal - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminal, CLI ja kohalik kest: kiire avatud lähtekoodiga SSH-klient hõljuva mulli, jagatud paanide, lõikude ja IME-ga.",
+  "actionTitle": "Ava ShellZero SSH Terminal",
+  "cmdToggle": "Lülita ShellZero terminali külgpaneel sisse/välja",
+  "cmdFloat": "Käivita ShellZero alati pealmine ujuv aken",
+  "ctxBubble": "Lülita hõljuv mull sisse/välja (veebilehed)",
+  "ctxFloat": "Alati pealmine ujuv aken (kõik rakendused)",
+  "ctxTab": "Ava täiskaardil"
+}

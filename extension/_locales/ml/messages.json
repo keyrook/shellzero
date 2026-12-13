@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH ടെർമിനൽ - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH ടെർമിനൽ, CLI & ലോക്കൽ ഷെൽ: ഫ്ലോട്ടിംഗ് ബബിൾ, സ്പ്ലിറ്റ് പെയിൻ, സ്നിപ്പറ്റുകൾ & പൂർണ്ണ IME ഉള്ള ഓപ്പൺ സോഴ്സ് SSH ക്ലയന്റ്."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH ടെർമിനൽ തുറക്കുക"
+  },
+  "cmdToggle": {
+    "message": "ShellZero ടെർമിനൽ സൈഡ് പാനൽ ഓൺ/ഓഫ് ചെയ്യുക"
+  },
+  "cmdFloat": {
+    "message": "ShellZero എപ്പോഴും മുകളിൽ ഫ്ലോട്ട് ചെയ്യുന്ന വിൻഡോ തുടങ്ങുക"
+  },
+  "ctxBubble": {
+    "message": "ഫ്ലോട്ടിംഗ് ബബിൾ ഓൺ/ഓഫ് (വെബ് പേജുകൾ)"
+  },
+  "ctxFloat": {
+    "message": "എപ്പോഴും മുകളിൽ ഫ്ലോട്ട് ചെയ്യുന്ന വിൻഡോ (എല്ലാ ആപ്പുകളും)"
+  },
+  "ctxTab": {
+    "message": "പൂർണ്ണ ടാബിൽ തുറക്കുക"
+  }
+}

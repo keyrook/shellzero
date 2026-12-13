@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminālis - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminālis, CLI un lokālā čaula: ātrs atvērtā koda SSH klients ar peldošu burbuli, dalītiem paneļiem, fragmentiem un IME.",
+  "actionTitle": "Atvērt ShellZero SSH Termināli",
+  "cmdToggle": "Pārslēgt ShellZero termināļa sānu paneli",
+  "cmdFloat": "Palaist ShellZero peldošo logu vienmēr virspusē",
+  "ctxBubble": "Ieslēgt/izslēgt peldošo burbuli (tīmekļa lapās)",
+  "ctxFloat": "Peldošs logs vienmēr virspusē (visas lietotnes)",
+  "ctxTab": "Atvērt pilnā cilnē"
+}

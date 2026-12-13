@@ -39,37 +39,86 @@
     light: { scheme: "light", bg: "#f8f9fb", surface: "#ffffff", border: "#d0d7de", fg: "#1a1f29", accent: "#0b6bcb" },
   };
 
+  // BEGIN BUBBLE_I18N (auto-synced by scripts/sync-locales.mjs)
   const BUBBLE_I18N = {
-    en: { orb: "ShellZero — Click to open · Drag to move", hide: "Hide floating bubble", resize: "Drag to resize" },
-    vi: { orb: "ShellZero — Bấm để mở · Kéo để di chuyển", hide: "Ẩn bong bóng nổi", resize: "Kéo để chỉnh kích thước" },
-    zh_CN: { orb: "ShellZero — 点击打开 · 拖动移动", hide: "隐藏悬浮球", resize: "拖动调整大小" },
-    zh_TW: { orb: "ShellZero — 點擊開啟 · 拖曳移動", hide: "隱藏懸浮球", resize: "拖曳調整大小" },
-    ja: { orb: "ShellZero — クリックで開く · ドラッグで移動", hide: "フローティングバブルを隠す", resize: "ドラッグしてリサイズ" },
-    ko: { orb: "ShellZero — 클릭하여 열기 · 드래그하여 이동", hide: "플로팅 버블 숨기기", resize: "드래그하여 크기 조절" },
-    es: { orb: "ShellZero — Clic para abrir · Arrastra para mover", hide: "Ocultar burbuja flotante", resize: "Arrastra para redimensionar" },
-    fr: { orb: "ShellZero — Cliquer pour ouvrir · Glisser pour déplacer", hide: "Masquer la bulle flottante", resize: "Glisser pour redimensionner" },
-    de: { orb: "ShellZero — Klicken zum Öffnen · Ziehen zum Bewegen", hide: "Blase ausblenden", resize: "Ziehen zum Skalieren" },
-    pt_BR: { orb: "ShellZero — Clique para abrir · Arraste para mover", hide: "Ocultar bolha flutuante", resize: "Arraste para redimensionar" },
-    ru: { orb: "ShellZero — Клик для открытия · Перетащите для перемещения", hide: "Скрыть кружок", resize: "Потяните для изменения размера" },
-    id: { orb: "ShellZero — Klik untuk membuka · Seret untuk memindah", hide: "Sembunyikan gelembung", resize: "Seret untuk ubah ukuran" },
-    th: { orb: "ShellZero — คลิกเพื่อเปิด · ลากเพื่อย้าย", hide: "ซ่อนปุ่มลอย", resize: "ลากเพื่อปรับขนาด" },
-    ar: { orb: "ShellZero — انقر للفتح · اسحب للتحريك", hide: "إخفاء الفقاعة العائمة", resize: "اسحب لتغيير الحجم" },
+    "en": {"orb":"ShellZero — Click to open · Drag to move","hide":"Hide floating bubble","resize":"Drag to resize"},
+    "vi": {"orb":"ShellZero — Bấm để mở · Kéo để di chuyển","hide":"Ẩn bong bóng nổi","resize":"Kéo để chỉnh kích thước"},
+    "es": {"orb":"ShellZero — Clic para abrir · Arrastra para mover","hide":"Ocultar burbuja flotante","resize":"Arrastra para redimensionar"},
+    "es_419": {"orb":"ShellZero — Clic para abrir · Arrastra para mover","hide":"Ocultar burbuja flotante","resize":"Arrastra para cambiar de tamaño"},
+    "pt_BR": {"orb":"ShellZero — Clique para abrir · Arraste para mover","hide":"Ocultar bolha flutuante","resize":"Arraste para redimensionar"},
+    "pt_PT": {"orb":"ShellZero — Clique para abrir · Arraste para mover","hide":"Ocultar bolha flutuante","resize":"Arraste para redimensionar"},
+    "de": {"orb":"ShellZero — Klicken zum Öffnen · Ziehen zum Bewegen","hide":"Blase ausblenden","resize":"Ziehen zum Skalieren"},
+    "fr": {"orb":"ShellZero — Cliquer pour ouvrir · Glisser pour déplacer","hide":"Masquer la bulle flottante","resize":"Glisser pour redimensionner"},
+    "it": {"orb":"ShellZero — Clicca per aprire · Trascina per spostare","hide":"Nascondi bolla flottante","resize":"Trascina per ridimensionare"},
+    "ja": {"orb":"ShellZero — クリックで開く · ドラッグで移動","hide":"フローティングバブルを隠す","resize":"ドラッグしてリサイズ"},
+    "ko": {"orb":"ShellZero — 클릭하여 열기 · 드래그하여 이동","hide":"플로팅 버블 숨기기","resize":"드래그하여 크기 조절"},
+    "zh_CN": {"orb":"ShellZero — 点击打开 · 拖动移动","hide":"隐藏悬浮球","resize":"拖动调整大小"},
+    "zh_TW": {"orb":"ShellZero — 點擊開啟 · 拖曳移動","hide":"隱藏懸浮球","resize":"拖曳調整大小"},
+    "ru": {"orb":"ShellZero — Клик для открытия · Перетащите для перемещения","hide":"Скрыть кружок","resize":"Потяните для изменения размера"},
+    "id": {"orb":"ShellZero — Klik untuk membuka · Seret untuk memindah","hide":"Sembunyikan gelembung","resize":"Seret untuk ubah ukuran"},
+    "ar": {"orb":"ShellZero — انقر للفتح · اسحب للتحريك","hide":"إخفاء الفقاعة العائمة","resize":"اسحب لتغيير الحجم"},
+    "fa": {"orb":"ShellZero — کلیک برای باز کردن · کشیدن برای جابه‌جایی","hide":"پنهان کردن حباب شناور","resize":"برای تغییر اندازه بکشید"},
+    "he": {"orb":"ShellZero — לחיצה לפתיחה · גרירה להזזה","hide":"הסתרת הבועה הצפה","resize":"גררו לשינוי גודל"},
+    "hi": {"orb":"ShellZero — खोलने के लिए क्लिक · ले जाने के लिए खींचें","hide":"फ्लोटिंग बबल छिपाएं","resize":"आकार बदलने के लिए खींचें"},
+    "bn": {"orb":"ShellZero — খুলতে ক্লিক করুন · সরাতে টানুন","hide":"ভাসমান বাবল লুকান","resize":"আকার বদলাতে টানুন"},
+    "ta": {"orb":"ShellZero — திறக்க கிளிக் · நகர்த்த இழுக்கவும்","hide":"மிதக்கும் குமிழியை மறை","resize":"அளவு மாற்ற இழுக்கவும்"},
+    "te": {"orb":"ShellZero — తెరవడానికి క్లిక్ · జరపడానికి డ్రాగ్ చేయండి","hide":"ఫ్లోటింగ్ బబుల్ దాచండి","resize":"పరిమాణం మార్చడానికి డ్రాగ్ చేయండి"},
+    "mr": {"orb":"ShellZero — उघडण्यासाठी क्लिक · हलवण्यासाठी ड्रॅग करा","hide":"फ्लोटिंग बबल लपवा","resize":"आकार बदलण्यासाठी ड्रॅग करा"},
+    "gu": {"orb":"ShellZero — ખોલવા ક્લિક · ખસેડવા ડ્રેગ કરો","hide":"ફ્લોટિંગ બબલ છુપાવો","resize":"કદ બદલવા ડ્રેગ કરો"},
+    "kn": {"orb":"ShellZero — ತೆರೆಯಲು ಕ್ಲಿಕ್ · ಸರಿಸಲು ಎಳೆಯಿರಿ","hide":"ಫ್ಲೋಟಿಂಗ್ ಬಬಲ್ ಮರೆಮಾಡಿ","resize":"ಗಾತ್ರ ಬದಲಿಸಲು ಎಳೆಯಿರಿ"},
+    "ml": {"orb":"ShellZero — തുറക്കാൻ ക്ലിക്ക് · നീക്കാൻ വലിക്കുക","hide":"ഫ്ലോട്ടിംഗ് ബബിൾ മറയ്ക്കുക","resize":"വലുപ്പം മാറ്റാൻ വലിക്കുക"},
+    "th": {"orb":"ShellZero — คลิกเพื่อเปิด · ลากเพื่อย้าย","hide":"ซ่อนปุ่มลอย","resize":"ลากเพื่อปรับขนาด"},
+    "tr": {"orb":"ShellZero — Açmak için tıklayın · Taşımak için sürükleyin","hide":"Kayan baloncuğu gizle","resize":"Boyutlandırmak için sürükleyin"},
+    "uk": {"orb":"ShellZero — Клік для відкриття · Перетягніть для переміщення","hide":"Приховати плаваючу бульбашку","resize":"Потягніть для зміни розміру"},
+    "pl": {"orb":"ShellZero — Kliknij, aby otworzyć · Przeciągnij, aby przenieść","hide":"Ukryj pływającą bańkę","resize":"Przeciągnij, aby zmienić rozmiar"},
+    "nl": {"orb":"ShellZero — Klik om te openen · Sleep om te verplaatsen","hide":"Zwevende bubbel verbergen","resize":"Sleep om formaat te wijzigen"},
+    "sv": {"orb":"ShellZero — Klicka för att öppna · Dra för att flytta","hide":"Dölj svävande bubbla","resize":"Dra för att ändra storlek"},
+    "no": {"orb":"ShellZero — Klikk for å åpne · Dra for å flytte","hide":"Skjul flytende boble","resize":"Dra for å endre størrelse"},
+    "da": {"orb":"ShellZero — Klik for at åbne · Træk for at flytte","hide":"Skjul svævende boble","resize":"Træk for at ændre størrelse"},
+    "fi": {"orb":"ShellZero — Avaa napsauttamalla · Siirrä vetämällä","hide":"Piilota kelluva kupla","resize":"Muuta kokoa vetämällä"},
+    "cs": {"orb":"ShellZero — Kliknutím otevřete · Tažením přesunete","hide":"Skrýt plovoucí bublinu","resize":"Tažením změníte velikost"},
+    "sk": {"orb":"ShellZero — Kliknutím otvoríte · Potiahnutím presuniete","hide":"Skryť plávajúcu bublinu","resize":"Potiahnutím zmeníte veľkosť"},
+    "hu": {"orb":"ShellZero — Kattintás: megnyitás · Húzás: mozgatás","hide":"Lebegő buborék elrejtése","resize":"Húzza az átméretezéshez"},
+    "ro": {"orb":"ShellZero — Clic pentru deschidere · Trageți pentru mutare","hide":"Ascunde bula plutitoare","resize":"Trageți pentru redimensionare"},
+    "bg": {"orb":"ShellZero — Клик за отваряне · Плъзгане за преместване","hide":"Скрий плаващия балон","resize":"Плъзнете за оразмеряване"},
+    "el": {"orb":"ShellZero — Κλικ για άνοιγμα · Σύρετε για μετακίνηση","hide":"Απόκρυψη αιωρούμενης φυσαλίδας","resize":"Σύρετε για αλλαγή μεγέθους"},
+    "hr": {"orb":"ShellZero — Klik za otvaranje · Povucite za pomicanje","hide":"Sakrij plutajući oblačić","resize":"Povucite za promjenu veličine"},
+    "sr": {"orb":"ShellZero — Кликните за отварање · Превуците за померање","hide":"Сакриј плутајући балон","resize":"Повуците за промену величине"},
+    "sl": {"orb":"ShellZero — Kliknite za odprtje · Povlecite za premik","hide":"Skrij lebdeči mehurček","resize":"Povlecite za spremembo velikosti"},
+    "et": {"orb":"ShellZero — Klõpsa avamiseks · Lohista liigutamiseks","hide":"Peida hõljuv mull","resize":"Lohista suuruse muutmiseks"},
+    "lt": {"orb":"ShellZero — Spustelėkite atidarymui · Vilkite perkėlimui","hide":"Slėpti plaukiojantį burbulą","resize":"Vilkite dydžiui pakeisti"},
+    "lv": {"orb":"ShellZero — Noklikšķiniet, lai atvērtu · Velciet, lai pārvietotu","hide":"Paslēpt peldošo burbuli","resize":"Velciet, lai mainītu izmēru"},
+    "ca": {"orb":"ShellZero — Clic per obrir · Arrossega per moure","hide":"Amaga la bombolla flotant","resize":"Arrossega per redimensionar"},
+    "ms": {"orb":"ShellZero — Klik untuk buka · Seret untuk alih","hide":"Sembunyikan buih terapung","resize":"Seret untuk ubah saiz"},
+    "fil": {"orb":"ShellZero — I-click para buksan · I-drag para ilipat","hide":"Itago ang lumulutang na bula","resize":"I-drag upang baguhin ang laki"},
+    "sw": {"orb":"ShellZero — Bofya kufungua · Buruta kusogeza","hide":"Ficha kiputo kinachoelea","resize":"Buruta kubadili ukubwa"},
+    "am": {"orb":"ShellZero — ለመክፈት ጠቅ · ለማንቀሳቀስ ጎትት","hide":"ተንሳፋፊ አረፋን ደብቅ","resize":"መጠን ለመቀየር ይጎትቱ"},
   };
+  // END BUBBLE_I18N
+
+  const LATAM_REGIONS = new Set(["419", "ar", "bo", "cl", "co", "cr", "cu", "do", "ec", "gt", "hn", "mx", "ni", "pa", "pe", "pr", "py", "sv", "us", "uy", "ve"]);
 
   function resolveBubbleLocale(pref) {
-    if (typeof pref === "string" && pref !== "auto" && BUBBLE_I18N[pref]) return pref;
+    if (typeof pref === "string" && pref !== "auto") {
+      const normPref = pref.replace(/-/g, "_");
+      if (BUBBLE_I18N[normPref]) return normPref;
+    }
     let raw = "en";
     try {
       raw = api?.i18n?.getUILanguage?.() || navigator.language || "en";
     } catch {}
-    const norm = String(raw || "en").replace(/-/g, "_");
-    if (BUBBLE_I18N[norm]) return norm;
-    const lower = norm.toLowerCase();
-    if (lower.startsWith("zh")) {
-      return lower.includes("hant") || lower.includes("tw") || lower.includes("hk") || lower.includes("mo") ? "zh_TW" : "zh_CN";
-    }
-    if (lower.startsWith("pt")) return "pt_BR";
-    const base = lower.split("_")[0];
+    const parts = String(raw || "en").toLowerCase().replace(/_/g, "-").split("-").filter(Boolean);
+    const [base = "en", ...rest] = parts;
+    const exact = Object.keys(BUBBLE_I18N).find((k) => k.toLowerCase() === parts.join("_"));
+    if (exact) return exact;
+    const region = rest.find((p) => /^([a-z]{2}|\d{3})$/.test(p));
+    if (base === "es") return region && LATAM_REGIONS.has(region) ? "es_419" : "es";
+    if (base === "zh") return region === "tw" || region === "hk" || region === "mo" || rest.includes("hant") ? "zh_TW" : "zh_CN";
+    if (base === "pt") return region && region !== "br" ? "pt_PT" : "pt_BR";
+    if (base === "nb" || base === "nn") return "no";
+    if (base === "iw") return "he";
+    if (base === "in") return "id";
+    if (base === "tl") return "fil";
     return BUBBLE_I18N[base] ? base : "en";
   }
 

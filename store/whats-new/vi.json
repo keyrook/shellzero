@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Phiên bản đầu tiên của ShellZero do Keyrook phát triển: Terminal SSH, SSH client và shell cục bộ mã nguồn mở tốc độ cao với bộ giả lập VT WebAssembly, Bong bóng nổi kính mờ, cửa sổ mini luôn trên cùng, chia khung màn hình, ghim máy chủ, quản lý Lệnh lưu sẵn (Snippets & Macros), xuất log phiên UTF-8, 10 bảng màu và 52 ngôn ngữ giao diện hỗ trợ đầy đủ Unicode cùng bộ gõ Telex/VNI và IME."
+}

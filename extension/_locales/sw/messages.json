@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminali ya SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminali ya SSH, CLI na shell ya ndani: mteja wa SSH wa kasi na huria wenye kiputo kinachoelea, vijisehemu, Unicode na IME."
+  },
+  "actionTitle": {
+    "message": "Fungua Terminali ya SSH ya ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Washa/Zima Paneli ya Pembeni ya Terminali ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Zindua Dirisha Linaloelea Juu Daima la ShellZero"
+  },
+  "ctxBubble": {
+    "message": "Washa/Zima Kiputo Kinachoelea (Kurasa za Wavuti)"
+  },
+  "ctxFloat": {
+    "message": "Dirisha Linaloelea Juu Daima (Programu Zote)"
+  },
+  "ctxTab": {
+    "message": "Fungua katika Kichupo Kamili"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Terminál - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Terminál, CLI a lokálny shell: rýchly open-source SSH klient s plávajúcou bublinou, delením okien, úryvkami, Unicode a IME.",
+  "actionTitle": "Otvoriť SSH Terminál ShellZero",
+  "cmdToggle": "Prepnúť bočný panel terminálu ShellZero",
+  "cmdFloat": "Spustiť plávajúce okno ShellZero vždy navrchu",
+  "ctxBubble": "Prepnúť plávajúcu bublinu (webové stránky)",
+  "ctxFloat": "Plávajúce okno vždy navrchu (všetky aplikácie)",
+  "ctxTab": "Otvoriť na celej karte"
+}

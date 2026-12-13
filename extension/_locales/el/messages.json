@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Τερματικό SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Τερματικό SSH, CLI & τοπικό shell: γρήγορος open-source πελάτης SSH με αιωρούμενη φυσαλίδα, διαιρεμένα πάνελ, Unicode & IME."
+  },
+  "actionTitle": {
+    "message": "Άνοιγμα Τερματικού SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Εναλλαγή πλαϊνού πάνελ τερματικού ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Εκκίνηση αιωρούμενου παραθύρου ShellZero πάντα στην κορυφή"
+  },
+  "ctxBubble": {
+    "message": "Εναλλαγή αιωρούμενης φυσαλίδας (ιστοσελίδες)"
+  },
+  "ctxFloat": {
+    "message": "Αιωρούμενο παράθυρο πάντα στην κορυφή (όλες οι εφαρμογές)"
+  },
+  "ctxTab": {
+    "message": "Άνοιγμα σε πλήρη καρτέλα"
+  }
+}

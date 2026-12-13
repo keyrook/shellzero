@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH டெர்மினல் - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH டெர்மினல், CLI & லோக்கல் ஷெல்: மிதக்கும் குமிழி, பிரிப்பு பலகம், ஸ்னிப்பெட்கள், யூனிகோட் & IME உடன் திறந்த மூல SSH."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH டெர்மினல் திற"
+  },
+  "cmdToggle": {
+    "message": "ShellZero டெர்மினல் பக்கப் பலகத்தை மாற்று"
+  },
+  "cmdFloat": {
+    "message": "ShellZero எப்போதும் மேலே மிதக்கும் சாளரத்தைத் தொடங்கு"
+  },
+  "ctxBubble": {
+    "message": "மிதக்கும் குமிழியை மாற்று (இணையப் பக்கங்கள்)"
+  },
+  "ctxFloat": {
+    "message": "எப்போதும் மேலே மிதக்கும் சாளரம் (அனைத்து செயலிகள்)"
+  },
+  "ctxTab": {
+    "message": "முழு தாவலில் திற"
+  }
+}

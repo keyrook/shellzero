@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminál - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminál, CLI és helyi shell: gyors, nyílt forráskódú SSH kliens lebegő buborékkal, osztott panelekkel, Unicode és IME-vel."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH Terminál megnyitása"
+  },
+  "cmdToggle": {
+    "message": "ShellZero terminál oldalsáv ki/be"
+  },
+  "cmdFloat": {
+    "message": "ShellZero mindig felül lévő lebegő ablak indítása"
+  },
+  "ctxBubble": {
+    "message": "Lebegő buborék ki/be (weboldalak)"
+  },
+  "ctxFloat": {
+    "message": "Mindig felül lévő lebegő ablak (minden alkalmazás)"
+  },
+  "ctxTab": {
+    "message": "Megnyitás teljes lapon"
+  }
+}

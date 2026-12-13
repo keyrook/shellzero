@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminal - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminal, CLI at lokal na shell: mabilis na open-source SSH client na may lumulutang na bula, hatiing panel, Unicode at IME."
+  },
+  "actionTitle": {
+    "message": "Buksan ang ShellZero SSH Terminal"
+  },
+  "cmdToggle": {
+    "message": "I-toggle ang Side Panel ng ShellZero Terminal"
+  },
+  "cmdFloat": {
+    "message": "Ilunsad ang Lumulutang na Bintana ng ShellZero na Laging nasa Ibabaw"
+  },
+  "ctxBubble": {
+    "message": "I-toggle ang Lumulutang na Bula (Mga Web Page)"
+  },
+  "ctxFloat": {
+    "message": "Lumulutang na Bintanang Laging nasa Ibabaw (Lahat ng App)"
+  },
+  "ctxTab": {
+    "message": "Buksan sa Buong Tab"
+  }
+}

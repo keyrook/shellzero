@@ -1,0 +1,11 @@
+{
+  "appName": "طرفية SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "طرفية SSH وعميل SSH وصدفة محلية مفتوحة المصدر: CLI سريع بفقاعة عائمة وتقسيم شاشة وأوامر محفوظة ودعم Unicode وIME.",
+  "actionTitle": "فتح طرفية SSH ShellZero",
+  "cmdToggle": "تبديل اللوحة الجانبية لطرفية ShellZero",
+  "cmdFloat": "تشغيل نافذة ShellZero العائمة في المقدمة",
+  "ctxBubble": "تبديل الفقاعة العائمة (صفحات الويب)",
+  "ctxFloat": "نافذة دائماً في المقدمة (فوق كل التطبيقات)",
+  "ctxTab": "فتح في علامة تبويب كاملة"
+}

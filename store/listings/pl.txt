@@ -1,0 +1,28 @@
+ShellZero to szybki, lekki Terminal SSH open source, klient SSH i lokalna powłoka CLI działająca obok Twojej pracy w sieci. Silnik VT WebAssembly o natywnej wydajności i renderer canvas High-DPI zapewniają jakość terminala desktopowego bez obciążenia, konta i telemetrii.
+
+PRAWDZIWA LOKALNA POWŁOKA I KLIENT SSH
+• Łącz się z serwerami Linux, BSD i w chmurze przez natywne SSH2 z SSH Agent, aliasami ~/.ssh/config, ProxyJump i weryfikacją klucza hosta TOFU.
+• Uruchamiaj prawdziwe lokalne sesje zsh, bash lub PowerShell przez lekki mostek open source shellzero-host (10-sekundowa konfiguracja lub lokalny tryb WebSocket).
+• Przypinaj ulubione serwery z etykietami i kolorowymi tagami oraz wznawiaj zakończone sesje jednym naciśnięciem Enter.
+• Przetestuj pełne renderowanie Unicode natychmiast w trybie offline przed instalacją.
+
+PŁYWAJĄCA BAŃKA I OKNO ZAWSZE NA WIERZCHU
+• Otwieraj ShellZero w panelu bocznym, na pełnej karcie, jako pływające miniokno zawsze na wierzchu nad wszystkimi aplikacjami lub jako okrągłą bańkę nad dowolną stroną WWW.
+• Karta z matowego szkła z regulacją krycia (25%–100%), rozmyciem, swobodną zmianą rozmiaru w 8 kierunkach i podglądem wymiarów na żywo.
+• Aktywne sesje zsh i SSH działają płynnie przy przełączaniu kart.
+
+STWORZONY DLA KAŻDEGO JĘZYKA I IME
+• Zaprojektowany dla znaków diakrytycznych, wietnamskiego Telex/VNI (zgodność NFC/NFD), szerokich znaków CJK, Emoji ZWJ, znaków łączących i pism RTL/BiDi bez przesuwania kursora i pękniętych ramek TUI.
+• Dedykowana nakładka IME oraz szybkie przełączanie do trybu RAW dla vim, neovim, tmux, btop i lazygit.
+• Interfejs w 52 językach, w tym pełny układ RTL przy zachowaniu poleceń CLI ściśle od lewej do prawej.
+
+PRODUKTYWNOŚĆ KLASY DESKTOP
+• Obszar wielokartowy ze zmianą nazwy podwójnym kliknięciem oraz poziomym i pionowym podziałem paneli.
+• Menedżer snippetów i makr z uruchamianiem lub wklejaniem 1 kliknięciem i szybkim wyszukiwaniem.
+• Wyszukiwanie w historii bufora, otwieranie linków przez Cmd/Ctrl+klik, zdalny schowek OSC 52, przeciąganie ścieżek plików z cytowaniem powłoki i eksport logu UTF-8 (.txt).
+• Studio personalizacji z 10 motywami, kolorami akcentu, Nerd Font, stylami kursora i eksportem/importem JSON.
+
+PRYWATNY, OPEN SOURCE I BEZPŁATNY NA ZAWSZE
+• Zero reklam, zero trackerów, zero analityki i zero konta w chmurze.
+• Hasła nigdy nie są zapisywane; dane logowania SSH zostają wyłącznie na Twoim urządzeniu.
+• Otwarty kod MIT zweryfikowany i opublikowany przez Keyrook — ShellZero należy do Ciebie.

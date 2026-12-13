@@ -9,19 +9,21 @@
  *   - Exposes right-click & keyboard-command launchers for Bubble, PiP, and Full Tab
  */
 
-import { resolveLocale, t as i18nT } from "./src/i18n.js";
+import { loadLocale, t as i18nT } from "./src/i18n.js";
 
 const api = globalThis.chrome || globalThis.browser;
 
-function bgMsg(key, langPref = "auto") {
+async function bgMsg(key, langPref = "auto") {
   if (langPref && langPref !== "auto") {
-    return i18nT(key, null, resolveLocale(langPref));
+    const loc = await loadLocale(langPref);
+    return i18nT(key, null, loc);
   }
   try {
     const nativeMsg = api?.i18n?.getMessage?.(key);
     if (nativeMsg) return nativeMsg;
   } catch {}
-  return i18nT(key, null, resolveLocale("auto"));
+  const loc = await loadLocale("auto");
+  return i18nT(key, null, loc);
 }
 
 const NATIVE_HOST_NAME = "com.keyrook.shellzero.host";
@@ -487,6 +489,11 @@ async function registerContextMenus(langOverride = null) {
       langPref = "auto";
     }
   }
+  const [titleBubble, titleFloat, titleTab] = await Promise.all([
+    bgMsg("ctxBubble", langPref),
+    bgMsg("ctxFloat", langPref),
+    bgMsg("ctxTab", langPref),
+  ]);
   const ignoreErr = () => {
     void api.runtime?.lastError;
   };
@@ -495,7 +502,7 @@ async function registerContextMenus(langOverride = null) {
     api.contextMenus.create(
       {
         id: "shellzero-bubble",
-        title: bgMsg("ctxBubble", langPref),
+        title: titleBubble,
         contexts: ["action"],
       },
       ignoreErr,
@@ -503,7 +510,7 @@ async function registerContextMenus(langOverride = null) {
     api.contextMenus.create(
       {
         id: "shellzero-float",
-        title: bgMsg("ctxFloat", langPref),
+        title: titleFloat,
         contexts: ["action"],
       },
       ignoreErr,
@@ -511,7 +518,7 @@ async function registerContextMenus(langOverride = null) {
     api.contextMenus.create(
       {
         id: "shellzero-tab",
-        title: bgMsg("ctxTab", langPref),
+        title: titleTab,
         contexts: ["action"],
       },
       () => {

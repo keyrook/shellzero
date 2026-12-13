@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "ترمینال SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "ترمینال SSH، خط فرمان و شل محلی: کلاینت سریع و متن‌باز با حباب شناور، تقسیم صفحه، اسنیپت‌ها، یونیکد کامل و IME."
+  },
+  "actionTitle": {
+    "message": "باز کردن ترمینال SSH در ShellZero"
+  },
+  "cmdToggle": {
+    "message": "تغییر وضعیت پنل کناری ترمینال ShellZero"
+  },
+  "cmdFloat": {
+    "message": "اجرای پنجره شناور همیشه در رو ShellZero"
+  },
+  "ctxBubble": {
+    "message": "تغییر وضعیت حباب شناور (صفحات وب)"
+  },
+  "ctxFloat": {
+    "message": "پنجره شناور همیشه در رو (همه برنامه‌ها)"
+  },
+  "ctxTab": {
+    "message": "باز کردن در زبانه کامل"
+  }
+}

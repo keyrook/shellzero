@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH Terminali - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH Terminali, CLI ve yerel kabuk: kayan baloncuk, bölünmüş panel, tam Unicode ve IME destekli açık kaynak SSH istemcisi."
+  },
+  "actionTitle": {
+    "message": "ShellZero SSH Terminalini Aç"
+  },
+  "cmdToggle": {
+    "message": "ShellZero Terminal Yan Panelini Aç/Kapat"
+  },
+  "cmdFloat": {
+    "message": "ShellZero Her Zaman Üstte Kayan Pencereyi Başlat"
+  },
+  "ctxBubble": {
+    "message": "Kayan Baloncuğu Aç/Kapat (Web Sayfaları)"
+  },
+  "ctxFloat": {
+    "message": "Her Zaman Üstte Pencere (Tüm Uygulamalar)"
+  },
+  "ctxTab": {
+    "message": "Tam Sekmede Aç"
+  }
+}

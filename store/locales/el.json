@@ -1,0 +1,11 @@
+{
+  "appName": "Τερματικό SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Τερματικό SSH, CLI & τοπικό shell: γρήγορος open-source πελάτης SSH με αιωρούμενη φυσαλίδα, διαιρεμένα πάνελ, Unicode & IME.",
+  "actionTitle": "Άνοιγμα Τερματικού SSH ShellZero",
+  "cmdToggle": "Εναλλαγή πλαϊνού πάνελ τερματικού ShellZero",
+  "cmdFloat": "Εκκίνηση αιωρούμενου παραθύρου ShellZero πάντα στην κορυφή",
+  "ctxBubble": "Εναλλαγή αιωρούμενης φυσαλίδας (ιστοσελίδες)",
+  "ctxFloat": "Αιωρούμενο παράθυρο πάντα στην κορυφή (όλες οι εφαρμογές)",
+  "ctxTab": "Άνοιγμα σε πλήρη καρτέλα"
+}

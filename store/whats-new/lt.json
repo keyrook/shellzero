@@ -1,0 +1,4 @@
+{
+  "release": "0.1.0",
+  "notes": "Pirmasis Keyrook komandos ShellZero leidimas: greitas atvirojo kodo SSH Terminalas, SSH klientas ir vietinis CLI apvalkalas su WebAssembly VT emuliacija, matinio stiklo plaukiojančiu burbulu, mini langu visada viršuje, padalintomis sritimis, prisegtais serveriais, ruošiniais ir makrokomandomis, UTF-8 seanso žurnalo eksportu, 10 temų ir 52 sąsajos kalbomis su visaverčiu Unicode ir IME palaikymu."
+}

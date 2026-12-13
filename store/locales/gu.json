@@ -1,0 +1,11 @@
+{
+  "appName": "SSH ટર્મિનલ - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH ટર્મિનલ, CLI અને લોકલ શેલ: ફ્લોટિંગ બબલ, સ્પ્લિટ પેન, સ્નિપેટ્સ, પૂર્ણ યુનિકોડ અને IME સાથે ઓપન-સોર્સ SSH ક્લાયન્ટ.",
+  "actionTitle": "ShellZero SSH ટર્મિનલ ખોલો",
+  "cmdToggle": "ShellZero ટર્મિનલ સાઇડ પેનલ ચાલુ/બંધ કરો",
+  "cmdFloat": "ShellZero હંમેશા-ઉપર તરતી વિન્ડો શરૂ કરો",
+  "ctxBubble": "ફ્લોટિંગ બબલ ચાલુ/બંધ (વેબ પેજ)",
+  "ctxFloat": "હંમેશા-ઉપર તરતી વિન્ડો (બધી એપ્સ)",
+  "ctxTab": "સંપૂર્ણ ટેબમાં ખોલો"
+}

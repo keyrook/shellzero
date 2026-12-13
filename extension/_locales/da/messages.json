@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "SSH-terminal - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "SSH-terminal, CLI og lokal shell: hurtig open source SSH-klient med svævende boble, delte paneler, uddrag og IME."
+  },
+  "actionTitle": {
+    "message": "Åbn ShellZero SSH-terminal"
+  },
+  "cmdToggle": {
+    "message": "Slå ShellZero-sidepanel til/fra"
+  },
+  "cmdFloat": {
+    "message": "Start ShellZero svævende vindue altid øverst"
+  },
+  "ctxBubble": {
+    "message": "Slå svævende boble til/fra (websider)"
+  },
+  "ctxFloat": {
+    "message": "Vindue altid øverst (alle apps)"
+  },
+  "ctxTab": {
+    "message": "Åbn i fuld fane"
+  }
+}

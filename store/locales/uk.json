@@ -1,0 +1,11 @@
+{
+  "appName": "SSH Термінал - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "SSH Термінал, CLI та локальний shell: відкритий SSH-клієнт із плаваючою бульбашкою, розділеними панелями, сніпетами та IME.",
+  "actionTitle": "Відкрити SSH Термінал ShellZero",
+  "cmdToggle": "Перемкнути бічну панель термінала ShellZero",
+  "cmdFloat": "Запустити вікно ShellZero поверх усіх програм",
+  "ctxBubble": "Увімк./вимк. плаваючу бульбашку (вебсторінки)",
+  "ctxFloat": "Вікно поверх усіх програм",
+  "ctxTab": "Відкрити у повній вкладці"
+}

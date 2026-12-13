@@ -1,0 +1,11 @@
+{
+  "appName": "Terminal SSH - ShellZero",
+  "appShortName": "ShellZero",
+  "appDescription": "Terminal SSH, CLI i lokalni shell: brz open-source SSH klijent s plutajućim oblačićem, podjelom okna, isječcima, Unicode i IME.",
+  "actionTitle": "Otvori Terminal SSH ShellZero",
+  "cmdToggle": "Uključi/isključi bočnu ploču terminala ShellZero",
+  "cmdFloat": "Pokreni plutajući prozor ShellZero uvijek na vrhu",
+  "ctxBubble": "Uključi/isključi plutajući oblačić (web stranice)",
+  "ctxFloat": "Plutajući prozor uvijek na vrhu (sve aplikacije)",
+  "ctxTab": "Otvori na punoj kartici"
+}

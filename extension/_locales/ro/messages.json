@@ -1,0 +1,29 @@
+{
+  "extName": {
+    "message": "Terminal SSH - ShellZero"
+  },
+  "extShortName": {
+    "message": "ShellZero"
+  },
+  "extDescription": {
+    "message": "Terminal SSH, CLI și shell local: client SSH open-source rapid cu bulă plutitoare, panouri divizate, fragmente, Unicode și IME."
+  },
+  "actionTitle": {
+    "message": "Deschide Terminal SSH ShellZero"
+  },
+  "cmdToggle": {
+    "message": "Comută panoul lateral ShellZero"
+  },
+  "cmdFloat": {
+    "message": "Lansează fereastra plutitoare ShellZero mereu deasupra"
+  },
+  "ctxBubble": {
+    "message": "Comută bula plutitoare (pagini web)"
+  },
+  "ctxFloat": {
+    "message": "Fereastră mereu deasupra (toate aplicațiile)"
+  },
+  "ctxTab": {
+    "message": "Deschide într-o filă completă"
+  }
+}
