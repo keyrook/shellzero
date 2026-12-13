@@ -104,6 +104,7 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "set-osc52",
     "set-bubble-enabled",
     "set-opacity",
+    "set-blur",
     "set-quick-keys",
     "btn-settings-export",
     "btn-settings-import",
@@ -378,13 +379,13 @@ test("Ghostty VT WASM extracts underline styles, RGB underline color, scrollbar,
   fakeRenderer.paddingX = 10;
   fakeRenderer.paddingY = 8;
   fakeRenderer.bgOpacity = 1;
-  fakeRenderer.setAppearance({ accentColor: "#ff79c6", cursorStyle: "bar", padding: 16, bgOpacity: 0.85 });
+  fakeRenderer.setAppearance({ accentColor: "#ff79c6", cursorStyle: "bar", padding: 16, bgOpacity: 0.35 });
   assert.equal(fakeRenderer._cursorColor(), "#ff79c6");
   assert.equal(fakeRenderer._selectionColor(), "rgba(255, 121, 198, 0.28)");
   assert.equal(fakeRenderer.cursorStyle, "bar");
   assert.equal(fakeRenderer.paddingX, 16);
   assert.equal(fakeRenderer.paddingY, 13);
-  assert.equal(fakeRenderer.bgOpacity, 0.85);
+  assert.equal(fakeRenderer.bgOpacity, 0.35);
 
   t2.close();
   t.close();

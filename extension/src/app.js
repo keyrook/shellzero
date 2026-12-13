@@ -60,6 +60,7 @@ const DEFAULT_SETTINGS = {
   osc52Enabled: true,
   defaultInputMode: INPUT_MODE_COMPOSE,
   bubbleOpacity: 96,
+  bubbleBlur: 12,
   bubbleOrbSize: 54,
   bubblePanelPreset: "comfort",
   showQuickKeys: false,
@@ -134,6 +135,7 @@ class ShellZeroApp {
     this.osc52Enabled = DEFAULT_SETTINGS.osc52Enabled;
     this.defaultInputMode = DEFAULT_SETTINGS.defaultInputMode;
     this.bubbleOpacity = DEFAULT_SETTINGS.bubbleOpacity;
+    this.bubbleBlur = DEFAULT_SETTINGS.bubbleBlur;
     this.bubbleOrbSize = DEFAULT_SETTINGS.bubbleOrbSize;
     this.bubblePanelPreset = DEFAULT_SETTINGS.bubblePanelPreset;
     this.showQuickKeys = DEFAULT_SETTINGS.showQuickKeys;
@@ -250,7 +252,7 @@ class ShellZeroApp {
     const scheme = t.uiScheme || "dark";
     const accent = normalizeHexColor(this.accentColor) || ui.accent;
     const isGlass = this.isBubble && this.bubbleOpacity < 100 && doc === document;
-    const alpha = isGlass ? Math.max(0.75, Math.min(1, this.bubbleOpacity / 100)) : 1;
+    const alpha = isGlass ? Math.max(0.25, Math.min(1, this.bubbleOpacity / 100)) : 1;
     const root = doc.documentElement;
     root.dataset.theme = scheme;
     root.classList.toggle("is-glass", isGlass);
@@ -271,7 +273,7 @@ class ShellZeroApp {
     const key = THEMES[themeKey] ? themeKey : "dark";
     this.theme = key;
     const t = THEMES[key];
-    const alpha = this.isBubble && this.bubbleOpacity < 100 ? Math.max(0.75, Math.min(1, this.bubbleOpacity / 100)) : 1;
+    const alpha = this.isBubble && this.bubbleOpacity < 100 ? Math.max(0.25, Math.min(1, this.bubbleOpacity / 100)) : 1;
     this._applyThemeVarsToDoc(document);
     if (this.pipWin && !this.pipWin.closed) {
       this._applyThemeVarsToDoc(this.pipWin.document);
@@ -422,7 +424,7 @@ class ShellZeroApp {
 
     this.paneEls = [$("pane-0"), $("pane-1")];
     this.canvases = [$("canvas-0"), $("canvas-1")];
-    const initAlpha = this.isBubble && this.bubbleOpacity < 100 ? Math.max(0.75, Math.min(1, this.bubbleOpacity / 100)) : 1;
+    const initAlpha = this.isBubble && this.bubbleOpacity < 100 ? Math.max(0.25, Math.min(1, this.bubbleOpacity / 100)) : 1;
     this.renderers = this.canvases.map(
       (cv) =>
         new TerminalRenderer(cv, {
@@ -584,8 +586,12 @@ class ShellZeroApp {
           needTheme = true;
         }
         if (typeof changes.bubbleOpacity?.newValue === "number") {
-          this.bubbleOpacity = Math.max(75, Math.min(100, Math.round(changes.bubbleOpacity.newValue)));
+          this.bubbleOpacity = Math.max(25, Math.min(100, Math.round(changes.bubbleOpacity.newValue)));
           needTheme = true;
+        }
+        if (typeof changes.bubbleBlur?.newValue === "number") {
+          this.bubbleBlur = Math.max(0, Math.min(24, Math.round(changes.bubbleBlur.newValue)));
+          if (!$("settings-modal").hidden && this._syncSettingsModalFn) this._syncSettingsModalFn();
         }
         if (typeof changes.bubbleOrbSize?.newValue === "number") {
           this.bubbleOrbSize = changes.bubbleOrbSize.newValue;
@@ -670,6 +676,7 @@ class ShellZeroApp {
           "osc52Enabled",
           "defaultInputMode",
           "bubbleOpacity",
+          "bubbleBlur",
           "bubbleOrbSize",
           "bubblePanelPreset",
           "showQuickKeys",
@@ -698,7 +705,10 @@ class ShellZeroApp {
           this.defaultInputMode = saved.defaultInputMode;
         }
         if (typeof saved.bubbleOpacity === "number") {
-          this.bubbleOpacity = Math.max(75, Math.min(100, Math.round(saved.bubbleOpacity)));
+          this.bubbleOpacity = Math.max(25, Math.min(100, Math.round(saved.bubbleOpacity)));
+        }
+        if (typeof saved.bubbleBlur === "number") {
+          this.bubbleBlur = Math.max(0, Math.min(24, Math.round(saved.bubbleBlur)));
         }
         if ([46, 54, 62].includes(saved.bubbleOrbSize)) this.bubbleOrbSize = saved.bubbleOrbSize;
         if (typeof saved.bubblePanelPreset === "string" && PANEL_PRESETS[saved.bubblePanelPreset]) {
@@ -2840,6 +2850,8 @@ class ShellZeroApp {
       $("set-bubble-enabled").checked = this.bubbleEnabled;
       $("set-opacity").value = String(this.bubbleOpacity);
       $("val-opacity").textContent = `${this.bubbleOpacity}%`;
+      $("set-blur").value = String(this.bubbleBlur);
+      $("val-blur").textContent = this.bubbleBlur === 0 ? "Off" : `${this.bubbleBlur} px`;
       for (const btn of $$("[data-orb-size]")) {
         btn.classList.toggle("active", Number(btn.dataset.orbSize) === this.bubbleOrbSize);
       }
@@ -2975,12 +2987,19 @@ class ShellZeroApp {
     });
 
     $("set-opacity").addEventListener("input", (e) => {
-      const val = Math.max(75, Math.min(100, parseInt(e.target.value, 10) || 96));
+      const val = Math.max(25, Math.min(100, parseInt(e.target.value, 10) || 96));
       this.bubbleOpacity = val;
       $("val-opacity").textContent = `${val}%`;
       this._applyTheme(this.theme);
       this._saveSettings({ bubbleOpacity: val });
       this._scheduleRender();
+    });
+
+    $("set-blur").addEventListener("input", (e) => {
+      const val = Math.max(0, Math.min(24, parseInt(e.target.value, 10) || 0));
+      this.bubbleBlur = val;
+      $("val-blur").textContent = val === 0 ? "Off" : `${val} px`;
+      this._saveSettings({ bubbleBlur: val });
     });
 
     for (const btn of $$("[data-orb-size]")) {
@@ -3028,6 +3047,7 @@ class ShellZeroApp {
         osc52Enabled: this.osc52Enabled,
         defaultInputMode: this.defaultInputMode,
         bubbleOpacity: this.bubbleOpacity,
+        bubbleBlur: this.bubbleBlur,
         bubbleOrbSize: this.bubbleOrbSize,
         bubblePanelPreset: this.bubblePanelPreset,
         showQuickKeys: this.showQuickKeys,
@@ -3091,8 +3111,12 @@ class ShellZeroApp {
           patch.defaultInputMode = this.defaultInputMode;
         }
         if (typeof obj.bubbleOpacity === "number" && Number.isFinite(obj.bubbleOpacity)) {
-          this.bubbleOpacity = Math.max(75, Math.min(100, Math.round(obj.bubbleOpacity)));
+          this.bubbleOpacity = Math.max(25, Math.min(100, Math.round(obj.bubbleOpacity)));
           patch.bubbleOpacity = this.bubbleOpacity;
+        }
+        if (typeof obj.bubbleBlur === "number" && Number.isFinite(obj.bubbleBlur)) {
+          this.bubbleBlur = Math.max(0, Math.min(24, Math.round(obj.bubbleBlur)));
+          patch.bubbleBlur = this.bubbleBlur;
         }
         if ([46, 54, 62].includes(obj.bubbleOrbSize)) {
           this.bubbleOrbSize = obj.bubbleOrbSize;
@@ -3145,6 +3169,7 @@ class ShellZeroApp {
         osc52Enabled: DEFAULT_SETTINGS.osc52Enabled,
         defaultInputMode: DEFAULT_SETTINGS.defaultInputMode,
         bubbleOpacity: DEFAULT_SETTINGS.bubbleOpacity,
+        bubbleBlur: DEFAULT_SETTINGS.bubbleBlur,
         bubbleOrbSize: DEFAULT_SETTINGS.bubbleOrbSize,
         bubblePanelPreset: DEFAULT_SETTINGS.bubblePanelPreset,
       });

@@ -48,7 +48,7 @@
 ## Shortcuts & Desktop Features
 
 - **Minimal SVG Header & `⋯` Menu**: Clean, uncluttered top bar (`+`, `● SSH`, `⋯`, Floating Bubble, PiP) with all secondary actions (`Split Pane`, `Find`, `IME/RAW`, `Quick Keys`, `Theme`, `Font Size`, `Settings`) tucked neatly inside `⋯` with shortcuts
-- **Floating Circular Bubble (Chat Orb on Web Pages)**: Optional-permission draggable `>_` orb (`Compact` / `Normal` / `Large`) with live theme/accent sync, magnetic left/right edge snap, pulsing output dot, frosted glass floating card (`75–100%` opacity + blur, drag top bar, resize corner, click `−` to collapse back into the orb), and zero-drop cross-tab `zsh`/`ssh` session sync via Background Session Hub
+- **Floating Circular Bubble (Chat Orb on Web Pages)**: Optional-permission draggable `>_` orb (`Compact` / `Normal` / `Large`) with live theme/accent sync, magnetic left/right edge snap, pulsing output dot, true see-through frosted glass floating card (`25–100%` opacity + `0–24px` glass blur on both dark and light sites, drag top bar, resize corner, click `−` to collapse back into the orb), and zero-drop cross-tab `zsh`/`ssh` session sync via Background Session Hub
 - **Always-on-Top OS Window (PiP)**: Float ShellZero above every browser tab and desktop app (VS Code, Finder, Slack…), drag `⠿` or top bar (`Option+Drag` anywhere), resize bottom-right corner `⌟`, or click `−` to shrink into a compact `280×86` bar
 - `Cmd+Shift+Y` (macOS) / `Alt+Shift+T` (Linux & Windows): Toggle ShellZero Side Panel from any tab
 - `Cmd+D` / `Cmd+Shift+D` / `◫`: Split pane side-by-side or top/bottom

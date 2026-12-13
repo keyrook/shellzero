@@ -22,14 +22,14 @@
   const EDGE_GAP = 20;
 
   const THEME_CHROME = {
-    dark: { bg: "#0e1116", surface: "#1b212a", border: "#2a323d", fg: "#e6edf3", accent: "#58d1eb" },
-    tokyo: { bg: "#1a1b26", surface: "#24283b", border: "#323850", fg: "#c0caf5", accent: "#7aa2f7" },
-    catppuccin: { bg: "#1e1e2e", surface: "#28283c", border: "#3b3c54", fg: "#cdd6f4", accent: "#cba6f7" },
-    dracula: { bg: "#282a36", surface: "#313444", border: "#44475a", fg: "#f8f8f2", accent: "#bd93f9" },
-    nord: { bg: "#2e3440", surface: "#3b4252", border: "#4c566a", fg: "#eceff4", accent: "#88c0d0" },
-    gruvbox: { bg: "#1d2021", surface: "#282828", border: "#3c3836", fg: "#ebdbb2", accent: "#fabd2f" },
-    solarized: { bg: "#002b36", surface: "#073642", border: "#154b59", fg: "#93a1a1", accent: "#2aa198" },
-    light: { bg: "#f8f9fb", surface: "#ffffff", border: "#d0d7de", fg: "#1a1f29", accent: "#0b6bcb" },
+    dark: { scheme: "dark", bg: "#0e1116", surface: "#1b212a", border: "#2a323d", fg: "#e6edf3", accent: "#58d1eb" },
+    tokyo: { scheme: "dark", bg: "#1a1b26", surface: "#24283b", border: "#323850", fg: "#c0caf5", accent: "#7aa2f7" },
+    catppuccin: { scheme: "dark", bg: "#1e1e2e", surface: "#28283c", border: "#3b3c54", fg: "#cdd6f4", accent: "#cba6f7" },
+    dracula: { scheme: "dark", bg: "#282a36", surface: "#313444", border: "#44475a", fg: "#f8f8f2", accent: "#bd93f9" },
+    nord: { scheme: "dark", bg: "#2e3440", surface: "#3b4252", border: "#4c566a", fg: "#eceff4", accent: "#88c0d0" },
+    gruvbox: { scheme: "dark", bg: "#1d2021", surface: "#282828", border: "#3c3836", fg: "#ebdbb2", accent: "#fabd2f" },
+    solarized: { scheme: "dark", bg: "#002b36", surface: "#073642", border: "#154b59", fg: "#93a1a1", accent: "#2aa198" },
+    light: { scheme: "light", bg: "#f8f9fb", surface: "#ffffff", border: "#d0d7de", fg: "#1a1f29", accent: "#0b6bcb" },
   };
 
   function hexToRgba(hex, alpha) {
@@ -55,6 +55,7 @@
   let themeKey = "dark";
   let accentColor = "";
   let bubbleOpacity = 96;
+  let bubbleBlur = 12;
   let orbSize = 54;
   let orbSide = "right"; // "left" | "right"
   let orbYRatio = 0.78;
@@ -83,6 +84,7 @@
   function applyAppearance() {
     if (!rootEl) return;
     const t = THEME_CHROME[themeKey] || THEME_CHROME.dark;
+    const scheme = t.scheme || "dark";
     const accent = /^#[0-9a-f]{6}$/i.test(accentColor) ? accentColor : t.accent;
     const isGlass = bubbleOpacity < 100;
     const iconPx = Math.round(orbSize * 0.44);
@@ -97,7 +99,18 @@
     rootEl.style.setProperty("--sz-accent-pulse", hexToRgba(accent, 0.7));
     rootEl.style.setProperty("--sz-orb-size", `${orbSize}px`);
     rootEl.style.setProperty("--sz-orb-icon", `${iconPx}px`);
-    panelEl?.classList.toggle("sz-glass", isGlass);
+    rootEl.style.setProperty("--sz-blur", `${bubbleBlur}px`);
+
+    // Match the iframe's used color-scheme to terminal.html so Chromium never
+    // inserts an opaque white/dark canvas behind transparent glass on dark or light pages.
+    if (panelEl) {
+      panelEl.style.colorScheme = scheme;
+      panelEl.classList.toggle("sz-glass", isGlass);
+      panelEl.classList.toggle("sz-blur-on", isGlass && bubbleBlur > 0);
+    }
+    if (iframeEl) {
+      iframeEl.style.colorScheme = scheme;
+    }
   }
 
   function applyOrbPosition(animate = false) {
@@ -154,6 +167,7 @@
         "theme",
         "accentColor",
         "bubbleOpacity",
+        "bubbleBlur",
         "bubbleOrbSize",
         "bubbleSide",
         "bubbleYRatio",
@@ -162,7 +176,8 @@
       ]);
       if (typeof saved?.theme === "string" && THEME_CHROME[saved.theme]) themeKey = saved.theme;
       if (typeof saved?.accentColor === "string") accentColor = saved.accentColor;
-      if (typeof saved?.bubbleOpacity === "number") bubbleOpacity = clamp(Math.round(saved.bubbleOpacity), 75, 100);
+      if (typeof saved?.bubbleOpacity === "number") bubbleOpacity = clamp(Math.round(saved.bubbleOpacity), 25, 100);
+      if (typeof saved?.bubbleBlur === "number") bubbleBlur = clamp(Math.round(saved.bubbleBlur), 0, 24);
       if ([46, 54, 62].includes(saved?.bubbleOrbSize)) orbSize = saved.bubbleOrbSize;
       if (saved?.bubbleSide === "left" || saved?.bubbleSide === "right") orbSide = saved.bubbleSide;
       if (typeof saved?.bubbleYRatio === "number") orbYRatio = clamp(saved.bubbleYRatio, 0.05, 0.92);
@@ -173,9 +188,11 @@
 
   function ensureIframeMounted() {
     if (iframeEl || !panelEl || !nonce) return;
+    const t = THEME_CHROME[themeKey] || THEME_CHROME.dark;
     iframeEl = document.createElement("iframe");
     iframeEl.className = "sz-frame";
     iframeEl.allow = "clipboard-read; clipboard-write";
+    iframeEl.style.colorScheme = t.scheme || "dark";
     iframeEl.src = api.runtime.getURL(`terminal.html?view=bubble&nonce=${encodeURIComponent(nonce)}`);
     panelEl.appendChild(iframeEl);
   }
@@ -331,8 +348,10 @@
       }
       .sz-panel.sz-glass {
         background: transparent;
-        backdrop-filter: blur(16px) saturate(140%);
-        -webkit-backdrop-filter: blur(16px) saturate(140%);
+      }
+      .sz-panel.sz-glass.sz-blur-on {
+        backdrop-filter: blur(var(--sz-blur, 12px)) saturate(135%);
+        -webkit-backdrop-filter: blur(var(--sz-blur, 12px)) saturate(135%);
       }
       .sz-panel.sz-open {
         opacity: 1;
@@ -611,7 +630,11 @@
       styleChanged = true;
     }
     if (typeof changes.bubbleOpacity?.newValue === "number") {
-      bubbleOpacity = clamp(Math.round(changes.bubbleOpacity.newValue), 75, 100);
+      bubbleOpacity = clamp(Math.round(changes.bubbleOpacity.newValue), 25, 100);
+      styleChanged = true;
+    }
+    if (typeof changes.bubbleBlur?.newValue === "number") {
+      bubbleBlur = clamp(Math.round(changes.bubbleBlur.newValue), 0, 24);
       styleChanged = true;
     }
     if ([46, 54, 62].includes(changes.bubbleOrbSize?.newValue)) {

@@ -435,7 +435,7 @@ export class TerminalRenderer {
     this.cursorStyle = opts.cursorStyle || "block"; // "block" | "bar" | "underline"
     this.bgOpacity =
       typeof opts.bgOpacity === "number" && Number.isFinite(opts.bgOpacity)
-        ? Math.max(0.5, Math.min(1, opts.bgOpacity))
+        ? Math.max(0.2, Math.min(1, opts.bgOpacity))
         : 1;
     const pad = typeof opts.padding === "number" ? Math.max(4, Math.min(22, opts.padding)) : 10;
     this.paddingX = pad;
@@ -494,7 +494,7 @@ export class TerminalRenderer {
       this.paddingY = Math.max(4, Math.round(p * 0.8));
     }
     if (typeof bgOpacity === "number" && Number.isFinite(bgOpacity)) {
-      this.bgOpacity = Math.max(0.5, Math.min(1, bgOpacity));
+      this.bgOpacity = Math.max(0.2, Math.min(1, bgOpacity));
     }
     this._forceFullRedraw = true;
   }

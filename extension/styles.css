@@ -1,5 +1,6 @@
 :root,
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0e1116;
   --bar: #161b22;
   --bar-glass: #161b22;
@@ -17,6 +18,7 @@
 }
 
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg: #f8f9fb;
   --bar: #eef1f5;
   --bar-glass: #eef1f5;
@@ -66,7 +68,9 @@ body {
 html.is-glass,
 html.is-glass body,
 html.is-glass .app-root,
-html.is-glass .terminal-wrap {
+html.is-glass .terminal-wrap,
+html.is-glass .pane-grid,
+html.is-glass .pane {
   background: transparent;
 }
 
