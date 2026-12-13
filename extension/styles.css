@@ -519,8 +519,7 @@ html.is-glass .quick-keys {
   opacity: 1;
 }
 
-.app-root.is-floating .pip-resize-grip,
-.app-root.is-bubble .pip-resize-grip {
+.app-root.is-floating .pip-resize-grip {
   display: block;
 }
 
@@ -1629,4 +1628,53 @@ html.is-glass .quick-keys {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.size-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.size-num {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.size-num:focus-within {
+  border-color: var(--accent);
+}
+
+.size-num span {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.size-num input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.size-x {
+  color: var(--muted);
+  font-size: 12px;
+  flex-shrink: 0;
 }

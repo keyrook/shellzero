@@ -105,12 +105,18 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "set-bubble-enabled",
     "set-opacity",
     "set-blur",
+    "set-panel-w",
+    "set-panel-h",
     "set-quick-keys",
     "btn-settings-export",
     "btn-settings-import",
     "btn-settings-reset",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `terminal.html missing #${id}`);
+  }
+  const bubbleSrc = fs.readFileSync(path.join(ROOT, "extension/content/bubble.js"), "utf8");
+  for (const dir of ['"n"', '"s"', '"e"', '"w"', '"nw"', '"ne"', '"sw"', '"se"']) {
+    assert.ok(bubbleSrc.includes(dir), `bubble.js missing resize direction ${dir}`);
   }
   const appSrc = fs.readFileSync(path.join(ROOT, "extension/src/app.js"), "utf8");
   assert.ok(!/^\s*window\.close\(/m.test(appSrc), "app.js must not call window.close() inside Chrome Side Panel");

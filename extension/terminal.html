@@ -503,11 +503,25 @@
         </div>
 
         <div class="field">
-          <span>Default Floating Terminal Size</span>
+          <span>Floating Window Size (drag any edge or corner freely)</span>
           <div class="seg seg-full" role="group" aria-label="Default floating card size">
-            <button type="button" class="seg-btn" data-panel-preset="compact">Compact (560×360)</button>
-            <button type="button" class="seg-btn active" data-panel-preset="comfort">Comfort (680×440)</button>
-            <button type="button" class="seg-btn" data-panel-preset="wide">Wide (860×540)</button>
+            <button type="button" class="seg-btn" data-panel-preset="compact">Compact</button>
+            <button type="button" class="seg-btn active" data-panel-preset="comfort">Comfort</button>
+            <button type="button" class="seg-btn" data-panel-preset="wide">Wide</button>
+            <button type="button" class="seg-btn" data-panel-preset="max">Full</button>
+          </div>
+          <div class="size-inputs">
+            <label class="size-num">
+              <span>W</span>
+              <input id="set-panel-w" type="number" min="260" max="3840" step="20" value="680" />
+              <span>px</span>
+            </label>
+            <span class="size-x">×</span>
+            <label class="size-num">
+              <span>H</span>
+              <input id="set-panel-h" type="number" min="160" max="2160" step="20" value="440" />
+              <span>px</span>
+            </label>
           </div>
         </div>
 

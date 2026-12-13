@@ -20,6 +20,11 @@
 
   const EXT_ORIGIN = new URL(api.runtime.getURL("")).origin;
   const EDGE_GAP = 20;
+  const PANEL_MARGIN = 8;
+  const MIN_W = 260;
+  const MIN_H = 160;
+  const MAX_STORED_W = 3840;
+  const MAX_STORED_H = 2160;
 
   const THEME_CHROME = {
     dark: { scheme: "dark", bg: "#0e1116", surface: "#1b212a", border: "#2a323d", fg: "#e6edf3", accent: "#58d1eb" },
@@ -45,6 +50,8 @@
   let orbEl = null;
   let dotEl = null;
   let panelEl = null;
+  let panelInnerEl = null;
+  let sizeHudEl = null;
   let iframeEl = null;
   let dragShieldEl = null;
 
@@ -63,6 +70,7 @@
   let panelH = 440;
   let panelX = null;
   let panelY = null;
+  let preMaxBounds = null;
 
   // Active drag/resize state driven by iframe postMessage (screenX/screenY)
   let dragStart = null;
@@ -105,8 +113,11 @@
     // inserts an opaque white/dark canvas behind transparent glass on dark or light pages.
     if (panelEl) {
       panelEl.style.colorScheme = scheme;
-      panelEl.classList.toggle("sz-glass", isGlass);
-      panelEl.classList.toggle("sz-blur-on", isGlass && bubbleBlur > 0);
+    }
+    if (panelInnerEl) {
+      panelInnerEl.style.colorScheme = scheme;
+      panelInnerEl.classList.toggle("sz-glass", isGlass);
+      panelInnerEl.classList.toggle("sz-blur-on", isGlass && bubbleBlur > 0);
     }
     if (iframeEl) {
       iframeEl.style.colorScheme = scheme;
@@ -127,18 +138,18 @@
     const orbT = orbTopForRatio(orbYRatio);
     let x = orbSide === "right" ? orbL + orbSize - w : orbL;
     let y = orbT + orbSize - h;
-    if (y < EDGE_GAP) y = orbT;
-    x = clamp(Math.round(x), EDGE_GAP, Math.max(EDGE_GAP, window.innerWidth - w - EDGE_GAP));
-    y = clamp(Math.round(y), EDGE_GAP, Math.max(EDGE_GAP, window.innerHeight - h - EDGE_GAP));
+    if (y < PANEL_MARGIN) y = orbT;
+    x = clamp(Math.round(x), PANEL_MARGIN, Math.max(PANEL_MARGIN, window.innerWidth - w - PANEL_MARGIN));
+    y = clamp(Math.round(y), PANEL_MARGIN, Math.max(PANEL_MARGIN, window.innerHeight - h - PANEL_MARGIN));
     return { x, y };
   }
 
   function applyPanelBounds() {
     if (!panelEl) return;
-    const maxW = Math.max(340, window.innerWidth - EDGE_GAP * 2);
-    const maxH = Math.max(220, window.innerHeight - EDGE_GAP * 2);
-    const w = clamp(Math.round(panelW), 340, maxW);
-    const h = clamp(Math.round(panelH), 220, maxH);
+    const maxW = Math.max(MIN_W, window.innerWidth - PANEL_MARGIN * 2);
+    const maxH = Math.max(MIN_H, window.innerHeight - PANEL_MARGIN * 2);
+    const w = clamp(Math.round(panelW), MIN_W, maxW);
+    const h = clamp(Math.round(panelH), MIN_H, maxH);
     let x = panelX;
     let y = panelY;
     if (typeof x !== "number" || typeof y !== "number") {
@@ -146,13 +157,23 @@
       x = d.x;
       y = d.y;
     } else {
-      x = clamp(Math.round(x), EDGE_GAP, Math.max(EDGE_GAP, window.innerWidth - w - EDGE_GAP));
-      y = clamp(Math.round(y), EDGE_GAP, Math.max(EDGE_GAP, window.innerHeight - h - EDGE_GAP));
+      x = clamp(Math.round(x), PANEL_MARGIN, Math.max(PANEL_MARGIN, window.innerWidth - w - PANEL_MARGIN));
+      y = clamp(Math.round(y), PANEL_MARGIN, Math.max(PANEL_MARGIN, window.innerHeight - h - PANEL_MARGIN));
     }
     panelEl.style.width = `${w}px`;
     panelEl.style.height = `${h}px`;
     panelEl.style.left = `${x}px`;
     panelEl.style.top = `${y}px`;
+  }
+
+  function showSizeHud(w, h) {
+    if (!sizeHudEl) return;
+    sizeHudEl.textContent = `${w} × ${h}`;
+    sizeHudEl.classList.remove("sz-hidden");
+  }
+
+  function hideSizeHud() {
+    sizeHudEl?.classList.add("sz-hidden");
   }
 
   function saveLayout(patch) {
@@ -181,20 +202,20 @@
       if ([46, 54, 62].includes(saved?.bubbleOrbSize)) orbSize = saved.bubbleOrbSize;
       if (saved?.bubbleSide === "left" || saved?.bubbleSide === "right") orbSide = saved.bubbleSide;
       if (typeof saved?.bubbleYRatio === "number") orbYRatio = clamp(saved.bubbleYRatio, 0.05, 0.92);
-      if (typeof saved?.bubblePanelW === "number") panelW = clamp(saved.bubblePanelW, 340, 1400);
-      if (typeof saved?.bubblePanelH === "number") panelH = clamp(saved.bubblePanelH, 220, 1000);
+      if (typeof saved?.bubblePanelW === "number") panelW = clamp(saved.bubblePanelW, MIN_W, MAX_STORED_W);
+      if (typeof saved?.bubblePanelH === "number") panelH = clamp(saved.bubblePanelH, MIN_H, MAX_STORED_H);
     } catch {}
   }
 
   function ensureIframeMounted() {
-    if (iframeEl || !panelEl || !nonce) return;
+    if (iframeEl || !panelInnerEl || !nonce) return;
     const t = THEME_CHROME[themeKey] || THEME_CHROME.dark;
     iframeEl = document.createElement("iframe");
     iframeEl.className = "sz-frame";
     iframeEl.allow = "clipboard-read; clipboard-write";
     iframeEl.style.colorScheme = t.scheme || "dark";
     iframeEl.src = api.runtime.getURL(`terminal.html?view=bubble&nonce=${encodeURIComponent(nonce)}`);
-    panelEl.appendChild(iframeEl);
+    panelInnerEl.appendChild(iframeEl);
   }
 
   function setOpen(nextOpen) {
@@ -335,27 +356,38 @@
 
       .sz-panel {
         position: fixed;
+        overflow: visible;
+        overscroll-behavior: contain;
+        background: transparent;
+        pointer-events: auto;
+        opacity: 0;
+        transform: scale(0.95);
+        transition: opacity 130ms ease, transform 130ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .sz-panel.sz-open {
+        opacity: 1;
+        transform: none;
+      }
+      .sz-panel.sz-resizing {
+        transition: none;
+      }
+      .sz-panel-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
         border-radius: 12px;
         overflow: hidden;
         overscroll-behavior: contain;
         background: var(--sz-bg);
         border: 1px solid var(--sz-border);
         box-shadow: 0 18px 50px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.04);
-        pointer-events: auto;
-        opacity: 0;
-        transform: scale(0.95);
-        transition: opacity 130ms ease, transform 130ms cubic-bezier(0.2, 0.8, 0.2, 1);
       }
-      .sz-panel.sz-glass {
+      .sz-panel-inner.sz-glass {
         background: transparent;
       }
-      .sz-panel.sz-glass.sz-blur-on {
+      .sz-panel-inner.sz-glass.sz-blur-on {
         backdrop-filter: blur(var(--sz-blur, 12px)) saturate(135%);
         -webkit-backdrop-filter: blur(var(--sz-blur, 12px)) saturate(135%);
-      }
-      .sz-panel.sz-open {
-        opacity: 1;
-        transform: scale(1);
       }
       .sz-frame {
         width: 100%;
@@ -364,18 +396,92 @@
         display: block;
         background: var(--sz-bg);
       }
-      .sz-panel.sz-glass .sz-frame {
+      .sz-panel-inner.sz-glass .sz-frame {
         background: transparent;
       }
+
+      /* 8-direction native-style edge & corner resize handles */
+      .sz-rz {
+        position: absolute;
+        z-index: 4;
+        touch-action: none;
+        user-select: none;
+      }
+      .sz-rz-n, .sz-rz-s { left: 12px; right: 12px; height: 10px; cursor: ns-resize; }
+      .sz-rz-n { top: -6px; }
+      .sz-rz-s { bottom: -6px; }
+      .sz-rz-e, .sz-rz-w { top: 12px; bottom: 12px; width: 10px; cursor: ew-resize; }
+      .sz-rz-e { right: -6px; }
+      .sz-rz-w { left: -6px; }
+
+      .sz-rz-n::after, .sz-rz-s::after, .sz-rz-e::after, .sz-rz-w::after {
+        content: "";
+        position: absolute;
+        background: var(--sz-accent);
+        border-radius: 999px;
+        opacity: 0;
+        transition: opacity 120ms ease;
+      }
+      .sz-rz-n::after { left: 12px; right: 12px; top: 5px; height: 2px; }
+      .sz-rz-s::after { left: 12px; right: 12px; bottom: 5px; height: 2px; }
+      .sz-rz-w::after { top: 12px; bottom: 12px; left: 5px; width: 2px; }
+      .sz-rz-e::after { top: 12px; bottom: 12px; right: 5px; width: 2px; }
+      .sz-rz:hover::after, .sz-rz.sz-rz-active::after { opacity: 0.85; }
+
+      .sz-rz-nw, .sz-rz-ne, .sz-rz-sw, .sz-rz-se {
+        width: 18px;
+        height: 18px;
+        z-index: 5;
+      }
+      .sz-rz-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+      .sz-rz-ne { top: -6px; right: -6px; cursor: nesw-resize; }
+      .sz-rz-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+      .sz-rz-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+
+      .sz-rz-se::after {
+        content: "";
+        position: absolute;
+        right: 9px;
+        bottom: 9px;
+        width: 9px;
+        height: 9px;
+        border-right: 2px solid var(--sz-fg);
+        border-bottom: 2px solid var(--sz-fg);
+        border-radius: 0 0 2px 0;
+        opacity: 0.48;
+        transition: opacity 120ms ease, border-color 120ms ease;
+      }
+      .sz-rz-se:hover::after, .sz-rz-se.sz-rz-active::after {
+        border-color: var(--sz-accent);
+        opacity: 1;
+      }
+
+      .sz-size-hud {
+        position: absolute;
+        left: 50%;
+        bottom: 12px;
+        transform: translateX(-50%);
+        z-index: 6;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--sz-surface);
+        border: 1px solid var(--sz-accent-ring);
+        color: var(--sz-fg);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+
       .sz-drag-shield {
         position: fixed;
         inset: 0;
-        z-index: 2;
+        z-index: 10;
         pointer-events: auto;
         cursor: grabbing;
-      }
-      .sz-drag-shield.resizing {
-        cursor: nwse-resize;
       }
     `;
     shadow.appendChild(style);
@@ -460,6 +566,123 @@
     panelEl = document.createElement("div");
     panelEl.className = "sz-panel sz-hidden";
 
+    panelInnerEl = document.createElement("div");
+    panelInnerEl.className = "sz-panel-inner";
+    panelEl.appendChild(panelInnerEl);
+
+    sizeHudEl = document.createElement("div");
+    sizeHudEl.className = "sz-size-hud sz-hidden";
+    panelEl.appendChild(sizeHudEl);
+
+    const CURSOR_BY_DIR = {
+      n: "ns-resize",
+      s: "ns-resize",
+      e: "ew-resize",
+      w: "ew-resize",
+      nw: "nwse-resize",
+      se: "nwse-resize",
+      ne: "nesw-resize",
+      sw: "nesw-resize",
+    };
+
+    for (const dir of ["n", "s", "e", "w", "nw", "ne", "sw", "se"]) {
+      const handle = document.createElement("div");
+      handle.className = `sz-rz sz-rz-${dir}`;
+      handle.dataset.dir = dir;
+      handle.title = "Drag to resize";
+
+      handle.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || !panelEl) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const rect = panelEl.getBoundingClientRect();
+        const origL = rect.left;
+        const origT = rect.top;
+        const origR = rect.right;
+        const origB = rect.bottom;
+        const origW = rect.width;
+        const origH = rect.height;
+
+        panelEl.classList.add("sz-resizing");
+        handle.classList.add("sz-rz-active");
+        if (dragShieldEl) {
+          dragShieldEl.style.cursor = CURSOR_BY_DIR[dir];
+          dragShieldEl.classList.remove("sz-hidden");
+        }
+        showSizeHud(Math.round(origW), Math.round(origH));
+
+        try {
+          handle.setPointerCapture(e.pointerId);
+        } catch {}
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          let newL = origL;
+          let newT = origT;
+          let newW = origW;
+          let newH = origH;
+
+          if (dir.includes("e")) {
+            const maxW = Math.max(MIN_W, vw - origL - PANEL_MARGIN);
+            newW = clamp(Math.round(origW + dx), MIN_W, maxW);
+          }
+          if (dir.includes("w")) {
+            const maxW = Math.max(MIN_W, origR - PANEL_MARGIN);
+            newW = clamp(Math.round(origW - dx), MIN_W, maxW);
+            newL = Math.round(origR - newW);
+          }
+          if (dir.includes("s")) {
+            const maxH = Math.max(MIN_H, vh - origT - PANEL_MARGIN);
+            newH = clamp(Math.round(origH + dy), MIN_H, maxH);
+          }
+          if (dir.includes("n")) {
+            const maxH = Math.max(MIN_H, origB - PANEL_MARGIN);
+            newH = clamp(Math.round(origH - dy), MIN_H, maxH);
+            newT = Math.round(origB - newH);
+          }
+
+          panelX = newL;
+          panelY = newT;
+          panelW = Math.round(newW);
+          panelH = Math.round(newH);
+          panelEl.style.left = `${newL}px`;
+          panelEl.style.top = `${newT}px`;
+          panelEl.style.width = `${panelW}px`;
+          panelEl.style.height = `${panelH}px`;
+          showSizeHud(panelW, panelH);
+        };
+
+        const onEnd = (ev) => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onEnd);
+          window.removeEventListener("pointercancel", onEnd);
+          panelEl?.classList.remove("sz-resizing");
+          handle.classList.remove("sz-rz-active");
+          dragShieldEl?.classList.add("sz-hidden");
+          hideSizeHud();
+          try {
+            handle.releasePointerCapture(ev.pointerId);
+          } catch {}
+          preMaxBounds = null;
+          saveLayout({ bubblePanelW: panelW, bubblePanelH: panelH, bubblePanelPreset: "custom" });
+          try {
+            iframeEl?.contentWindow?.postMessage({ type: "bubble_shown", nonce }, EXT_ORIGIN);
+          } catch {}
+        };
+
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onEnd);
+        window.addEventListener("pointercancel", onEnd);
+      });
+
+      panelEl.appendChild(handle);
+    }
+
     dragShieldEl = document.createElement("div");
     dragShieldEl.className = "sz-drag-shield sz-hidden";
 
@@ -481,6 +704,8 @@
       orbEl = null;
       dotEl = null;
       panelEl = null;
+      panelInnerEl = null;
+      sizeHudEl = null;
       iframeEl = null;
       dragShieldEl = null;
     }
@@ -518,13 +743,13 @@
         if (!dragStart || !panelEl) return;
         const x = clamp(
           Math.round(dragStart.left + (msg.screenX - dragStart.screenX)),
-          EDGE_GAP,
-          Math.max(EDGE_GAP, window.innerWidth - dragStart.w - EDGE_GAP),
+          PANEL_MARGIN,
+          Math.max(PANEL_MARGIN, window.innerWidth - dragStart.w - PANEL_MARGIN),
         );
         const y = clamp(
           Math.round(dragStart.top + (msg.screenY - dragStart.screenY)),
-          EDGE_GAP,
-          Math.max(EDGE_GAP, window.innerHeight - dragStart.h - EDGE_GAP),
+          PANEL_MARGIN,
+          Math.max(PANEL_MARGIN, window.innerHeight - dragStart.h - PANEL_MARGIN),
         );
         panelX = x;
         panelY = y;
@@ -556,25 +781,40 @@
       }
       case "bubble_resize_move": {
         if (!resizeStart || !panelEl) return;
-        const maxW = Math.max(340, window.innerWidth - resizeStart.left - EDGE_GAP);
-        const maxH = Math.max(220, window.innerHeight - resizeStart.top - EDGE_GAP);
-        panelW = clamp(Math.round(resizeStart.w + (msg.screenX - resizeStart.screenX)), 340, maxW);
-        panelH = clamp(Math.round(resizeStart.h + (msg.screenY - resizeStart.screenY)), 220, maxH);
+        const maxW = Math.max(MIN_W, window.innerWidth - resizeStart.left - PANEL_MARGIN);
+        const maxH = Math.max(MIN_H, window.innerHeight - resizeStart.top - PANEL_MARGIN);
+        panelW = clamp(Math.round(resizeStart.w + (msg.screenX - resizeStart.screenX)), MIN_W, maxW);
+        panelH = clamp(Math.round(resizeStart.h + (msg.screenY - resizeStart.screenY)), MIN_H, maxH);
         panelEl.style.width = `${panelW}px`;
         panelEl.style.height = `${panelH}px`;
         break;
       }
       case "bubble_resize_end":
         resizeStart = null;
-        saveLayout({ bubblePanelW: panelW, bubblePanelH: panelH });
+        preMaxBounds = null;
+        saveLayout({ bubblePanelW: panelW, bubblePanelH: panelH, bubblePanelPreset: "custom" });
         break;
       case "bubble_toggle_size": {
         if (!panelEl) return;
-        const expanded = panelW > 780;
-        panelW = expanded ? 680 : 920;
-        panelH = expanded ? 440 : 580;
+        const fullW = Math.max(MIN_W, window.innerWidth - PANEL_MARGIN * 2);
+        const fullH = Math.max(MIN_H, window.innerHeight - PANEL_MARGIN * 2);
+        const isNearMax = panelW >= fullW - 40 && panelH >= fullH - 40;
+        if (isNearMax) {
+          panelW = preMaxBounds?.w || 680;
+          panelH = preMaxBounds?.h || 440;
+          panelX = typeof preMaxBounds?.x === "number" ? preMaxBounds.x : null;
+          panelY = typeof preMaxBounds?.y === "number" ? preMaxBounds.y : null;
+          preMaxBounds = null;
+        } else {
+          const rect = panelEl.getBoundingClientRect();
+          preMaxBounds = { w: Math.round(rect.width), h: Math.round(rect.height), x: Math.round(rect.left), y: Math.round(rect.top) };
+          panelW = fullW;
+          panelH = fullH;
+          panelX = PANEL_MARGIN;
+          panelY = PANEL_MARGIN;
+        }
         applyPanelBounds();
-        saveLayout({ bubblePanelW: panelW, bubblePanelH: panelH });
+        saveLayout({ bubblePanelW: panelW, bubblePanelH: panelH, bubblePanelPreset: "custom" });
         break;
       }
       default:
@@ -650,13 +890,21 @@
       orbYRatio = clamp(changes.bubbleYRatio.newValue, 0.05, 0.92);
       posChanged = true;
     }
-    if (typeof changes.bubblePanelW?.newValue === "number") {
-      panelW = clamp(changes.bubblePanelW.newValue, 340, 1400);
+    if (changes.bubblePanelPreset?.newValue === "max") {
+      panelW = Math.max(MIN_W, window.innerWidth - PANEL_MARGIN * 2);
+      panelH = Math.max(MIN_H, window.innerHeight - PANEL_MARGIN * 2);
+      panelX = PANEL_MARGIN;
+      panelY = PANEL_MARGIN;
       sizeChanged = true;
-    }
-    if (typeof changes.bubblePanelH?.newValue === "number") {
-      panelH = clamp(changes.bubblePanelH.newValue, 220, 1000);
-      sizeChanged = true;
+    } else {
+      if (typeof changes.bubblePanelW?.newValue === "number") {
+        panelW = clamp(changes.bubblePanelW.newValue, MIN_W, MAX_STORED_W);
+        sizeChanged = true;
+      }
+      if (typeof changes.bubblePanelH?.newValue === "number") {
+        panelH = clamp(changes.bubblePanelH.newValue, MIN_H, MAX_STORED_H);
+        sizeChanged = true;
+      }
     }
     if (styleChanged) applyAppearance();
     if (posChanged && !isOpen) applyOrbPosition(true);

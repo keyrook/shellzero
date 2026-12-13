@@ -138,6 +138,8 @@ class ShellZeroApp {
     this.bubbleBlur = DEFAULT_SETTINGS.bubbleBlur;
     this.bubbleOrbSize = DEFAULT_SETTINGS.bubbleOrbSize;
     this.bubblePanelPreset = DEFAULT_SETTINGS.bubblePanelPreset;
+    this.bubblePanelW = PANEL_PRESETS.comfort.w;
+    this.bubblePanelH = PANEL_PRESETS.comfort.h;
     this.showQuickKeys = DEFAULT_SETTINGS.showQuickKeys;
     this._syncSettingsModalFn = null;
     this.recentSSH = [];
@@ -596,8 +598,20 @@ class ShellZeroApp {
         if (typeof changes.bubbleOrbSize?.newValue === "number") {
           this.bubbleOrbSize = changes.bubbleOrbSize.newValue;
         }
-        if (typeof changes.bubblePanelPreset?.newValue === "string" && PANEL_PRESETS[changes.bubblePanelPreset.newValue]) {
-          this.bubblePanelPreset = changes.bubblePanelPreset.newValue;
+        if (typeof changes.bubblePanelPreset?.newValue === "string") {
+          const p = changes.bubblePanelPreset.newValue;
+          if (PANEL_PRESETS[p] || p === "max" || p === "custom") {
+            this.bubblePanelPreset = p;
+            if (!$("settings-modal").hidden && this._syncSettingsModalFn) this._syncSettingsModalFn();
+          }
+        }
+        if (typeof changes.bubblePanelW?.newValue === "number") {
+          this.bubblePanelW = Math.max(260, Math.min(3840, Math.round(changes.bubblePanelW.newValue)));
+          if (!$("settings-modal").hidden && this._syncSettingsModalFn) this._syncSettingsModalFn();
+        }
+        if (typeof changes.bubblePanelH?.newValue === "number") {
+          this.bubblePanelH = Math.max(160, Math.min(2160, Math.round(changes.bubblePanelH.newValue)));
+          if (!$("settings-modal").hidden && this._syncSettingsModalFn) this._syncSettingsModalFn();
         }
         if (typeof changes.fontFamily?.newValue === "string") {
           this.fontFamily = changes.fontFamily.newValue;
@@ -679,6 +693,8 @@ class ShellZeroApp {
           "bubbleBlur",
           "bubbleOrbSize",
           "bubblePanelPreset",
+          "bubblePanelW",
+          "bubblePanelH",
           "showQuickKeys",
           "recentSSH",
           "wsUrl",
@@ -711,15 +727,24 @@ class ShellZeroApp {
           this.bubbleBlur = Math.max(0, Math.min(24, Math.round(saved.bubbleBlur)));
         }
         if ([46, 54, 62].includes(saved.bubbleOrbSize)) this.bubbleOrbSize = saved.bubbleOrbSize;
-        if (typeof saved.bubblePanelPreset === "string" && PANEL_PRESETS[saved.bubblePanelPreset]) {
+        if (
+          typeof saved.bubblePanelPreset === "string" &&
+          (PANEL_PRESETS[saved.bubblePanelPreset] || saved.bubblePanelPreset === "max" || saved.bubblePanelPreset === "custom")
+        ) {
           this.bubblePanelPreset = saved.bubblePanelPreset;
+        }
+        if (typeof saved.bubblePanelW === "number") {
+          this.bubblePanelW = Math.max(260, Math.min(3840, Math.round(saved.bubblePanelW)));
+        }
+        if (typeof saved.bubblePanelH === "number") {
+          this.bubblePanelH = Math.max(160, Math.min(2160, Math.round(saved.bubblePanelH)));
         }
         if (typeof saved.showQuickKeys === "boolean") this.showQuickKeys = saved.showQuickKeys;
         if (typeof saved.bubbleEnabled === "boolean") this.bubbleEnabled = saved.bubbleEnabled;
         if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
-        if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(360, Math.min(1600, saved.pipWidth));
-        if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(240, Math.min(1200, saved.pipHeight));
+        if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(280, Math.min(3840, saved.pipWidth));
+        if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(180, Math.min(2160, saved.pipHeight));
         if (typeof saved.pipLeft === "number") this.pipLeft = Math.round(saved.pipLeft);
         if (typeof saved.pipTop === "number") this.pipTop = Math.round(saved.pipTop);
         if (
@@ -1788,8 +1813,8 @@ class ShellZeroApp {
       } catch {}
 
       const onMove = (ev) => {
-        lastW = Math.max(360, Math.min(1600, Math.round(startW + (ev.screenX - startScreenX))));
-        lastH = Math.max(240, Math.min(1200, Math.round(startH + (ev.screenY - startScreenY))));
+        lastW = Math.max(280, Math.min(3840, Math.round(startW + (ev.screenX - startScreenX))));
+        lastH = Math.max(180, Math.min(2160, Math.round(startH + (ev.screenY - startScreenY))));
         this._queuePiPBounds({ width: lastW, height: lastH });
       };
 
@@ -1926,8 +1951,8 @@ class ShellZeroApp {
     const availH = scr?.availHeight ?? 900;
 
     if (collapsed) {
-      const curW = Math.max(360, Math.round(pipWin.outerWidth || this.pipWidth));
-      const curH = Math.max(240, Math.round(pipWin.outerHeight || this.pipHeight));
+      const curW = Math.max(280, Math.round(pipWin.outerWidth || this.pipWidth));
+      const curH = Math.max(180, Math.round(pipWin.outerHeight || this.pipHeight));
       const curL = Math.round(pipWin.screenX);
       const curT = Math.round(pipWin.screenY);
       this._preCollapseBounds = { left: curL, top: curT, width: curW, height: curH, chipMoved: false };
@@ -2439,8 +2464,8 @@ class ShellZeroApp {
         clearTimeout(this._pipResizeTimer);
         this._pipResizeTimer = setTimeout(() => {
           if (!this.pipWin || this.pipWin.closed || this.pipCollapsed) return;
-          const w = Math.max(360, Math.min(1600, Math.round(this.pipWin.outerWidth)));
-          const h = Math.max(240, Math.min(1200, Math.round(this.pipWin.outerHeight)));
+          const w = Math.max(280, Math.min(3840, Math.round(this.pipWin.outerWidth)));
+          const h = Math.max(180, Math.min(2160, Math.round(this.pipWin.outerHeight)));
           this.pipWidth = w;
           this.pipHeight = h;
           this._saveSettings({ pipWidth: w, pipHeight: h });
@@ -2858,6 +2883,10 @@ class ShellZeroApp {
       for (const btn of $$("[data-panel-preset]")) {
         btn.classList.toggle("active", btn.dataset.panelPreset === this.bubblePanelPreset);
       }
+      const pwIn = $("set-panel-w");
+      const phIn = $("set-panel-h");
+      if (pwIn && activeDoc.activeElement !== pwIn) pwIn.value = String(this.bubblePanelW);
+      if (phIn && activeDoc.activeElement !== phIn) phIn.value = String(this.bubblePanelH);
       $("set-quick-keys").checked = this.showQuickKeys;
     };
     this._syncSettingsModalFn = syncSettingsModal;
@@ -3016,14 +3045,39 @@ class ShellZeroApp {
     for (const btn of $$("[data-panel-preset]")) {
       btn.addEventListener("click", () => {
         const key = btn.dataset.panelPreset;
+        if (key === "max") {
+          this.bubblePanelPreset = "max";
+          this._saveSettings({ bubblePanelPreset: "max" });
+          syncSettingsModal();
+          this._showToast("Floating size: Full viewport");
+          return;
+        }
         const dims = PANEL_PRESETS[key];
         if (!dims) return;
         this.bubblePanelPreset = key;
+        this.bubblePanelW = dims.w;
+        this.bubblePanelH = dims.h;
         this._saveSettings({ bubblePanelPreset: key, bubblePanelW: dims.w, bubblePanelH: dims.h });
         syncSettingsModal();
         this._showToast(`Floating size: ${dims.w}×${dims.h}`);
       });
     }
+
+    const applyCustomPanelSize = () => {
+      const w = Math.max(260, Math.min(3840, parseInt($("set-panel-w").value, 10) || this.bubblePanelW));
+      const h = Math.max(160, Math.min(2160, parseInt($("set-panel-h").value, 10) || this.bubblePanelH));
+      this.bubblePanelW = w;
+      this.bubblePanelH = h;
+      $("set-panel-w").value = String(w);
+      $("set-panel-h").value = String(h);
+      this.bubblePanelPreset = "custom";
+      for (const btn of $$("[data-panel-preset]")) {
+        btn.classList.remove("active");
+      }
+      this._saveSettings({ bubblePanelPreset: "custom", bubblePanelW: w, bubblePanelH: h });
+    };
+    $("set-panel-w").addEventListener("change", applyCustomPanelSize);
+    $("set-panel-h").addEventListener("change", applyCustomPanelSize);
 
     $("set-quick-keys").addEventListener("change", (e) => {
       this._applyQuickKeys(Boolean(e.target.checked));
@@ -3050,6 +3104,8 @@ class ShellZeroApp {
         bubbleBlur: this.bubbleBlur,
         bubbleOrbSize: this.bubbleOrbSize,
         bubblePanelPreset: this.bubblePanelPreset,
+        bubblePanelW: this.bubblePanelW,
+        bubblePanelH: this.bubblePanelH,
         showQuickKeys: this.showQuickKeys,
       };
       this._clipboard()
@@ -3122,11 +3178,23 @@ class ShellZeroApp {
           this.bubbleOrbSize = obj.bubbleOrbSize;
           patch.bubbleOrbSize = this.bubbleOrbSize;
         }
-        if (typeof obj.bubblePanelPreset === "string" && PANEL_PRESETS[obj.bubblePanelPreset]) {
+        if (typeof obj.bubblePanelPreset === "string" && (PANEL_PRESETS[obj.bubblePanelPreset] || obj.bubblePanelPreset === "max" || obj.bubblePanelPreset === "custom")) {
           this.bubblePanelPreset = obj.bubblePanelPreset;
           patch.bubblePanelPreset = this.bubblePanelPreset;
-          patch.bubblePanelW = PANEL_PRESETS[this.bubblePanelPreset].w;
-          patch.bubblePanelH = PANEL_PRESETS[this.bubblePanelPreset].h;
+          if (PANEL_PRESETS[this.bubblePanelPreset]) {
+            this.bubblePanelW = PANEL_PRESETS[this.bubblePanelPreset].w;
+            this.bubblePanelH = PANEL_PRESETS[this.bubblePanelPreset].h;
+            patch.bubblePanelW = this.bubblePanelW;
+            patch.bubblePanelH = this.bubblePanelH;
+          }
+        }
+        if (typeof obj.bubblePanelW === "number" && Number.isFinite(obj.bubblePanelW)) {
+          this.bubblePanelW = Math.max(260, Math.min(3840, Math.round(obj.bubblePanelW)));
+          patch.bubblePanelW = this.bubblePanelW;
+        }
+        if (typeof obj.bubblePanelH === "number" && Number.isFinite(obj.bubblePanelH)) {
+          this.bubblePanelH = Math.max(160, Math.min(2160, Math.round(obj.bubblePanelH)));
+          patch.bubblePanelH = this.bubblePanelH;
         }
         if (typeof obj.showQuickKeys === "boolean") {
           this._applyQuickKeys(obj.showQuickKeys);
@@ -3172,6 +3240,8 @@ class ShellZeroApp {
         bubbleBlur: DEFAULT_SETTINGS.bubbleBlur,
         bubbleOrbSize: DEFAULT_SETTINGS.bubbleOrbSize,
         bubblePanelPreset: DEFAULT_SETTINGS.bubblePanelPreset,
+        bubblePanelW: PANEL_PRESETS.comfort.w,
+        bubblePanelH: PANEL_PRESETS.comfort.h,
       });
       this.imeState.setMode(this.defaultInputMode);
       this._syncInputModeUI();
