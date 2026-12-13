@@ -47,14 +47,17 @@
 
 ## Shortcuts & Desktop Features
 
+- `Cmd+Shift+Y` (macOS) / `Alt+Shift+T` (Linux & Windows): Toggle ShellZero Side Panel from any tab
+- `Cmd+D` / `Cmd+Shift+D` / `◫`: Split pane side-by-side or top/bottom
+- `Enter` on an ended SSH/Local session: Reconnect immediately in the same tab
+- Drag & drop files or text: Insert safely quoted file paths or text into the active pane
 - `Cmd+V` / `Ctrl+Shift+V` / Right-click: Paste (NFC-normalized, Bracketed Paste Mode 2004 aware)
 - `Cmd+C` / `Ctrl+Shift+C` / Right-click with selection: Copy (`Ctrl+C` always sends `^C` SIGINT)
-- `Cmd+F` / `Ctrl+Shift+F`: Search screen with live match highlights (`Enter` / `Shift+Enter` / `Esc`)
+- `Cmd+F` / `Ctrl+Shift+F`: Search entire scrollback (`ghostty_search_*`) with auto-scroll & highlights
 - `Cmd+Click` / `Ctrl+Click`: Open `http(s)://` URLs directly in a browser tab
-- `Cmd+K`: Clear screen & scrollback
-- `Cmd+1..9`: Switch tabs; `Cmd +/-/0`: Zoom font size
-- `IME` / `RAW` button: Switch between Vietnamese Telex/VNI/CJK pre-edit composition and raw `vim` keys
-- 5 built-in open themes: ShellZero Dark, Tokyo Night, Gruvbox Dark, Solarized Dark, ShellZero Light
+- Double-click / Triple-click: Grapheme-aware word/path & line selection
+- `Cmd+K`: Clear screen & scrollback; `Cmd+1..9`: Switch tabs; `Cmd +/-/0`: Zoom font size
+- `⚙` Settings: 5 open themes, Nerd Font / custom font family, line height, OSC 52 remote clipboard
 
 ## License
 

@@ -27,6 +27,7 @@ import {
   detectOS,
   extractWebSocketURL,
   openTerminalHint,
+  shellQuoteArg,
 } from "../../extension/src/setup.js";
 import { HostBridge, PlaygroundSession } from "../../extension/src/transport.js";
 
@@ -46,6 +47,7 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     assert.equal(m.manifest_version, 3);
     assert.ok(m.name.includes("ShellZero"));
     assert.ok(m.content_security_policy.extension_pages.includes("wasm-unsafe-eval"));
+    assert.ok(m.commands && Object.keys(m.commands).length > 0, `missing global commands in ${name}`);
     for (const iconRel of Object.values(m.icons)) {
       assert.ok(fs.existsSync(path.join(ROOT, "extension", iconRel)), `missing ${iconRel}`);
     }
@@ -261,6 +263,11 @@ test("10-second setup command generator & clipboard WebSocket URL extractor", ()
   const messyClip = "ShellZero Host WebSocket ready:\n  ws://127.0.0.1:47321/ws?token=deadbeef01\n";
   assert.equal(extractWebSocketURL(messyClip), "ws://127.0.0.1:47321/ws?token=deadbeef01");
   assert.equal(extractWebSocketURL("just random text"), "");
+
+  // Safe shell path quoting for drag-and-drop (ASCII, spaces, Vietnamese NFD, single quotes)
+  assert.equal(shellQuoteArg("/tmp/app.log"), "/tmp/app.log");
+  assert.equal(shellQuoteArg("/Users/me/Ảnh chụp 2026.png".normalize("NFD")), "'/Users/me/Ảnh chụp 2026.png'");
+  assert.equal(shellQuoteArg("it's a file.txt"), "'it'\\''s a file.txt'");
 });
 
 test("Full scrollback search (ghostty_search_*), chunked OSC 52 clipboard, and word/line selection", () => {

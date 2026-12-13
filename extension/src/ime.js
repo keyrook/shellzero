@@ -435,6 +435,13 @@ export class BrowserIME {
         return;
       }
 
+      // Cmd+D splits pane side-by-side; Cmd+Shift+D splits pane vertically (like iTerm2/Ghostty).
+      if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "d") {
+        e.preventDefault();
+        this.cb.onSplit?.(e.shiftKey ? "column" : "row");
+        return;
+      }
+
       // Cmd+K clears screen like macOS Terminal / Ghostty.
       if (e.metaKey && !e.ctrlKey && !e.altKey && keyLower === "k") {
         e.preventDefault();

@@ -72,3 +72,16 @@ export function extractWebSocketURL(clipboardText) {
   const m = String(clipboardText).match(/wss?:\/\/[^\s"'<>]+/);
   return m ? m[0].trim() : "";
 }
+
+/**
+ * Safely quotes a file path or filename for POSIX shells (zsh/bash/sh) when it
+ * contains whitespace or shell metacharacters, preserving Vietnamese/Unicode intact.
+ */
+export function shellQuoteArg(arg) {
+  const s = String(arg || "").normalize("NFC");
+  if (!s) return "''";
+  if (/^[A-Za-z0-9_./:@%+=,-]+$/.test(s)) {
+    return s;
+  }
+  return `'${s.replace(/'/g, "'\\''")}'`;
+}

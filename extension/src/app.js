@@ -1,5 +1,13 @@
 /**
  * ShellZero Extension Application Controller (Side Panel & Full Tab)
+ *
+ * Features:
+ *   - Multi-tab & Split Panes (Cmd+D right / Cmd+Shift+D down / toolbar toggle)
+ *   - Enter-to-reconnect right in place when an SSH or Local session ends
+ *   - Drag & drop files or text into the active terminal (shell-quoted NFC)
+ *   - Full scrollback search (ghostty_search_*), double/triple-click selection,
+ *     Cmd+Click URLs, OSC 52 remote clipboard, 5 themes, custom Nerd Font settings
+ *   - 10-second auto-connecting host setup overlay & 1-click WebSocket Paste & Connect
  */
 
 import {
@@ -18,6 +26,7 @@ import {
   detectOS,
   extractWebSocketURL,
   openTerminalHint,
+  shellQuoteArg,
 } from "./setup.js";
 import { HostBridge, PlaygroundSession } from "./transport.js";
 
@@ -26,13 +35,19 @@ const $ = (id) => document.getElementById(id);
 class ShellZeroApp {
   constructor() {
     this.vt = null;
-    this.renderer = null;
+    this.renderers = [null, null]; // [pane-0 renderer, pane-1 renderer]
+    this.canvases = [null, null];
+    this.paneEls = [null, null];
     this.imeState = null;
     this.browserIME = null;
     this.bridge = null;
-    this.tabs = new Map(); // id -> { id, title, kind, term, playground, pendingSSH }
+
+    this.tabs = new Map(); // tabId -> { id, title, splitDir, activePaneIdx, panes: [pane0, pane1?] }
+    this.panesBySession = new Map(); // sessionId -> { tab, pane }
     this.activeTabId = null;
     this.nextTabSeq = 1;
+    this.nextSessionSeq = 1;
+
     this.rafPending = false;
     this.focused = true;
     this.theme = "dark";
@@ -41,16 +56,15 @@ class ShellZeroApp {
     this.lineHeightRatio = 1.15;
     this.osc52Enabled = true;
     this.recentSSH = [];
-    this.cols = 80;
-    this.rows = 24;
-    this.lastSnap = null;
-    this.draggingSelection = false;
+
+    this.draggingPaneIdx = -1;
     this.pendingHostKey = null;
     this.searchMatches = [];
     this.searchActiveIdx = -1;
     this.searchTotal = 0;
     this.searchGlobalIdx = -1;
     this._toastTimer = null;
+
     this.setupOS = detectOS(navigator.userAgent, navigator.platform);
     this.setupBrowser = detectBrowser(navigator.userAgent);
     this.setupSource = this._detectInstallSource();
@@ -61,7 +75,6 @@ class ShellZeroApp {
     try {
       const api = globalThis.chrome || globalThis.browser;
       const manifest = api?.runtime?.getManifest?.();
-      // Chrome/Edge/Firefox set update_url when installed from a Store; absent when loaded unpacked.
       return manifest?.update_url ? "release" : "local";
     } catch {
       return "local";
@@ -120,7 +133,6 @@ class ShellZeroApp {
         this._stopAutoDetectPoll();
         return;
       }
-      // Only probe when the setup card is open and bridge is disconnected.
       if (!$("setup-card").hidden && this.bridge.mode === "disconnected") {
         this.bridge.connectNative();
       }
@@ -149,7 +161,9 @@ class ShellZeroApp {
     this.theme = key;
     const t = THEMES[key];
     document.documentElement.dataset.theme = t.uiScheme || "dark";
-    this.renderer?.setTheme(key);
+    for (const r of this.renderers) {
+      r?.setTheme(key);
+    }
     $("btn-theme").title = `Theme: ${t.name} (click to cycle)`;
   }
 
@@ -168,13 +182,18 @@ class ShellZeroApp {
     const wasmUrl = new URL("../wasm/ghostty-vt.wasm", import.meta.url).href;
     this.vt = await GhosttyVT.load(wasmUrl);
 
-    const canvas = $("terminal-canvas");
-    this.renderer = new TerminalRenderer(canvas, {
-      fontFamily: this.fontFamily,
-      fontSize: this.fontSize,
-      lineHeightRatio: this.lineHeightRatio,
-      theme: this.theme,
-    });
+    this.paneEls = [$("pane-0"), $("pane-1")];
+    this.canvases = [$("canvas-0"), $("canvas-1")];
+    this.renderers = this.canvases.map(
+      (cv) =>
+        new TerminalRenderer(cv, {
+          fontFamily: this.fontFamily,
+          fontSize: this.fontSize,
+          lineHeightRatio: this.lineHeightRatio,
+          theme: this.theme,
+        }),
+    );
+
     this._applyTheme(this.theme);
     this._syncSetupUI();
     this._renderRecentSSH();
@@ -185,18 +204,19 @@ class ShellZeroApp {
       onPreeditChange: () => this._scheduleRender(),
       onStickyChange: () => this._syncStickyButtons(),
       getAppCursorKeys: () => {
-        const tab = this._activeTab();
-        return tab ? tab.term.getMode(MODE_CURSOR_KEYS, false) : false;
+        const pane = this._activePane();
+        return pane ? pane.term.getMode(MODE_CURSOR_KEYS, false) : false;
       },
       getBracketedPaste: () => {
-        const tab = this._activeTab();
-        return tab ? tab.term.getMode(MODE_BRACKETED_PASTE, false) : false;
+        const pane = this._activePane();
+        return pane ? pane.term.getMode(MODE_BRACKETED_PASTE, false) : false;
       },
       onCopy: () => this._copySelection(),
       onClear: () => this._clearActiveScreen(),
       onZoom: (delta) => this._zoomFont(delta),
       onSearch: () => this._openSearch(),
       onSwitchTab: (idx) => this._switchTabByIndex(idx),
+      onSplit: (dir) => this._splitActiveTab(dir),
       isModalOpen: () => this._isModalOpen(),
     });
 
@@ -211,11 +231,10 @@ class ShellZeroApp {
     });
 
     this._bindUI();
-    this._bindCanvasEvents(canvas);
+    this._bindPaneEvents();
+    this._bindDragDrop();
     this._setupResizeObserver();
 
-    // Open immediately (0ms startup, never blank/frozen). Probe Native Host silently;
-    // if not attached after 350ms, present the effortless 10-second setup card with auto-connect.
     this._openPlaygroundTab();
     this.bridge.connectNative();
     setTimeout(() => {
@@ -251,6 +270,17 @@ class ShellZeroApp {
     }
   }
 
+  _saveSettings(patch) {
+    try {
+      const api = globalThis.chrome || globalThis.browser;
+      api?.storage?.local?.set(patch);
+    } catch {}
+  }
+
+  _sshKeyOf(entry) {
+    return `${entry.alias || ""}|${entry.user || ""}@${entry.host || ""}:${entry.port || 22}`;
+  }
+
   _rememberSSH(opts) {
     if (!opts.host && !opts.alias) return;
     const entry = {
@@ -261,11 +291,14 @@ class ShellZeroApp {
       key_path: opts.key_path || "",
       proxy_jump: opts.proxy_jump || "",
     };
-    const key = `${entry.alias}|${entry.user}@${entry.host}:${entry.port}`;
-    this.recentSSH = [
-      entry,
-      ...this.recentSSH.filter((r) => `${r.alias}|${r.user}@${r.host}:${r.port}` !== key),
-    ].slice(0, 8);
+    const key = this._sshKeyOf(entry);
+    this.recentSSH = [entry, ...this.recentSSH.filter((r) => this._sshKeyOf(r) !== key)].slice(0, 8);
+    this._saveSettings({ recentSSH: this.recentSSH });
+    this._renderRecentSSH();
+  }
+
+  _deleteRecentSSH(key) {
+    this.recentSSH = this.recentSSH.filter((r) => this._sshKeyOf(r) !== key);
     this._saveSettings({ recentSSH: this.recentSSH });
     this._renderRecentSSH();
   }
@@ -280,54 +313,242 @@ class ShellZeroApp {
     }
     wrap.hidden = false;
     for (const item of this.recentSSH) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "recent-chip";
-      btn.textContent = item.alias || `${item.user}@${item.host}${item.port && item.port !== 22 ? ":" + item.port : ""}`;
-      btn.title = "1-click SSH connect";
-      btn.addEventListener("click", () => {
+      const key = this._sshKeyOf(item);
+      const chip = document.createElement("span");
+      chip.className = "recent-chip";
+
+      const connectBtn = document.createElement("button");
+      connectBtn.type = "button";
+      connectBtn.className = "recent-chip-btn";
+      connectBtn.textContent =
+        item.alias || `${item.user}@${item.host}${item.port && item.port !== 22 ? ":" + item.port : ""}`;
+      connectBtn.title = "1-click SSH connect";
+      connectBtn.addEventListener("click", () => {
         this._hideConnectModal();
         this._openSSHTab(item);
       });
-      list.appendChild(btn);
-    }
-  }
 
-  _saveSettings(patch) {
-    try {
-      const api = globalThis.chrome || globalThis.browser;
-      api?.storage?.local?.set(patch);
-    } catch {}
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "recent-chip-del";
+      delBtn.textContent = "×";
+      delBtn.title = "Remove from Quick Reconnect";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._deleteRecentSSH(key);
+      });
+
+      chip.append(connectBtn, delBtn);
+      list.appendChild(chip);
+    }
   }
 
   _activeTab() {
     return this.activeTabId ? this.tabs.get(this.activeTabId) || null : null;
   }
 
-  _createTabRecord(kind, title) {
-    const id = `t${this.nextTabSeq++}`;
-    const term = this.vt.createTerminal(this.cols, this.rows);
-    const tab = { id, kind, title, term, playground: null, pendingSSH: null };
-    this.tabs.set(id, tab);
-    this._activateTab(id);
-    this._renderTabBar();
-    return tab;
+  _activePane() {
+    const tab = this._activeTab();
+    if (!tab) return null;
+    return tab.panes[tab.activePaneIdx] || tab.panes[0] || null;
   }
 
-  _openPlaygroundTab() {
-    const tab = this._createTabRecord("demo", "Offline");
-    tab.playground = new PlaygroundSession(
+  _activeRenderer() {
+    const tab = this._activeTab();
+    const idx = tab ? tab.activePaneIdx : 0;
+    return this.renderers[idx] || this.renderers[0];
+  }
+
+  _createPane(tab, kind, title, cols = 80, rows = 24) {
+    const sessionId = `s${this.nextSessionSeq++}`;
+    const term = this.vt.createTerminal(cols, rows);
+    const pane = {
+      sessionId,
+      kind,
+      title,
+      term,
+      playground: null,
+      lastShell: "",
+      lastSSH: null,
+      ended: false,
+      cols,
+      rows,
+      lastSnap: null,
+    };
+    this.panesBySession.set(sessionId, { tab, pane });
+    return pane;
+  }
+
+  _attachPlayground(tab, pane) {
+    pane.playground = new PlaygroundSession(
       (bytes) => {
-        tab.term.write(bytes);
-        this._syncTitle(tab);
+        pane.term.write(bytes);
+        this._syncPaneTitle(tab, pane);
         if (tab.id === this.activeTabId) this._scheduleRender();
       },
       {
         installCmd: this._installCommand(),
-        onOpenSetup: () => this._showConnectModal("host"),
+        onOpenSetup: () => this._showSetupCard(),
       },
     );
+  }
+
+  _createTab(kind, title) {
+    const id = `t${this.nextTabSeq++}`;
+    const tab = {
+      id,
+      title,
+      splitDir: null,
+      activePaneIdx: 0,
+      panes: [],
+    };
+    const dim = this._measurePaneSize(0);
+    const pane0 = this._createPane(tab, kind, title, dim.cols, dim.rows);
+    tab.panes.push(pane0);
+    this.tabs.set(id, tab);
+    this._activateTab(id);
+    this._renderTabBar();
+    return { tab, pane: pane0 };
+  }
+
+  _openPlaygroundTab() {
+    const { tab, pane } = this._createTab("demo", "Offline");
+    this._attachPlayground(tab, pane);
     this._scheduleRender();
+    this.browserIME.focus();
+  }
+
+  _openLocalTab(shell = "") {
+    if (!this.bridge.isConnected()) {
+      this._showSetupCard();
+      return;
+    }
+    const { pane } = this._createTab("local", "Local");
+    pane.lastShell = shell;
+    this.bridge.openLocal(pane.sessionId, pane.cols, pane.rows, shell);
+    this.browserIME.focus();
+  }
+
+  _openSSHTab(opts) {
+    if (!this.bridge.isConnected()) {
+      this._showSetupCard();
+      return;
+    }
+    this._rememberSSH(opts);
+    const label = opts.alias || `${opts.user || "ssh"}@${opts.host}`;
+    const { pane } = this._createTab("ssh", label);
+    pane.lastSSH = { ...opts };
+    pane.term.write(`\x1b[38;2;139;148;158mConnecting to ${label}...\x1b[0m\r\n`);
+    this._scheduleRender();
+    this.bridge.openSSH(pane.sessionId, { ...opts, cols: pane.cols, rows: pane.rows });
+    this.browserIME.focus();
+  }
+
+  _reconnectPane(pane) {
+    if (!this.bridge.isConnected()) {
+      this._showSetupCard();
+      return;
+    }
+    pane.ended = false;
+    if (pane.kind === "ssh" && pane.lastSSH) {
+      const label = pane.lastSSH.alias || `${pane.lastSSH.user || "ssh"}@${pane.lastSSH.host}`;
+      pane.term.write(`\x1b[38;2;88;209;235mReconnecting to ${label}...\x1b[0m\r\n`);
+      this._scheduleRender();
+      this.bridge.openSSH(pane.sessionId, { ...pane.lastSSH, cols: pane.cols, rows: pane.rows });
+    } else if (pane.kind === "local") {
+      pane.term.write(`\x1b[38;2;88;209;235mRestarting local shell...\x1b[0m\r\n`);
+      this._scheduleRender();
+      this.bridge.openLocal(pane.sessionId, pane.cols, pane.rows, pane.lastShell || "");
+    }
+  }
+
+  _splitActiveTab(requestedDir = null) {
+    const tab = this._activeTab();
+    if (!tab) return;
+
+    // Cycle or switch direction when already split.
+    if (tab.panes.length === 2) {
+      if (requestedDir && tab.splitDir !== requestedDir) {
+        tab.splitDir = requestedDir;
+        this._syncSplitDOM();
+        this._fitVisiblePanes();
+        this._scheduleRender();
+        return;
+      }
+      if (!requestedDir && tab.splitDir === "row") {
+        tab.splitDir = "column";
+        this._syncSplitDOM();
+        this._fitVisiblePanes();
+        this._scheduleRender();
+        return;
+      }
+      this._closeSplitPane();
+      return;
+    }
+
+    tab.splitDir = requestedDir || "row";
+    tab.activePaneIdx = 1;
+    this._syncSplitDOM();
+    const dim1 = this._measurePaneSize(1);
+    const kind = this.bridge.isConnected() ? "local" : "demo";
+    const pane1 = this._createPane(tab, kind, kind === "local" ? "Local" : "Offline", dim1.cols, dim1.rows);
+    tab.panes.push(pane1);
+    this._fitVisiblePanes();
+
+    if (kind === "local") {
+      this.bridge.openLocal(pane1.sessionId, pane1.cols, pane1.rows, "");
+    } else {
+      this._attachPlayground(tab, pane1);
+    }
+    this._scheduleRender();
+    this.browserIME.focus();
+  }
+
+  _closeSplitPane() {
+    const tab = this._activeTab();
+    if (!tab || tab.panes.length < 2) return;
+    const pane1 = tab.panes.pop();
+    this._destroyPane(pane1);
+    tab.splitDir = null;
+    tab.activePaneIdx = 0;
+    this._syncSplitDOM();
+    this._fitVisiblePanes();
+    this._scheduleRender();
+    this.browserIME.focus();
+  }
+
+  _destroyPane(pane) {
+    if (!pane) return;
+    this.panesBySession.delete(pane.sessionId);
+    if (pane.kind === "local" || pane.kind === "ssh") {
+      this.bridge.closeSession(pane.sessionId);
+    }
+    pane.term.close();
+  }
+
+  _syncSplitDOM() {
+    const tab = this._activeTab();
+    const grid = $("pane-grid");
+    const hasSplit = Boolean(tab && tab.panes.length === 2 && tab.splitDir);
+    grid.classList.toggle("split-row", hasSplit && tab.splitDir === "row");
+    grid.classList.toggle("split-col", hasSplit && tab.splitDir === "column");
+    this.paneEls[1].hidden = !hasSplit;
+    const activeIdx = tab ? tab.activePaneIdx : 0;
+    this.paneEls[0].classList.toggle("active", activeIdx === 0);
+    this.paneEls[1].classList.toggle("active", hasSplit && activeIdx === 1);
+    $("btn-split").classList.toggle("btn-accent", hasSplit);
+  }
+
+  _focusPane(idx) {
+    const tab = this._activeTab();
+    if (!tab || idx < 0 || idx >= tab.panes.length) return;
+    if (tab.activePaneIdx !== idx) {
+      tab.activePaneIdx = idx;
+      this._syncSplitDOM();
+      this.renderers[0].invalidate();
+      this.renderers[1].invalidate();
+      this._scheduleRender();
+    }
     this.browserIME.focus();
   }
 
@@ -338,41 +559,15 @@ class ShellZeroApp {
     }
   }
 
-  _openLocalTab(shell = "") {
-    if (!this.bridge.isConnected()) {
-      this._showConnectModal("host");
-      return;
-    }
-    const tab = this._createTabRecord("local", "Local");
-    this.bridge.openLocal(tab.id, this.cols, this.rows, shell);
-    this.browserIME.focus();
-  }
-
-  _openSSHTab(opts) {
-    if (!this.bridge.isConnected()) {
-      this._showConnectModal("host");
-      return;
-    }
-    this._rememberSSH(opts);
-    const label = opts.alias || `${opts.user || "ssh"}@${opts.host}`;
-    const tab = this._createTabRecord("ssh", label);
-    tab.pendingSSH = { ...opts };
-    tab.term.write(`\x1b[38;2;139;148;158mConnecting to ${label}...\x1b[0m\r\n`);
-    this._scheduleRender();
-    this.bridge.openSSH(tab.id, { ...opts, cols: this.cols, rows: this.rows });
-    this.browserIME.focus();
-  }
-
   _activateTab(id) {
     if (!this.tabs.has(id)) return;
     this.activeTabId = id;
-    this.renderer.setSelection(null);
-    this.renderer.invalidate();
-    const tab = this.tabs.get(id);
-    tab.term.resize(this.cols, this.rows, this.renderer.cellW, this.renderer.cellH);
-    if (tab.kind === "local" || tab.kind === "ssh") {
-      this.bridge.resize(tab.id, this.cols, this.rows);
+    for (const r of this.renderers) {
+      r.setSelection(null);
+      r.invalidate();
     }
+    this._syncSplitDOM();
+    this._fitVisiblePanes();
     this._renderTabBar();
     this._scheduleRender();
     this.browserIME.focus();
@@ -381,32 +576,44 @@ class ShellZeroApp {
   _closeTab(id) {
     const tab = this.tabs.get(id);
     if (!tab) return;
-    if (tab.kind === "local" || tab.kind === "ssh") {
-      this.bridge.closeSession(id);
+    for (const p of tab.panes) {
+      this._destroyPane(p);
     }
-    tab.term.close();
     this.tabs.delete(id);
     if (this.activeTabId === id) {
       const next = this.tabs.keys().next().value || null;
       this.activeTabId = next;
       if (!next) {
-        this._openPlaygroundTab();
+        if (this.bridge.isConnected()) {
+          this._openLocalTab();
+        } else {
+          this._openPlaygroundTab();
+        }
         return;
       }
+      this._syncSplitDOM();
+      this._fitVisiblePanes();
     }
     this._renderTabBar();
     this._scheduleRender();
   }
 
   _sendInputToActive(bytes) {
-    const tab = this._activeTab();
-    if (!tab || !bytes || bytes.length === 0) return;
+    const pane = this._activePane();
+    if (!pane || !bytes || bytes.length === 0) return;
+
+    // Press Enter on an ended SSH or Local pane to reconnect right in place.
+    if (pane.ended && (bytes[0] === 0x0d || bytes[0] === 0x0a)) {
+      this._reconnectPane(pane);
+      return;
+    }
+
     try {
-      tab.term.scrollViewport(SCROLL_BOTTOM);
-      if (tab.playground) {
-        tab.playground.write(bytes);
+      pane.term.scrollViewport(SCROLL_BOTTOM);
+      if (pane.playground) {
+        pane.playground.write(bytes);
       } else if (this.bridge.isConnected()) {
-        this.bridge.sendInput(tab.id, bytes);
+        this.bridge.sendInput(pane.sessionId, bytes);
       }
     } catch (err) {
       console.error("ShellZero input error:", err);
@@ -426,13 +633,16 @@ class ShellZeroApp {
       opt.textContent = `${h.Alias} (${h.User ? h.User + "@" : ""}${h.HostName}:${h.Port || 22})`;
       select.appendChild(opt);
     }
-    // Ensure the user lands immediately on a live real OS shell tab upon host connect.
-    const hasRealTab = [...this.tabs.values()].some((t) => t.kind === "local" || t.kind === "ssh");
+
+    const hasRealTab = [...this.tabs.values()].some((t) =>
+      t.panes.some((p) => p.kind === "local" || p.kind === "ssh"),
+    );
     if (!hasRealTab) {
       if (this.tabs.size === 1) {
         const only = this.tabs.values().next().value;
-        if (only && only.kind === "demo" && only.playground && !only.playground.hasInteracted) {
-          only.term.close();
+        const p0 = only?.panes[0];
+        if (only && only.panes.length === 1 && p0?.kind === "demo" && p0.playground && !p0.playground.hasInteracted) {
+          this._destroyPane(p0);
           this.tabs.delete(only.id);
           this.activeTabId = null;
         }
@@ -441,20 +651,24 @@ class ShellZeroApp {
     }
   }
 
-  _onRemoteOpened(id, kind, label) {
-    const tab = this.tabs.get(id);
-    if (!tab) return;
-    tab.kind = kind;
-    tab.title = label || kind;
-    this._renderTabBar();
+  _onRemoteOpened(sessionId, kind, label) {
+    const ref = this.panesBySession.get(sessionId);
+    if (!ref) return;
+    ref.pane.kind = kind;
+    ref.pane.ended = false;
+    ref.pane.title = label || kind;
+    if (ref.tab.panes[0] === ref.pane) {
+      ref.tab.title = ref.pane.title;
+      this._renderTabBar();
+    }
   }
 
-  _onRemoteOutput(id, bytes) {
-    const tab = this.tabs.get(id);
-    if (!tab) return;
+  _onRemoteOutput(sessionId, bytes) {
+    const ref = this.panesBySession.get(sessionId);
+    if (!ref) return;
     const onReply = (reply) => {
       if (this.bridge.isConnected()) {
-        this.bridge.sendInput(id, reply);
+        this.bridge.sendInput(sessionId, reply);
       }
     };
     const onOsc52 = this.osc52Enabled
@@ -465,33 +679,46 @@ class ShellZeroApp {
             .catch(() => {});
         }
       : null;
-    tab.term.write(bytes, onReply, onOsc52);
-    this._syncTitle(tab);
-    if (id === this.activeTabId) {
+    ref.pane.term.write(bytes, onReply, onOsc52);
+    this._syncPaneTitle(ref.tab, ref.pane);
+    if (ref.tab.id === this.activeTabId) {
       this._scheduleRender();
     }
   }
 
-  _onRemoteExit(id, reason) {
-    const tab = this.tabs.get(id);
-    if (!tab) return;
-    tab.term.write(`\r\n\x1b[38;2;139;148;158m[session ended: ${reason}]\x1b[0m\r\n`);
-    if (id === this.activeTabId) this._scheduleRender();
+  _onRemoteExit(sessionId, reason) {
+    const ref = this.panesBySession.get(sessionId);
+    if (!ref) return;
+    ref.pane.ended = true;
+    const hint =
+      ref.pane.kind === "ssh" || ref.pane.kind === "local" ? " — press Enter to reconnect" : "";
+    ref.pane.term.write(`\r\n\x1b[38;2;139;148;158m[session ended: ${reason}${hint}]\x1b[0m\r\n`);
+    if (ref.tab.id === this.activeTabId) this._scheduleRender();
   }
 
-  _onRemoteError(id, message) {
-    const tab = id ? this.tabs.get(id) : this._activeTab();
-    if (tab) {
-      tab.term.write(`\r\n\x1b[38;2;248;81;73m[error: ${message}]\x1b[0m\r\n`);
-      if (tab.id === this.activeTabId) this._scheduleRender();
+  _onRemoteError(sessionId, message) {
+    const ref = sessionId ? this.panesBySession.get(sessionId) : null;
+    const pane = ref ? ref.pane : this._activePane();
+    if (pane) {
+      if (pane.kind === "ssh" || pane.kind === "local") {
+        pane.ended = true;
+      }
+      pane.term.write(`\r\n\x1b[38;2;248;81;73m[error: ${message}]\x1b[0m\r\n`);
+      if (pane.ended) {
+        pane.term.write(`\x1b[38;2;139;148;158m[press Enter to retry]\x1b[0m\r\n`);
+      }
+      this._scheduleRender();
     }
   }
 
-  _syncTitle(tab) {
-    const t = tab.term.title();
-    if (t && t !== tab.title) {
-      tab.title = t;
-      this._renderTabBar();
+  _syncPaneTitle(tab, pane) {
+    const t = pane.term.title();
+    if (t && t !== pane.title) {
+      pane.title = t;
+      if (tab.panes[0] === pane) {
+        tab.title = t;
+        this._renderTabBar();
+      }
     }
   }
 
@@ -516,7 +743,7 @@ class ShellZeroApp {
       btn.className = `tab-item${tab.id === this.activeTabId ? " active" : ""}`;
       const label = document.createElement("span");
       label.className = "tab-label";
-      label.textContent = tab.title;
+      label.textContent = tab.panes.length === 2 ? `${tab.title} ◫` : tab.title;
       const close = document.createElement("button");
       close.className = "tab-close";
       close.type = "button";
@@ -545,22 +772,75 @@ class ShellZeroApp {
     const tab = this._activeTab();
     if (!tab) return;
     try {
-      const snap = tab.term.snapshot();
-      const sb = tab.term.scrollbar();
-      this.lastSnap = snap;
-      if (!$("search-bar").hidden) {
-        this._refreshSearchMatches(snap, false);
-      }
-      const preedit = this.imeState.preedit();
-      this.renderer.render(snap, preedit, this.focused, sb);
-      $("btn-scroll-bottom").hidden = sb.atBottom;
-      if (snap.cursor) {
-        const pos = this.renderer.cursorPixelPosition(snap.cursor);
-        this.browserIME.positionAt(pos.x, pos.y, pos.lineHeight);
+      for (let i = 0; i < tab.panes.length; i++) {
+        const pane = tab.panes[i];
+        const renderer = this.renderers[i];
+        const isActive = i === tab.activePaneIdx;
+        const snap = pane.term.snapshot();
+        const sb = pane.term.scrollbar();
+        pane.lastSnap = snap;
+        if (isActive && !$("search-bar").hidden) {
+          this._refreshSearchMatches(snap, false);
+        }
+        const preedit = isActive ? this.imeState.preedit() : null;
+        renderer.render(snap, preedit, this.focused && isActive, sb);
+        if (isActive) {
+          $("btn-scroll-bottom").hidden = sb.atBottom;
+          if (snap.cursor) {
+            const pos = renderer.cursorPixelPosition(snap.cursor);
+            const paneRect = this.paneEls[i].getBoundingClientRect();
+            const wrapRect = $("terminal-wrap").getBoundingClientRect();
+            this.browserIME.positionAt(
+              paneRect.left - wrapRect.left + pos.x,
+              paneRect.top - wrapRect.top + pos.y,
+              pos.lineHeight,
+            );
+          }
+        }
       }
     } catch (err) {
       console.error("ShellZero render error:", err);
     }
+  }
+
+  _measurePaneSize(idx) {
+    const el = this.paneEls[idx];
+    const r = this.renderers[idx];
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) {
+      return { cols: 80, rows: 24, cellW: r.cellW, cellH: r.cellH };
+    }
+    return r.fitToContainer(rect.width, rect.height);
+  }
+
+  _fitVisiblePanes() {
+    const tab = this._activeTab();
+    const visibleCount = tab && tab.panes.length === 2 ? 2 : 1;
+    for (let i = 0; i < visibleCount; i++) {
+      const rect = this.paneEls[i].getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40) continue;
+      const { cols, rows, cellW, cellH } = this.renderers[i].fitToContainer(rect.width, rect.height);
+      if (tab && tab.panes[i]) {
+        const pane = tab.panes[i];
+        if (pane.cols !== cols || pane.rows !== rows) {
+          pane.cols = cols;
+          pane.rows = rows;
+          pane.term.resize(cols, rows, cellW, cellH);
+          if (pane.kind === "local" || pane.kind === "ssh") {
+            this.bridge.resize(pane.sessionId, cols, rows);
+          }
+        }
+      }
+    }
+  }
+
+  _setupResizeObserver() {
+    const ro = new ResizeObserver(() => {
+      this._fitVisiblePanes();
+      this._scheduleRender();
+    });
+    ro.observe($("terminal-wrap"));
+    this._fitVisiblePanes();
   }
 
   _openSearch() {
@@ -574,41 +854,42 @@ class ShellZeroApp {
 
   _closeSearch() {
     $("search-bar").hidden = true;
-    const tab = this._activeTab();
-    tab?.term.searchClear();
+    const pane = this._activePane();
+    pane?.term.searchClear();
     this.searchMatches = [];
     this.searchActiveIdx = -1;
     this.searchTotal = 0;
     this.searchGlobalIdx = -1;
-    this.renderer.setSearchHighlights([], -1);
+    for (const r of this.renderers) r.setSearchHighlights([], -1);
     this._scheduleRender();
     this.browserIME.focus();
   }
 
   _runFullSearch() {
-    const tab = this._activeTab();
+    const pane = this._activePane();
     const q = $("search-input").value;
-    if (!tab || !q) {
-      tab?.term.searchClear();
+    if (!pane || !q) {
+      pane?.term.searchClear();
       this.searchTotal = 0;
       this.searchGlobalIdx = -1;
       this.searchMatches = [];
       this.searchActiveIdx = -1;
       $("search-count").textContent = "0/0";
-      this.renderer.setSearchHighlights([], -1);
+      for (const r of this.renderers) r.setSearchHighlights([], -1);
       this._scheduleRender();
       return;
     }
-    const stats = tab.term.searchStart(q);
+    const stats = pane.term.searchStart(q);
     this.searchTotal = stats.total;
     this.searchGlobalIdx = stats.selectedIndex;
-    this.renderer.invalidate();
+    this._activeRenderer().invalidate();
     this._renderNow();
   }
 
   _refreshSearchMatches(snap, resetIdx) {
     const q = $("search-input").value;
-    this.searchMatches = this.renderer.findMatchesInSnapshot(snap, q);
+    const r = this._activeRenderer();
+    this.searchMatches = r.findMatchesInSnapshot(snap, q);
     if (this.searchMatches.length === 0) {
       this.searchActiveIdx = -1;
     } else if (resetIdx || this.searchActiveIdx < 0 || this.searchActiveIdx >= this.searchMatches.length) {
@@ -622,83 +903,54 @@ class ShellZeroApp {
           ? this.searchActiveIdx + 1
           : 0;
     $("search-count").textContent = total === 0 ? "0/0" : `${displayIdx}/${total}`;
-    this.renderer.setSearchHighlights(this.searchMatches, this.searchActiveIdx);
+    r.setSearchHighlights(this.searchMatches, this.searchActiveIdx);
   }
 
   _stepSearch(delta) {
-    const tab = this._activeTab();
-    if (!tab) return;
+    const pane = this._activePane();
+    if (!pane) return;
     if (this.searchTotal > 0) {
-      const stats = delta > 0 ? tab.term.searchNext() : tab.term.searchPrev();
+      const stats = delta > 0 ? pane.term.searchNext() : pane.term.searchPrev();
       this.searchTotal = stats.total;
       this.searchGlobalIdx = stats.selectedIndex;
-      this.renderer.invalidate();
+      this._activeRenderer().invalidate();
       this._renderNow();
       return;
     }
     if (this.searchMatches.length === 0) return;
     this.searchActiveIdx = (this.searchActiveIdx + delta + this.searchMatches.length) % this.searchMatches.length;
     $("search-count").textContent = `${this.searchActiveIdx + 1}/${this.searchMatches.length}`;
-    this.renderer.setSearchHighlights(this.searchMatches, this.searchActiveIdx);
+    this._activeRenderer().setSearchHighlights(this.searchMatches, this.searchActiveIdx);
     this._scheduleRender();
   }
 
-  _setupResizeObserver() {
-    const wrap = $("terminal-wrap");
-    const fit = () => {
-      const rect = wrap.getBoundingClientRect();
-      if (rect.width < 40 || rect.height < 40) return;
-      const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
-      const changed = cols !== this.cols || rows !== this.rows;
-      this.cols = cols;
-      this.rows = rows;
-      if (changed) {
-        for (const tab of this.tabs.values()) {
-          tab.term.resize(cols, rows, cellW, cellH);
-          if (tab.kind === "local" || tab.kind === "ssh") {
-            this.bridge.resize(tab.id, cols, rows);
-          }
-        }
-      }
-      this._scheduleRender();
-    };
-    const ro = new ResizeObserver(fit);
-    ro.observe(wrap);
-    fit();
-  }
-
   _clearActiveScreen() {
-    const tab = this._activeTab();
-    if (!tab) return;
-    tab.term.write("\x1b[2J\x1b[3J\x1b[H");
-    this._sendInputToActive(new Uint8Array([0x0c])); // Ctrl+L to redraw prompt
+    const pane = this._activePane();
+    if (!pane) return;
+    pane.term.write("\x1b[2J\x1b[3J\x1b[H");
+    this._sendInputToActive(new Uint8Array([0x0c]));
+    this._activeRenderer().invalidate();
     this._scheduleRender();
   }
 
   _zoomFont(delta) {
     this.fontSize = delta === 0 ? 13 : Math.max(9, Math.min(26, this.fontSize + delta));
-    this.renderer.setFontSize(this.fontSize);
+    for (const r of this.renderers) r.setFontSize(this.fontSize);
     this._saveSettings({ fontSize: this.fontSize });
-    const rect = $("terminal-wrap").getBoundingClientRect();
-    const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
-    this.cols = cols;
-    this.rows = rows;
-    for (const tab of this.tabs.values()) {
-      tab.term.resize(cols, rows, cellW, cellH);
-      if (tab.kind === "local" || tab.kind === "ssh") this.bridge.resize(tab.id, cols, rows);
-    }
+    this._fitVisiblePanes();
     this._scheduleRender();
     this.browserIME.focus();
   }
 
   _sendMouseSGR(btn, col, row, pressed) {
     const suffix = pressed ? "M" : "m";
-    const seq = `\x1b[<${btn};${col + 1};${row + 1}${suffix}`;
-    this._sendInputToActive(new TextEncoder().encode(seq));
+    this._sendInputToActive(new TextEncoder().encode(`\x1b[<${btn};${col + 1};${row + 1}${suffix}`));
   }
 
   _copySelection() {
-    const text = this.renderer.extractSelectedText(this.lastSnap);
+    const pane = this._activePane();
+    const r = this._activeRenderer();
+    const text = r.extractSelectedText(pane?.lastSnap);
     if (!text) return false;
     navigator.clipboard?.writeText(text).then(() => this._showToast("Copied")).catch(() => {});
     return true;
@@ -713,154 +965,211 @@ class ShellZeroApp {
     }
   }
 
-  _bindCanvasEvents(canvas) {
+  _bindDragDrop() {
     const wrap = $("terminal-wrap");
+    let dragDepth = 0;
 
-    // preventDefault() on mousedown is critical: otherwise Chrome immediately
-    // blurs #ime-input back to document.body after our focus() call!
-    wrap.addEventListener("mousedown", (e) => {
-      if (e.target !== canvas && e.target !== wrap) return;
-      if (e.button !== 0) return;
+    wrap.addEventListener("dragenter", (e) => {
       e.preventDefault();
-      this.browserIME.focus();
-      const rect = canvas.getBoundingClientRect();
-      const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+      dragDepth++;
+      wrap.classList.add("drag-over");
+    });
 
-      // Cmd+Click (macOS) or Ctrl+Click (Linux/Windows) opens URLs under the pointer.
-      if (e.metaKey || e.ctrlKey) {
-        const url = this.renderer.urlAtCell(this.lastSnap, pos.col, pos.row);
-        if (url) {
-          this._openURL(url);
+    wrap.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    });
+
+    wrap.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) wrap.classList.remove("drag-over");
+    });
+
+    wrap.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dragDepth = 0;
+      wrap.classList.remove("drag-over");
+      this.browserIME.focus();
+      const dt = e.dataTransfer;
+      if (!dt) return;
+
+      let insertText = "";
+      if (dt.files && dt.files.length > 0) {
+        const quoted = [...dt.files].map((f) => shellQuoteArg(f.path || f.name));
+        insertText = quoted.join(" ") + " ";
+      } else {
+        insertText = dt.getData("text/uri-list") || dt.getData("text/plain") || "";
+      }
+      if (!insertText) return;
+      const pane = this._activePane();
+      const bracketed = Boolean(pane?.term.getMode(MODE_BRACKETED_PASTE, false));
+      const encoded = this.imeState.encodePaste(insertText, bracketed);
+      this._sendInputToActive(encoded);
+      this._showToast("Inserted dropped item");
+    });
+  }
+
+  _bindPaneEvents() {
+    for (let idx = 0; idx < 2; idx++) {
+      const paneEl = this.paneEls[idx];
+      const canvas = this.canvases[idx];
+      const renderer = this.renderers[idx];
+
+      paneEl.addEventListener("mousedown", (e) => {
+        if (e.target !== canvas && e.target !== paneEl) return;
+        if (e.button !== 0) return;
+        e.preventDefault();
+        this._focusPane(idx);
+
+        const tab = this._activeTab();
+        const pane = tab?.panes[idx];
+        if (!pane) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const pos = renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, pane.cols, pane.rows);
+
+        if (e.metaKey || e.ctrlKey) {
+          const url = renderer.urlAtCell(pane.lastSnap, pos.col, pos.row);
+          if (url) {
+            this._openURL(url);
+            return;
+          }
+        }
+
+        if (!e.shiftKey && pane.term.isMouseTracking()) {
+          this._sendMouseSGR(0, pos.col, pos.row, true);
           return;
         }
-      }
 
-      const tab = this._activeTab();
-      if (tab && !e.shiftKey && tab.term.isMouseTracking()) {
-        this._sendMouseSGR(0, pos.col, pos.row, true);
-        return;
-      }
-
-      // Double-click selects word/path/Vietnamese token; triple-click selects full line.
-      if (e.detail === 2) {
-        const bounds = this.renderer.wordBoundsAt(this.lastSnap, pos.col, pos.row);
-        if (bounds) {
-          this.renderer.setSelection({
-            startCol: bounds.startCol,
-            startRow: pos.row,
-            endCol: bounds.endCol,
-            endRow: pos.row,
-          });
-          this._scheduleRender();
+        if (e.detail === 2) {
+          const bounds = renderer.wordBoundsAt(pane.lastSnap, pos.col, pos.row);
+          if (bounds) {
+            renderer.setSelection({
+              startCol: bounds.startCol,
+              startRow: pos.row,
+              endCol: bounds.endCol,
+              endRow: pos.row,
+            });
+            this._scheduleRender();
+          }
+          return;
         }
-        return;
-      }
-      if (e.detail >= 3) {
-        const bounds = this.renderer.lineBoundsAt(this.lastSnap, pos.row);
-        if (bounds) {
-          this.renderer.setSelection({
-            startCol: bounds.startCol,
-            startRow: pos.row,
-            endCol: bounds.endCol,
-            endRow: pos.row,
-          });
-          this._scheduleRender();
+        if (e.detail >= 3) {
+          const bounds = renderer.lineBoundsAt(pane.lastSnap, pos.row);
+          if (bounds) {
+            renderer.setSelection({
+              startCol: bounds.startCol,
+              startRow: pos.row,
+              endCol: bounds.endCol,
+              endRow: pos.row,
+            });
+            this._scheduleRender();
+          }
+          return;
         }
-        return;
-      }
 
-      this.draggingSelection = true;
-      this.renderer.setSelection({
-        startCol: pos.col,
-        startRow: pos.row,
-        endCol: pos.col,
-        endRow: pos.row,
-      });
-      this._scheduleRender();
-    });
-
-    wrap.addEventListener("mousemove", (e) => {
-      if (this.draggingSelection) return;
-      if (e.metaKey || e.ctrlKey) {
-        const rect = canvas.getBoundingClientRect();
-        const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
-        wrap.classList.toggle("link-hover", Boolean(this.renderer.urlAtCell(this.lastSnap, pos.col, pos.row)));
-      } else if (wrap.classList.contains("link-hover")) {
-        wrap.classList.remove("link-hover");
-      }
-    });
-
-    // Right-click inside terminal: copy selection if active, otherwise paste clipboard
-    // (standard desktop terminal / PowerShell ergonomics).
-    wrap.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      this.browserIME.focus();
-      if (this._copySelection()) {
-        this.renderer.setSelection(null);
+        this.draggingPaneIdx = idx;
+        renderer.setSelection({
+          startCol: pos.col,
+          startRow: pos.row,
+          endCol: pos.col,
+          endRow: pos.row,
+        });
         this._scheduleRender();
-      } else {
-        this.browserIME.pasteFromClipboard();
-      }
-    });
+      });
 
-    wrap.addEventListener("click", () => {
-      this.browserIME.focus();
-    });
+      paneEl.addEventListener("mousemove", (e) => {
+        if (this.draggingPaneIdx !== -1) return;
+        const tab = this._activeTab();
+        const pane = tab?.panes[idx];
+        if (!pane) return;
+        if (e.metaKey || e.ctrlKey) {
+          const rect = canvas.getBoundingClientRect();
+          const pos = renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, pane.cols, pane.rows);
+          $("terminal-wrap").classList.toggle("link-hover", Boolean(renderer.urlAtCell(pane.lastSnap, pos.col, pos.row)));
+        } else {
+          $("terminal-wrap").classList.remove("link-hover");
+        }
+      });
 
-    window.addEventListener("focus", () => {
-      if (!this._isModalOpen()) {
-        this.browserIME.focus();
-      }
-    });
+      paneEl.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        this._focusPane(idx);
+        if (this._copySelection()) {
+          renderer.setSelection(null);
+          this._scheduleRender();
+        } else {
+          this.browserIME.pasteFromClipboard();
+        }
+      });
+
+      paneEl.addEventListener("click", (e) => {
+        if (e.target === canvas || e.target === paneEl) {
+          this._focusPane(idx);
+        }
+      });
+
+      paneEl.addEventListener(
+        "wheel",
+        (e) => {
+          const tab = this._activeTab();
+          const pane = tab?.panes[idx];
+          if (!pane) return;
+          e.preventDefault();
+          if (!e.shiftKey && pane.term.isMouseTracking()) {
+            this._focusPane(idx);
+            const rect = canvas.getBoundingClientRect();
+            const pos = renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, pane.cols, pane.rows);
+            this._sendMouseSGR(e.deltaY > 0 ? 65 : 64, pos.col, pos.row, true);
+            return;
+          }
+          pane.term.scrollViewport(SCROLL_DELTA, e.deltaY > 0 ? 3 : -3);
+          this._scheduleRender();
+        },
+        { passive: false },
+      );
+    }
 
     window.addEventListener("mousemove", (e) => {
-      if (!this.draggingSelection) return;
-      const rect = canvas.getBoundingClientRect();
-      const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
-      const sel = this.renderer.selection;
-      if (sel) {
-        sel.endCol = pos.col;
-        sel.endRow = pos.row;
+      const idx = this.draggingPaneIdx;
+      if (idx === -1) return;
+      const tab = this._activeTab();
+      const pane = tab?.panes[idx];
+      if (!pane) return;
+      const rect = this.canvases[idx].getBoundingClientRect();
+      const r = this.renderers[idx];
+      const pos = r.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, pane.cols, pane.rows);
+      if (r.selection) {
+        r.selection.endCol = pos.col;
+        r.selection.endRow = pos.row;
+        r.invalidate();
         this._scheduleRender();
       }
     });
 
     window.addEventListener("mouseup", (e) => {
-      const tab = this._activeTab();
-      if (tab && !this.draggingSelection && !e.shiftKey && e.button === 0 && tab.term.isMouseTracking()) {
-        const rect = canvas.getBoundingClientRect();
-        const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
+      const pane = this._activePane();
+      if (pane && this.draggingPaneIdx === -1 && !e.shiftKey && e.button === 0 && pane.term.isMouseTracking()) {
+        const idx = this._activeTab()?.activePaneIdx || 0;
+        const rect = this.canvases[idx].getBoundingClientRect();
+        const pos = this.renderers[idx].pixelToCell(e.clientX - rect.left, e.clientY - rect.top, pane.cols, pane.rows);
         this._sendMouseSGR(0, pos.col, pos.row, false);
         return;
       }
-      if (!this.draggingSelection) return;
-      this.draggingSelection = false;
-      const sel = this.renderer.selection;
+      if (this.draggingPaneIdx === -1) return;
+      const r = this.renderers[this.draggingPaneIdx];
+      this.draggingPaneIdx = -1;
+      const sel = r.selection;
       if (sel && sel.startCol === sel.endCol && sel.startRow === sel.endRow) {
-        this.renderer.setSelection(null);
+        r.setSelection(null);
         this._scheduleRender();
       }
       this.browserIME.focus();
     });
 
-    wrap.addEventListener(
-      "wheel",
-      (e) => {
-        const tab = this._activeTab();
-        if (!tab) return;
-        e.preventDefault();
-        if (!e.shiftKey && tab.term.isMouseTracking()) {
-          const rect = canvas.getBoundingClientRect();
-          const pos = this.renderer.pixelToCell(e.clientX - rect.left, e.clientY - rect.top, this.cols, this.rows);
-          this._sendMouseSGR(e.deltaY > 0 ? 65 : 64, pos.col, pos.row, true);
-          return;
-        }
-        const delta = e.deltaY > 0 ? 3 : -3;
-        tab.term.scrollViewport(SCROLL_DELTA, delta);
-        this._scheduleRender();
-      },
-      { passive: false },
-    );
+    window.addEventListener("focus", () => {
+      if (!this._isModalOpen()) this.browserIME.focus();
+    });
 
     $("ime-input").addEventListener("focus", () => {
       this.focused = true;
@@ -907,7 +1216,6 @@ class ShellZeroApp {
   }
 
   _bindUI() {
-    // "+" opens a new real local shell tab immediately when host is connected (just like desktop Terminal).
     $("btn-new").addEventListener("click", () => {
       if (this.bridge.isConnected()) {
         this._openLocalTab();
@@ -915,6 +1223,8 @@ class ShellZeroApp {
         this._showSetupCard();
       }
     });
+    $("btn-split").addEventListener("click", () => this._splitActiveTab());
+    $("btn-close-split").addEventListener("click", () => this._closeSplitPane());
     $("btn-ssh").addEventListener("click", () => {
       if (this.bridge.isConnected()) {
         this._showConnectModal("ssh");
@@ -1055,11 +1365,10 @@ class ShellZeroApp {
       this._hideConnectModal();
     });
 
-    // Scroll to bottom floating pill
     $("btn-scroll-bottom").addEventListener("click", () => {
-      const tab = this._activeTab();
-      if (tab) {
-        tab.term.scrollViewport(SCROLL_BOTTOM);
+      const pane = this._activePane();
+      if (pane) {
+        pane.term.scrollViewport(SCROLL_BOTTOM);
         this._scheduleRender();
       }
       this.browserIME.focus();
@@ -1070,9 +1379,7 @@ class ShellZeroApp {
     $("btn-search-close").addEventListener("click", () => this._closeSearch());
     $("btn-search-prev").addEventListener("click", () => this._stepSearch(-1));
     $("btn-search-next").addEventListener("click", () => this._stepSearch(1));
-    $("search-input").addEventListener("input", () => {
-      this._runFullSearch();
-    });
+    $("search-input").addEventListener("input", () => this._runFullSearch());
     $("search-input").addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -1109,14 +1416,14 @@ class ShellZeroApp {
       $("hostkey-modal").hidden = true;
       this.pendingHostKey = null;
       if (!prompt) return;
-      const tab = this.tabs.get(prompt.id);
-      if (tab?.pendingSSH) {
-        this.bridge.openSSH(tab.id, {
-          ...tab.pendingSSH,
+      const ref = this.panesBySession.get(prompt.id);
+      if (ref?.pane.lastSSH) {
+        this.bridge.openSSH(ref.pane.sessionId, {
+          ...ref.pane.lastSSH,
           trust_fingerprint: prompt.fingerprint,
           save_host_key: saveKey,
-          cols: this.cols,
-          rows: this.rows,
+          cols: ref.pane.cols,
+          rows: ref.pane.rows,
         });
       }
       this.browserIME.focus();
@@ -1136,11 +1443,13 @@ class ShellZeroApp {
       this.lineHeightRatio = Math.max(1.0, Math.min(1.5, parseFloat($("set-line-height").value) || 1.15));
       this.osc52Enabled = $("set-osc52").checked;
       this._applyTheme($("set-theme").value);
-      this.renderer.setFontOptions({
-        family: this.fontFamily,
-        size: this.fontSize,
-        lineHeightRatio: this.lineHeightRatio,
-      });
+      for (const r of this.renderers) {
+        r.setFontOptions({
+          family: this.fontFamily,
+          size: this.fontSize,
+          lineHeightRatio: this.lineHeightRatio,
+        });
+      }
       this._saveSettings({
         theme: this.theme,
         fontFamily: this.fontFamily,
@@ -1148,14 +1457,7 @@ class ShellZeroApp {
         lineHeightRatio: this.lineHeightRatio,
         osc52Enabled: this.osc52Enabled,
       });
-      const rect = $("terminal-wrap").getBoundingClientRect();
-      const { cols, rows, cellW, cellH } = this.renderer.fitToContainer(rect.width, rect.height);
-      this.cols = cols;
-      this.rows = rows;
-      for (const tab of this.tabs.values()) {
-        tab.term.resize(cols, rows, cellW, cellH);
-        if (tab.kind === "local" || tab.kind === "ssh") this.bridge.resize(tab.id, cols, rows);
-      }
+      this._fitVisiblePanes();
       this._scheduleRender();
     };
     $("btn-settings").addEventListener("click", () => {
@@ -1192,11 +1494,9 @@ class ShellZeroApp {
       this.browserIME.focus();
     });
 
-    // Font size controls
     $("btn-font-dec").addEventListener("click", () => this._zoomFont(-1));
     $("btn-font-inc").addEventListener("click", () => this._zoomFont(1));
 
-    // Theme cycle (5 open themes)
     $("btn-theme").addEventListener("click", () => {
       const idx = THEME_ORDER.indexOf(this.theme);
       const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
@@ -1207,14 +1507,14 @@ class ShellZeroApp {
       this.browserIME.focus();
     });
 
-    // Quick-keys bar toggle
     $("btn-keys").addEventListener("click", () => {
       const bar = $("quick-keys");
       bar.hidden = !bar.hidden;
+      this._fitVisiblePanes();
+      this._scheduleRender();
       this.browserIME.focus();
     });
 
-    // Pop out Side Panel into full browser tab
     $("btn-popout").addEventListener("click", () => {
       const api = globalThis.chrome || globalThis.browser;
       if (api?.tabs?.create) {
@@ -1224,7 +1524,6 @@ class ShellZeroApp {
       }
     });
 
-    // Quick-keys actions
     const seqMap = {
       esc: "\x1b",
       tab: "\t",
