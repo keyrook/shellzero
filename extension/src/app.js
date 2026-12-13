@@ -362,6 +362,27 @@ class ShellZeroApp {
           this.browserIME.focus();
         }
       });
+
+      // Trap wheel overscroll inside the floating bubble so scrolling the menu,
+      // Settings modal, or terminal NEVER chains through to scroll the host webpage.
+      window.addEventListener(
+        "wheel",
+        (e) => {
+          const scroller = e.target?.closest?.("#more-menu, .modal, .setup-box");
+          if (!scroller) {
+            e.preventDefault();
+            return;
+          }
+          const canScroll = scroller.scrollHeight > scroller.clientHeight + 1;
+          const atTop = scroller.scrollTop <= 0 && e.deltaY < 0;
+          const atBottom =
+            scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 && e.deltaY > 0;
+          if (!canScroll || atTop || atBottom) {
+            e.preventDefault();
+          }
+        },
+        { passive: false },
+      );
     }
 
     this._openPlaygroundTab();

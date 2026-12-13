@@ -256,6 +256,7 @@
         position: fixed;
         border-radius: 12px;
         overflow: hidden;
+        overscroll-behavior: contain;
         background: #0e1116;
         border: 1px solid #2d333b;
         box-shadow: 0 18px 50px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.04);
