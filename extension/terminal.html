@@ -8,37 +8,107 @@
 </head>
 <body>
   <div id="app-root" class="app-root">
-  <!-- Ultra-compact collapsed mini-chip view (shown when floating terminal is minimized) -->
+  <!-- Ultra-compact collapsed mini-chip view (used for PiP window minimize) -->
   <div id="pip-mini-chip" class="pip-mini-chip">
-    <div id="pip-mini-drag" class="pip-mini-drag" title="Drag to move · Click title to expand">
-      <span class="pip-mini-grip">⠿</span>
+    <div id="pip-mini-drag" class="pip-mini-drag" title="Drag to move · Click to expand">
+      <svg class="ic ic-muted" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <circle cx="5.5" cy="4" r="1.15"/><circle cx="10.5" cy="4" r="1.15"/>
+        <circle cx="5.5" cy="8" r="1.15"/><circle cx="10.5" cy="8" r="1.15"/>
+        <circle cx="5.5" cy="12" r="1.15"/><circle cx="10.5" cy="12" r="1.15"/>
+      </svg>
       <span id="pip-mini-dot" class="pip-mini-dot"></span>
       <span id="pip-mini-title" class="pip-mini-title">ShellZero</span>
       <span id="pip-mini-badge" class="pip-mini-badge" hidden></span>
     </div>
     <div class="pip-mini-actions">
-      <button id="btn-pip-expand" class="btn btn-accent" type="button" title="Expand terminal">⤢</button>
-      <button id="btn-pip-mini-dock" class="btn" type="button" title="Dock back into browser tab">📌</button>
+      <button id="btn-pip-expand" class="icon-btn icon-btn-accent" type="button" title="Expand terminal" aria-label="Expand terminal">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="10 2 14 2 14 6"/><polyline points="6 14 2 14 2 10"/><line x1="14" y1="2" x2="9.5" y2="6.5"/><line x1="2" y1="14" x2="6.5" y2="9.5"/></svg>
+      </button>
+      <button id="btn-pip-mini-dock" class="icon-btn" type="button" title="Dock back into browser tab" aria-label="Dock back">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M9.5 2.5v11"/></svg>
+      </button>
     </div>
   </div>
   <header class="topbar" id="topbar">
-    <div id="pip-drag-handle" class="pip-drag-handle" title="Drag to move floating window (double-click to toggle size)">⠿</div>
+    <div id="pip-drag-handle" class="pip-drag-handle" title="Drag to move (double-click to toggle size)" aria-label="Drag window">
+      <svg class="ic" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <circle cx="5.5" cy="4" r="1.15"/><circle cx="10.5" cy="4" r="1.15"/>
+        <circle cx="5.5" cy="8" r="1.15"/><circle cx="10.5" cy="8" r="1.15"/>
+        <circle cx="5.5" cy="12" r="1.15"/><circle cx="10.5" cy="12" r="1.15"/>
+      </svg>
+    </div>
     <div id="tab-list" class="tab-list" role="tablist"></div>
+    <button id="btn-new" class="icon-btn" type="button" title="New terminal tab" aria-label="New tab">
+      <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/></svg>
+    </button>
+    <div class="topbar-spacer"></div>
     <div class="toolbar">
-      <button id="btn-new" class="btn btn-accent" type="button" title="New terminal tab (+)">+</button>
-      <button id="btn-split" class="btn" type="button" title="Split pane (Cmd+D right, Cmd+Shift+D down)">◫</button>
-      <button id="btn-ssh" class="btn" type="button" title="Quick SSH connection">SSH</button>
-      <button id="host-status" class="pill pill-muted" type="button" title="Host status">Offline</button>
-      <button id="btn-ime-mode" class="pill" type="button" title="Toggle IME Compose (Telex/VNI/CJK) vs Raw key mode (vim)">IME</button>
-      <button id="btn-keys" class="btn hide-compact" type="button" title="Toggle quick-key bar">Keys</button>
-      <button id="btn-font-dec" class="btn hide-compact" type="button" title="Decrease font size (Cmd -)">A-</button>
-      <button id="btn-font-inc" class="btn hide-compact" type="button" title="Increase font size (Cmd +)">A+</button>
-      <button id="btn-search" class="btn" type="button" title="Find in scrollback (Cmd+F / Ctrl+Shift+F)">⌕</button>
-      <button id="btn-theme" class="btn hide-compact" type="button" title="Cycle theme (Dark / Tokyo / Gruvbox / Solarized / Light)">◐</button>
-      <button id="btn-settings" class="btn" type="button" title="Settings (Font, Nerd Font, Theme, OSC 52)">⚙</button>
-      <button id="btn-pip-collapse" class="btn pip-only" type="button" title="Collapse floating terminal into a tiny mini box">−</button>
-      <button id="btn-float" class="btn" type="button" title="Float always-on-top mini window over every tab & app (Shift+Click for popup)">📌</button>
-      <button id="btn-popout" class="btn hide-compact" type="button" title="Open in full browser tab">↗</button>
+      <button id="host-status" class="status-pill pill-muted" type="button" title="SSH &amp; Host connection">
+        <span class="status-dot"></span>
+        <span id="host-status-label">Offline</span>
+      </button>
+      <button id="btn-more" class="icon-btn" type="button" title="More actions (Split, Find, IME, Theme, Settings)" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">
+        <svg class="ic" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="3.2" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.8" cy="8" r="1.25"/>
+        </svg>
+      </button>
+      <button id="btn-bubble" class="icon-btn panel-only" type="button" title="Float as circular chat bubble on web pages" aria-label="Floating bubble">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.8"/><polyline points="5.6 6.4 7.5 8 5.6 9.6"/><line x1="8.6" y1="9.8" x2="10.8" y2="9.8"/></svg>
+      </button>
+      <button id="btn-pip-collapse" class="icon-btn float-only" type="button" title="Collapse into floating mini bubble" aria-label="Collapse">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="3.5" y1="8.5" x2="12.5" y2="8.5"/></svg>
+      </button>
+      <button id="btn-float" class="icon-btn no-bubble" type="button" title="Float always-on-top over all apps (Shift+Click for popup)" aria-label="Float always-on-top">
+        <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><rect x="7.5" y="7" width="4.8" height="4.2" rx="0.9" fill="currentColor" stroke="none"/></svg>
+      </button>
+    </div>
+
+    <!-- Clean Popover Menu for Secondary Terminal Actions -->
+    <div id="more-menu" class="more-menu" role="menu" hidden>
+      <button id="btn-ssh" class="menu-item" type="button" role="menuitem">
+        <span>Quick SSH Connect…</span><span class="menu-meta">SSH</span>
+      </button>
+      <button id="btn-split" class="menu-item" type="button" role="menuitem">
+        <span>Split Pane</span><span class="menu-meta">⌘D</span>
+      </button>
+      <button id="btn-search" class="menu-item" type="button" role="menuitem">
+        <span>Find in Scrollback</span><span class="menu-meta">⌘F</span>
+      </button>
+      <div class="menu-sep"></div>
+      <button id="btn-ime-mode" class="menu-item" type="button" role="menuitem">
+        <span>Input Mode</span><span id="menu-ime-badge" class="menu-badge">IME</span>
+      </button>
+      <button id="btn-keys" class="menu-item" type="button" role="menuitem">
+        <span>Quick Keys Bar</span><span id="menu-keys-badge" class="menu-meta">Off</span>
+      </button>
+      <button id="btn-theme" class="menu-item" type="button" role="menuitem">
+        <span>Theme</span><span id="menu-theme-badge" class="menu-meta">Dark</span>
+      </button>
+      <div class="menu-row-stepper">
+        <span>Font Size</span>
+        <div class="stepper">
+          <button id="btn-font-dec" class="btn" type="button" title="Decrease font size (Cmd -)">−</button>
+          <span id="menu-font-val" class="stepper-val">13</span>
+          <button id="btn-font-inc" class="btn" type="button" title="Increase font size (Cmd +)">+</button>
+        </div>
+      </div>
+      <div class="menu-sep"></div>
+      <button id="btn-menu-bubble" class="menu-item" type="button" role="menuitem">
+        <span>Floating Bubble (Web Pages)</span><span id="menu-bubble-badge" class="menu-badge">Off</span>
+      </button>
+      <button id="btn-menu-pip" class="menu-item" type="button" role="menuitem">
+        <span>Always-on-Top Window (All Apps)</span><span class="menu-meta">PiP</span>
+      </button>
+      <button id="btn-popout" class="menu-item" type="button" role="menuitem">
+        <span>Open in Full Tab</span><span class="menu-meta">↗</span>
+      </button>
+      <div class="menu-sep"></div>
+      <button id="btn-menu-host" class="menu-item" type="button" role="menuitem">
+        <span>Host Bridge / Setup…</span><span class="menu-meta">Host</span>
+      </button>
+      <button id="btn-settings" class="menu-item" type="button" role="menuitem">
+        <span>Settings…</span><span class="menu-meta">Font</span>
+      </button>
     </div>
   </header>
 

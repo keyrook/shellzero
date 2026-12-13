@@ -21,7 +21,7 @@ trap 'rm -rf "${STAGE}"' EXIT
 copy_common() {
   local target="$1"
   mkdir -p "${target}"
-  cp -R "${EXT_DIR}/src" "${EXT_DIR}/wasm" "${EXT_DIR}/icons" "${target}/"
+  cp -R "${EXT_DIR}/src" "${EXT_DIR}/content" "${EXT_DIR}/wasm" "${EXT_DIR}/icons" "${target}/"
   cp "${EXT_DIR}/background.js" "${EXT_DIR}/terminal.html" "${EXT_DIR}/styles.css" "${target}/"
   cp "${ROOT_DIR}/LICENSE" "${target}/LICENSE"
 }

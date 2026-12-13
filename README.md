@@ -47,7 +47,9 @@
 
 ## Shortcuts & Desktop Features
 
-- `📌` Float Always-on-Top (or right-click the ShellZero toolbar icon → **Float Always-on-Top Mini Window**): Pop ShellZero into a compact, draggable, resizable **always-on-top mini window** over every browser tab and desktop app — drag `⠿` or any empty area on the top bar (or `Alt+Drag` anywhere) to move smoothly, drag the bottom-right `⌟` grip to resize, double-click the top bar to toggle compact/expanded size, and click `−` to collapse into a tiny `280×86` always-on-top mini box (with live output pulse) without dropping SSH/`zsh` sessions
+- **Minimal SVG Header & `⋯` Menu**: Clean, uncluttered top bar (`+`, `● SSH`, `⋯`, Floating Bubble, PiP) with all secondary actions (`Split Pane`, `Find`, `IME/RAW`, `Quick Keys`, `Theme`, `Font Size`, `Settings`) tucked neatly inside `⋯` with shortcuts
+- **Floating Circular Bubble (`48×48` Chat Orb on Web Pages)**: Optional-permission floating `>_` circle with magnetic left/right edge snap, pulsing output dot, borderless floating terminal card (drag top bar, resize corner, click `−` to collapse back into the circle), and zero-drop cross-tab `zsh`/`ssh` session sync via Background Session Hub
+- **Always-on-Top OS Window (PiP)**: Float ShellZero above every browser tab and desktop app (VS Code, Finder, Slack…), drag `⠿` or top bar (`Option+Drag` anywhere), resize bottom-right corner `⌟`, or click `−` to shrink into a compact `280×86` bar
 - `Cmd+Shift+Y` (macOS) / `Alt+Shift+T` (Linux & Windows): Toggle ShellZero Side Panel from any tab
 - `Cmd+D` / `Cmd+Shift+D` / `◫`: Split pane side-by-side or top/bottom
 - `Enter` on an ended SSH/Local session: Reconnect immediately in the same tab

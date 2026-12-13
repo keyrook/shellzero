@@ -13,7 +13,27 @@
   "permissions": [
     "nativeMessaging",
     "storage",
-    "contextMenus"
+    "contextMenus",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "terminal.html",
+        "styles.css",
+        "src/*",
+        "wasm/*",
+        "icons/*"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
   ],
   "background": {
     "scripts": ["background.js"],

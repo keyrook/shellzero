@@ -108,16 +108,219 @@ body {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
+.ic {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.ic-muted {
+  color: var(--muted);
+}
+
 .app-root.is-floating #btn-popout {
   display: none;
 }
 
-.btn.pip-only {
+.icon-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+.icon-btn:hover {
+  background: var(--surface);
+  color: var(--fg);
+  border-color: var(--border);
+}
+
+.icon-btn.active,
+.icon-btn-accent {
+  background: rgba(88, 209, 235, 0.16);
+  color: var(--accent);
+  border-color: rgba(88, 209, 235, 0.4);
+}
+
+.icon-btn-accent:hover {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+}
+
+.status-pill {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  transition: border-color 110ms ease;
+}
+
+.status-pill:hover {
+  border-color: var(--accent);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.status-pill.pill-ok {
+  border-color: rgba(63, 185, 80, 0.45);
+  color: var(--fg);
+}
+
+.status-pill.pill-ok .status-dot {
+  background: var(--ok);
+}
+
+.status-pill.pill-warn {
+  border-color: rgba(210, 153, 34, 0.55);
+  color: var(--warn);
+}
+
+.status-pill.pill-warn .status-dot {
+  background: var(--warn);
+}
+
+.icon-btn.float-only {
   display: none;
 }
 
-.app-root.is-floating .btn.pip-only {
+.app-root.is-floating .icon-btn.float-only,
+.app-root.is-bubble .icon-btn.float-only {
   display: inline-flex;
+}
+
+.app-root.is-floating .icon-btn.panel-only,
+.app-root.is-bubble .icon-btn.panel-only,
+.app-root.is-bubble .icon-btn.no-bubble {
+  display: none;
+}
+
+.more-menu {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  width: 236px;
+  z-index: 30;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 5px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.more-menu[hidden] {
+  display: none;
+}
+
+.menu-item {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+
+.menu-item:hover {
+  background: var(--bg);
+}
+
+.menu-meta {
+  color: var(--muted);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.menu-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.menu-badge.on {
+  border-color: rgba(88, 209, 235, 0.5);
+  color: var(--accent);
+}
+
+.menu-badge.warn {
+  border-color: rgba(210, 153, 34, 0.55);
+  color: var(--warn);
+}
+
+.menu-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 3px 4px;
+}
+
+.menu-row-stepper {
+  height: 28px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper .btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
+.stepper-val {
+  min-width: 24px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .pip-mini-chip {
@@ -215,12 +418,10 @@ body {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 22px;
-  border-radius: 4px;
+  width: 22px;
+  height: 26px;
+  border-radius: 6px;
   color: var(--muted);
-  font-size: 14px;
-  line-height: 1;
   cursor: grab;
   flex-shrink: 0;
   touch-action: none;
@@ -232,18 +433,23 @@ body {
   background: var(--surface);
 }
 
-.app-root.is-floating .pip-drag-handle {
+.app-root.is-floating .pip-drag-handle,
+.app-root.is-bubble .pip-drag-handle {
   display: inline-flex;
 }
 
-.app-root.is-floating .topbar {
+.app-root.is-floating .topbar,
+.app-root.is-bubble .topbar {
   cursor: grab;
   touch-action: none;
 }
 
 .app-root.is-floating.is-dragging,
 .app-root.is-floating.is-dragging .topbar,
-.app-root.is-floating.is-dragging .pip-drag-handle {
+.app-root.is-floating.is-dragging .pip-drag-handle,
+.app-root.is-bubble.is-dragging,
+.app-root.is-bubble.is-dragging .topbar,
+.app-root.is-bubble.is-dragging .pip-drag-handle {
   cursor: grabbing;
 }
 
@@ -262,14 +468,14 @@ body {
 .pip-resize-grip::after {
   content: "";
   position: absolute;
-  right: 3px;
-  bottom: 3px;
-  width: 9px;
-  height: 9px;
+  right: 4px;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
   border-right: 2px solid var(--muted);
   border-bottom: 2px solid var(--muted);
   border-radius: 0 0 2px 0;
-  opacity: 0.65;
+  opacity: 0.6;
 }
 
 .pip-resize-grip:hover::after {
@@ -277,33 +483,20 @@ body {
   opacity: 1;
 }
 
-.app-root.is-floating .pip-resize-grip {
+.app-root.is-floating .pip-resize-grip,
+.app-root.is-bubble .pip-resize-grip {
   display: block;
 }
 
-@media (max-width: 580px) {
-  .toolbar .hide-compact {
-    display: none;
-  }
-  .topbar {
-    height: 30px;
-    padding: 0 5px;
-  }
-  .btn,
-  .pill {
-    height: 22px;
-    padding: 0 6px;
-  }
-}
-
 .topbar {
-  height: 34px;
+  position: relative;
+  height: 36px;
   background: var(--bar);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px;
+  padding: 0 8px;
   gap: 6px;
   flex-shrink: 0;
   user-select: none;
@@ -315,7 +508,13 @@ body {
   gap: 4px;
   overflow-x: auto;
   min-width: 0;
+  flex: 0 1 auto;
+}
+
+.topbar-spacer {
   flex: 1;
+  min-width: 8px;
+  height: 100%;
 }
 
 .tab-item {

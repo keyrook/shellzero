@@ -39,6 +39,7 @@ export class HostBridge {
     this.cb = callbacks; // { onStatus, onHello, onOutput, onOpened, onExit, onError, onHostKeyPrompt }
     this.mode = "disconnected"; // "connecting" | "native" | "ws" | "disconnected"
     this._pendingKind = null;
+    this._isSharedHub = false;
     this.port = null;
     this.ws = null;
     this.sshHosts = [];
@@ -46,7 +47,48 @@ export class HostBridge {
     this.hostVersion = "";
   }
 
+  connectSharedHub() {
+    this.disconnect();
+    const api = globalThis.chrome || globalThis.browser;
+    if (!api?.runtime?.connect) {
+      this.cb.onStatus?.("disconnected", "Extension runtime unavailable");
+      return false;
+    }
+    try {
+      const port = api.runtime.connect({ name: "shellzero-bubble-bridge" });
+      this.port = port;
+      this._isSharedHub = true;
+      this.mode = "connecting";
+      this._pendingKind = "native";
+      port.onMessage.addListener((msg) => this._handleMessage(msg));
+      port.onDisconnect.addListener(() => {
+        if (this.port === port) {
+          this.port = null;
+          this._isSharedHub = false;
+          this.mode = "disconnected";
+          this._pendingKind = null;
+          this.cb.onStatus?.("disconnected", "Background session hub disconnected");
+        }
+      });
+      return true;
+    } catch (err) {
+      this.mode = "disconnected";
+      this._isSharedHub = false;
+      this._pendingKind = null;
+      this.cb.onStatus?.("disconnected", String(err?.message || err));
+      return false;
+    }
+  }
+
   connectNative() {
+    if (this._isSharedHub && this.port) {
+      try {
+        this.port.postMessage({ type: "connect_native" });
+        return true;
+      } catch {
+        this._isSharedHub = false;
+      }
+    }
     this.disconnect();
     const api = globalThis.chrome || globalThis.browser;
     if (!api?.runtime?.connectNative) {
@@ -146,6 +188,7 @@ export class HostBridge {
     }
     this.mode = "disconnected";
     this._pendingKind = null;
+    this._isSharedHub = false;
   }
 
   isConnected() {
@@ -190,6 +233,22 @@ export class HostBridge {
 
   _handleMessage(msg) {
     switch (msg.type) {
+      case "hub_status":
+        this.mode = msg.mode || "disconnected";
+        this._pendingKind = this.mode === "connecting" ? "native" : null;
+        this.cb.onStatus?.(this.mode, msg.detail || "");
+        break;
+      case "sync_state":
+        this.mode = msg.mode || "disconnected";
+        this._pendingKind = this.mode === "connecting" ? "native" : null;
+        if (msg.helloMsg) {
+          this.hostVersion = msg.helloMsg.version || "";
+          this.defaultShell = msg.helloMsg.default_shell || "";
+          this.sshHosts = Array.isArray(msg.helloMsg.ssh_hosts) ? msg.helloMsg.ssh_hosts : [];
+        }
+        this.cb.onStatus?.(this.mode, msg.detail || "");
+        this.cb.onHubSync?.(msg);
+        break;
       case "hello_ok":
         if (this._pendingKind) {
           this.mode = this._pendingKind;

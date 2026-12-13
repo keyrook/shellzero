@@ -28,7 +28,7 @@ import {
   openTerminalHint,
   shellQuoteArg,
 } from "./setup.js";
-import { HostBridge, PlaygroundSession } from "./transport.js";
+import { HostBridge, PlaygroundSession, base64ToBytes } from "./transport.js";
 
 let activeDoc = document;
 const $ = (id) => activeDoc.getElementById(id) || document.getElementById(id);
@@ -73,6 +73,10 @@ class ShellZeroApp {
 
     const params = new URLSearchParams(window.location.search);
     this.autoFloatMode = params.get("float") === "1";
+    this.isBubble = params.get("view") === "bubble";
+    this.bubbleNonce = params.get("nonce") || "";
+    this.bubbleEnabled = false;
+    this.hasBubblePermission = false;
     const rt = parseInt(params.get("returnTab") || "", 10);
     this.returnTabId = Number.isFinite(rt) && rt > 0 ? rt : null;
     this.pendingFloatSSH = null;
@@ -201,7 +205,46 @@ class ShellZeroApp {
     for (const r of this.renderers) {
       r?.setTheme(key);
     }
-    $("btn-theme").title = `Theme: ${t.name} (click to cycle)`;
+    const badge = $("menu-theme-badge");
+    if (badge) badge.textContent = t.name.replace(/^ShellZero\s+/, "");
+  }
+
+  _toggleMoreMenu(force) {
+    const menu = $("more-menu");
+    const btn = $("btn-more");
+    if (!menu || !btn) return;
+    const nextOpen = typeof force === "boolean" ? force : menu.hidden;
+    menu.hidden = !nextOpen;
+    btn.classList.toggle("active", nextOpen);
+    btn.setAttribute("aria-expanded", String(nextOpen));
+    if (nextOpen) {
+      const fv = $("menu-font-val");
+      if (fv) fv.textContent = String(this.fontSize);
+      this._syncBubbleMenuUI();
+    }
+  }
+
+  _closeMoreMenu() {
+    this._toggleMoreMenu(false);
+  }
+
+  _syncBubbleMenuUI() {
+    const badge = $("menu-bubble-badge");
+    if (badge) {
+      badge.textContent = this.bubbleEnabled ? "On" : "Off";
+      badge.classList.toggle("on", this.bubbleEnabled);
+    }
+    const btn = $("btn-bubble");
+    if (btn) {
+      btn.classList.toggle("active", this.bubbleEnabled);
+    }
+  }
+
+  _postToBubbleParent(payload) {
+    if (!this.isBubble || !this.bubbleNonce) return;
+    try {
+      window.parent.postMessage({ ...payload, nonce: this.bubbleNonce }, "*");
+    } catch {}
   }
 
   _isModalOpen() {
@@ -214,8 +257,33 @@ class ShellZeroApp {
     );
   }
 
+  async _verifyBubbleAuthorization() {
+    if (!this.isBubble && window.top === window) return true;
+    const api = globalThis.chrome || globalThis.browser;
+    if (!this.bubbleNonce || !api?.runtime?.sendMessage) return false;
+    try {
+      const cfg = await api.runtime.sendMessage({ type: "get_bubble_config" });
+      return Boolean(cfg?.nonce && cfg.nonce === this.bubbleNonce);
+    } catch {
+      return false;
+    }
+  }
+
   async init() {
+    // Reject unauthorized framing by hostile websites.
+    if (this.isBubble || window.top !== window) {
+      const ok = await this._verifyBubbleAuthorization();
+      if (!ok) {
+        document.body.innerHTML = "";
+        return;
+      }
+    }
+
     await this._loadSettings();
+
+    if (this.isBubble) {
+      $("app-root")?.classList.add("is-bubble");
+    }
 
     const wasmUrl = new URL("../wasm/ghostty-vt.wasm", import.meta.url).href;
     this.vt = await GhosttyVT.load(wasmUrl);
@@ -261,6 +329,7 @@ class ShellZeroApp {
     this.bridge = new HostBridge({
       onStatus: (mode, detail) => this._updateHostBadge(mode, detail),
       onHello: (msg) => this._onHostHello(msg),
+      onHubSync: (msg) => this._onHubSync(msg),
       onOpened: (id, kind, label) => this._onRemoteOpened(id, kind, label),
       onOutput: (id, bytes) => this._onRemoteOutput(id, bytes),
       onExit: (id, reason) => this._onRemoteExit(id, reason),
@@ -282,21 +351,35 @@ class ShellZeroApp {
       }
     });
 
+    if (this.isBubble) {
+      window.addEventListener("message", (e) => {
+        if (e.data?.type === "bubble_shown" && e.data?.nonce === this.bubbleNonce) {
+          this._fitVisiblePanes();
+          this._scheduleRender();
+          this.browserIME.focus();
+        }
+      });
+    }
+
     this._openPlaygroundTab();
     if (this.autoFloatMode && window.documentPictureInPicture?.requestWindow) {
       $("float-launch-card").hidden = false;
       setTimeout(() => $("btn-float-now")?.focus(), 0);
     }
-    this.bridge.connectNative();
+    if (this.isBubble) {
+      this.bridge.connectSharedHub();
+    } else {
+      this.bridge.connectNative();
+    }
     setTimeout(() => {
       if (!this.bridge.isConnected() && $("float-launch-card").hidden) {
         this._showSetupCard();
       }
     }, 350);
 
-    // Non-blocking check to know if we are inside Chrome's Side Panel (never awaits during init).
+    // Non-blocking context & optional bubble permission detection.
     const params = new URLSearchParams(window.location.search);
-    if (params.get("view") === "tab" || this.autoFloatMode) {
+    if (params.get("view") === "tab" || this.autoFloatMode || this.isBubble) {
       this.isSidePanel = false;
     } else {
       try {
@@ -308,6 +391,13 @@ class ShellZeroApp {
         }
       } catch {}
     }
+    try {
+      const api = globalThis.chrome || globalThis.browser;
+      api?.permissions?.contains?.({ origins: ["http://*/*", "https://*/*"] })?.then?.((granted) => {
+        this.hasBubblePermission = Boolean(granted);
+      });
+    } catch {}
+    this._syncBubbleMenuUI();
   }
 
   async _loadSettings() {
@@ -326,6 +416,7 @@ class ShellZeroApp {
           "pipHeight",
           "pipLeft",
           "pipTop",
+          "bubbleEnabled",
           "pendingFloatSSH",
         ]);
         if (typeof saved.theme === "string" && THEMES[saved.theme]) this.theme = saved.theme;
@@ -333,6 +424,7 @@ class ShellZeroApp {
         if (typeof saved.fontSize === "number") this.fontSize = saved.fontSize;
         if (typeof saved.lineHeightRatio === "number") this.lineHeightRatio = saved.lineHeightRatio;
         if (typeof saved.osc52Enabled === "boolean") this.osc52Enabled = saved.osc52Enabled;
+        if (typeof saved.bubbleEnabled === "boolean") this.bubbleEnabled = saved.bubbleEnabled;
         if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
         if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(360, Math.min(1600, saved.pipWidth));
@@ -619,7 +711,6 @@ class ShellZeroApp {
     const activeIdx = tab ? tab.activePaneIdx : 0;
     this.paneEls[0].classList.toggle("active", activeIdx === 0);
     this.paneEls[1].classList.toggle("active", hasSplit && activeIdx === 1);
-    $("btn-split").classList.toggle("btn-accent", hasSplit);
   }
 
   _focusPane(idx) {
@@ -703,19 +794,93 @@ class ShellZeroApp {
     }
   }
 
-  _onHostHello(msg) {
-    this._hideSetupCard();
-    this._hideConnectModal();
-    this._showToast(`Connected (${msg.default_shell || "shellzero-host"})`);
-
+  _populateSSHHosts(hosts) {
     const select = $("ssh-alias-select");
     select.innerHTML = '<option value="">— Custom host —</option>';
-    for (const h of msg.ssh_hosts || []) {
+    for (const h of hosts || []) {
       const opt = activeDoc.createElement("option");
       opt.value = h.Alias;
       opt.textContent = `${h.Alias} (${h.User ? h.User + "@" : ""}${h.HostName}:${h.Port || 22})`;
       select.appendChild(opt);
     }
+  }
+
+  _onHubSync(msg) {
+    if (msg.helloMsg) {
+      this._hideSetupCard();
+      this._hideConnectModal();
+      this._populateSSHHosts(msg.helloMsg.ssh_hosts);
+    }
+
+    const remoteSessions = Array.isArray(msg.sessions) ? msg.sessions : [];
+    if (remoteSessions.length > 0) {
+      // Drop untouched offline demo tab before restoring live cross-tab sessions.
+      if (this.tabs.size === 1) {
+        const only = this.tabs.values().next().value;
+        const p0 = only?.panes[0];
+        if (only && only.panes.length === 1 && p0?.kind === "demo" && !p0.playground?.hasInteracted) {
+          this._destroyPane(p0);
+          this.tabs.delete(only.id);
+          this.activeTabId = null;
+        }
+      }
+
+      let lastRestoredTabId = null;
+      for (const s of remoteSessions) {
+        if (this.panesBySession.has(s.id)) continue;
+        const m = /^s(\d+)$/.exec(s.id || "");
+        if (m) {
+          this.nextSessionSeq = Math.max(this.nextSessionSeq, parseInt(m[1], 10) + 1);
+        }
+        const tabId = `t${this.nextTabSeq++}`;
+        const dim = this._measurePaneSize(0);
+        const term = this.vt.createTerminal(dim.cols, dim.rows);
+        const pane = {
+          sessionId: s.id,
+          kind: s.kind || "local",
+          title: s.label || s.kind || "Local",
+          term,
+          playground: null,
+          lastShell: s.lastShell || "",
+          lastSSH: s.lastSSH || null,
+          ended: Boolean(s.ended),
+          cols: dim.cols,
+          rows: dim.rows,
+          lastSnap: null,
+        };
+        const tab = {
+          id: tabId,
+          title: pane.title,
+          splitDir: null,
+          activePaneIdx: 0,
+          panes: [pane],
+        };
+        this.panesBySession.set(s.id, { tab, pane });
+        this.tabs.set(tabId, tab);
+        for (const b64 of s.chunks || []) {
+          try {
+            term.write(base64ToBytes(b64));
+          } catch {}
+        }
+        this._syncPaneTitle(tab, pane);
+        lastRestoredTabId = tabId;
+      }
+      if (lastRestoredTabId) {
+        this._activateTab(lastRestoredTabId);
+      }
+      return;
+    }
+
+    if (msg.mode === "native") {
+      this._onHostHello(msg.helloMsg || {});
+    }
+  }
+
+  _onHostHello(msg) {
+    this._hideSetupCard();
+    this._hideConnectModal();
+    this._showToast(`Connected (${msg.default_shell || "shellzero-host"})`);
+    this._populateSSHHosts(msg.ssh_hosts);
 
     const hasRealTab = [...this.tabs.values()].some((t) =>
       t.panes.some((p) => p.kind === "local" || p.kind === "ssh"),
@@ -815,14 +980,15 @@ class ShellZeroApp {
 
   _updateHostBadge(mode, detail) {
     const badge = $("host-status");
+    const label = $("host-status-label");
     if (mode === "native" || mode === "ws") {
-      badge.textContent = mode === "native" ? "Native" : "WS";
-      badge.title = `Connected (${detail})`;
-      badge.className = "pill pill-ok";
+      if (label) label.textContent = "SSH";
+      badge.title = `Connected (${detail}) — click for Quick SSH`;
+      badge.className = "status-pill pill-ok";
     } else {
-      badge.textContent = "Setup Host";
+      if (label) label.textContent = "Setup";
       badge.title = detail || "Click for 10-second Real Terminal & SSH setup";
-      badge.className = "pill pill-warn";
+      badge.className = "status-pill pill-warn";
     }
   }
 
@@ -1085,6 +1251,58 @@ class ShellZeroApp {
     }
   }
 
+  _toggleBubbleMode(openNow = true) {
+    const api = globalThis.chrome || globalThis.browser;
+    if (!api?.runtime?.sendMessage) return;
+
+    const enableAndOpen = () => {
+      this.bubbleEnabled = true;
+      this._syncBubbleMenuUI();
+      api.runtime
+        .sendMessage({
+          type: "bubble_set_global",
+          enabled: true,
+          openNow,
+          closeSidePanel: Boolean(openNow && this.isSidePanel),
+        })
+        .then((res) => {
+          if (res?.ok) {
+            this._showToast("Floating bubble ready on web tabs");
+          } else {
+            this._showToast("Bubble active — switch to any http/https tab");
+          }
+        })
+        .catch(() => {});
+    };
+
+    // If disabling from menu toggle (openNow === false and currently enabled)
+    if (!openNow && this.bubbleEnabled) {
+      this.bubbleEnabled = false;
+      this._syncBubbleMenuUI();
+      api.runtime.sendMessage({ type: "bubble_set_global", enabled: false }).catch?.(() => {});
+      this._showToast("Floating bubble hidden");
+      return;
+    }
+
+    if (this.hasBubblePermission || !api.permissions?.request) {
+      enableAndOpen();
+      return;
+    }
+
+    // Request optional host permission synchronously inside the user click gesture.
+    api.permissions
+      .request({ origins: ["http://*/*", "https://*/*"] })
+      .then((granted) => {
+        this.hasBubblePermission = Boolean(granted);
+        if (granted) {
+          enableAndOpen();
+        } else {
+          this._showToast("Permission needed to show bubble on web pages");
+        }
+      })
+      .catch(() => {});
+  }
+
   _bindFloatingDragAndResize() {
     const topbar = $("topbar");
     const dragHandle = $("pip-drag-handle");
@@ -1092,10 +1310,44 @@ class ShellZeroApp {
     const resizeGrip = $("pip-resize-grip");
     const wrap = $("terminal-wrap");
 
+    const canFloatDrag = () => this.isBubble || Boolean(this.pipWin && !this.pipWin.closed);
+
     const startMoveDrag = (e, captureEl, opts = {}) => {
-      if (!this.pipWin || this.pipWin.closed || e.button !== 0) return;
+      if (!canFloatDrag() || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+
+      if (this.isBubble) {
+        const startScreenX = e.screenX;
+        const startScreenY = e.screenY;
+        let moved = false;
+        $("app-root")?.classList.add("is-dragging");
+        try {
+          captureEl.setPointerCapture(e.pointerId);
+        } catch {}
+        this._postToBubbleParent({ type: "bubble_drag_start", screenX: startScreenX, screenY: startScreenY });
+
+        const onMove = (ev) => {
+          if (!moved && Math.abs(ev.screenX - startScreenX) + Math.abs(ev.screenY - startScreenY) < 3) return;
+          moved = true;
+          this._postToBubbleParent({ type: "bubble_drag_move", screenX: ev.screenX, screenY: ev.screenY });
+        };
+        const onEnd = (ev) => {
+          captureEl.removeEventListener("pointermove", onMove);
+          captureEl.removeEventListener("pointerup", onEnd);
+          captureEl.removeEventListener("pointercancel", onEnd);
+          $("app-root")?.classList.remove("is-dragging");
+          try {
+            captureEl.releasePointerCapture(ev.pointerId);
+          } catch {}
+          this._postToBubbleParent({ type: "bubble_drag_end" });
+          this.browserIME.focus();
+        };
+        captureEl.addEventListener("pointermove", onMove);
+        captureEl.addEventListener("pointerup", onEnd);
+        captureEl.addEventListener("pointercancel", onEnd);
+        return;
+      }
 
       const pipWin = this.pipWin;
       const startScreenX = e.screenX;
@@ -1166,15 +1418,20 @@ class ShellZeroApp {
 
     // Drag from any empty space in the top bar (not on buttons/tabs).
     topbar.addEventListener("pointerdown", (e) => {
-      if (!this.pipWin || this.pipWin.closed || e.button !== 0) return;
-      if (e.target.closest("button, input, select, .tab-item, #pip-drag-handle")) return;
+      if (!canFloatDrag() || e.button !== 0) return;
+      if (e.target.closest("button, input, select, .tab-item, #pip-drag-handle, #more-menu")) return;
       startMoveDrag(e, topbar);
     });
 
     // Double-click empty top bar or drag handle while floating to toggle Compact <-> Expanded.
     const toggleSize = (e) => {
-      if (!this.pipWin || this.pipWin.closed || !this.pipChromeWinId) return;
-      if (e.target.closest("button, input, select, .tab-item")) return;
+      if (!canFloatDrag()) return;
+      if (e.target.closest("button, input, select, .tab-item, #more-menu")) return;
+      if (this.isBubble) {
+        this._postToBubbleParent({ type: "bubble_toggle_size" });
+        return;
+      }
+      if (!this.pipChromeWinId) return;
       const expanded = this.pipWin.outerWidth > 700;
       const nextW = expanded ? 560 : 860;
       const nextH = expanded ? 360 : 520;
@@ -1186,22 +1443,46 @@ class ShellZeroApp {
     topbar.addEventListener("dblclick", toggleSize);
     dragHandle.addEventListener("dblclick", toggleSize);
 
-    // Bonus: Alt/Option + Drag anywhere on the terminal area moves the floating window too.
+    // Bonus: Alt/Option + Drag anywhere on the terminal area moves the floating window/bubble too.
     wrap.addEventListener(
       "pointerdown",
       (e) => {
-        if (this.pipWin && !this.pipWin.closed && e.altKey && e.button === 0) {
+        if (canFloatDrag() && e.altKey && e.button === 0) {
           startMoveDrag(e, wrap);
         }
       },
       true,
     );
 
-    // Effortless bottom-right corner resize grip while floating.
+    // Effortless bottom-right corner resize grip while floating (both Bubble & PiP).
     resizeGrip.addEventListener("pointerdown", (e) => {
-      if (!this.pipWin || this.pipWin.closed || e.button !== 0) return;
+      if (!canFloatDrag() || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+
+      if (this.isBubble) {
+        try {
+          resizeGrip.setPointerCapture(e.pointerId);
+        } catch {}
+        this._postToBubbleParent({ type: "bubble_resize_start", screenX: e.screenX, screenY: e.screenY });
+        const onMove = (ev) => {
+          this._postToBubbleParent({ type: "bubble_resize_move", screenX: ev.screenX, screenY: ev.screenY });
+        };
+        const onEnd = (ev) => {
+          resizeGrip.removeEventListener("pointermove", onMove);
+          resizeGrip.removeEventListener("pointerup", onEnd);
+          resizeGrip.removeEventListener("pointercancel", onEnd);
+          try {
+            resizeGrip.releasePointerCapture(ev.pointerId);
+          } catch {}
+          this._postToBubbleParent({ type: "bubble_resize_end" });
+          this.browserIME.focus();
+        };
+        resizeGrip.addEventListener("pointermove", onMove);
+        resizeGrip.addEventListener("pointerup", onEnd);
+        resizeGrip.addEventListener("pointercancel", onEnd);
+        return;
+      }
 
       const pipWin = this.pipWin;
       const startScreenX = e.screenX;
@@ -1422,7 +1703,7 @@ class ShellZeroApp {
 
     const btnFloat = $("btn-float");
     if (btnFloat) {
-      btnFloat.classList.add("btn-accent");
+      btnFloat.classList.add("active");
       btnFloat.title = "Dock ShellZero back into browser tab";
     }
 
@@ -1496,8 +1777,8 @@ class ShellZeroApp {
 
     const btnFloat = $("btn-float");
     if (btnFloat) {
-      btnFloat.classList.remove("btn-accent");
-      btnFloat.title = "Float always-on-top mini window over every tab & app (Shift+Click for popup)";
+      btnFloat.classList.remove("active");
+      btnFloat.title = "Float always-on-top over all apps (Shift+Click for popup)";
     }
 
     if (closeWindow && !pipWin.closed) {
@@ -1619,6 +1900,8 @@ class ShellZeroApp {
   _zoomFont(delta) {
     this.fontSize = delta === 0 ? 13 : Math.max(9, Math.min(26, this.fontSize + delta));
     for (const r of this.renderers) r.setFontSize(this.fontSize);
+    const fv = $("menu-font-val");
+    if (fv) fv.textContent = String(this.fontSize);
     this._saveSettings({ fontSize: this.fontSize });
     this._fitVisiblePanes();
     this._scheduleRender();
@@ -1699,9 +1982,10 @@ class ShellZeroApp {
       const renderer = this.renderers[idx];
 
       paneEl.addEventListener("mousedown", (e) => {
+        if (!$("more-menu").hidden) this._closeMoreMenu();
         if (e.target !== canvas && e.target !== paneEl) return;
         if (e.button !== 0) return;
-        if (e.altKey && this.pipWin && !this.pipWin.closed) return;
+        if (e.altKey && (this.isBubble || (this.pipWin && !this.pipWin.closed))) return;
         e.preventDefault();
         this._focusPane(idx);
 
@@ -1917,15 +2201,29 @@ class ShellZeroApp {
 
   _bindUI() {
     $("btn-new").addEventListener("click", () => {
+      this._closeMoreMenu();
       if (this.bridge.isConnected()) {
         this._openLocalTab();
       } else {
         this._showSetupCard();
       }
     });
-    $("btn-split").addEventListener("click", () => this._splitActiveTab());
+    $("btn-more").addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._toggleMoreMenu();
+    });
+    $("topbar").addEventListener("mousedown", (e) => {
+      if (!$("more-menu").hidden && !e.target.closest("#more-menu, #btn-more")) {
+        this._closeMoreMenu();
+      }
+    });
+    $("btn-split").addEventListener("click", () => {
+      this._closeMoreMenu();
+      this._splitActiveTab();
+    });
     $("btn-close-split").addEventListener("click", () => this._closeSplitPane());
     $("btn-ssh").addEventListener("click", () => {
+      this._closeMoreMenu();
       if (this.bridge.isConnected()) {
         this._showConnectModal("ssh");
       } else {
@@ -1933,6 +2231,15 @@ class ShellZeroApp {
       }
     });
     $("host-status").addEventListener("click", () => {
+      this._closeMoreMenu();
+      if (this.bridge.isConnected()) {
+        this._showConnectModal("ssh");
+      } else {
+        this._showSetupCard();
+      }
+    });
+    $("btn-menu-host").addEventListener("click", () => {
+      this._closeMoreMenu();
       if (this.bridge.isConnected()) {
         this._showConnectModal("host");
       } else {
@@ -2075,7 +2382,10 @@ class ShellZeroApp {
     });
 
     // In-terminal search controls
-    $("btn-search").addEventListener("click", () => this._openSearch());
+    $("btn-search").addEventListener("click", () => {
+      this._closeMoreMenu();
+      this._openSearch();
+    });
     $("btn-search-close").addEventListener("click", () => this._closeSearch());
     $("btn-search-prev").addEventListener("click", () => this._stepSearch(-1));
     $("btn-search-next").addEventListener("click", () => this._stepSearch(1));
@@ -2161,6 +2471,7 @@ class ShellZeroApp {
       this._scheduleRender();
     };
     $("btn-settings").addEventListener("click", () => {
+      this._closeMoreMenu();
       syncSettingsModal();
       $("settings-modal").hidden = false;
     });
@@ -2189,8 +2500,12 @@ class ShellZeroApp {
       const next = this.imeState.mode === INPUT_MODE_COMPOSE ? INPUT_MODE_RAW : INPUT_MODE_COMPOSE;
       const flushed = this.imeState.setMode(next);
       if (flushed) this._sendInputToActive(flushed);
-      $("btn-ime-mode").textContent = next === INPUT_MODE_COMPOSE ? "IME" : "RAW";
-      $("btn-ime-mode").classList.toggle("pill-warn", next === INPUT_MODE_RAW);
+      const badge = $("menu-ime-badge");
+      if (badge) {
+        badge.textContent = next === INPUT_MODE_COMPOSE ? "IME" : "RAW";
+        badge.classList.toggle("warn", next === INPUT_MODE_RAW);
+      }
+      this._showToast(next === INPUT_MODE_COMPOSE ? "Input: IME (Telex/CJK)" : "Input: RAW (vim)");
       this.browserIME.focus();
     });
 
@@ -2210,15 +2525,46 @@ class ShellZeroApp {
     $("btn-keys").addEventListener("click", () => {
       const bar = $("quick-keys");
       bar.hidden = !bar.hidden;
+      const kb = $("menu-keys-badge");
+      if (kb) kb.textContent = bar.hidden ? "Off" : "On";
       this._fitVisiblePanes();
       this._scheduleRender();
       this.browserIME.focus();
     });
 
-    $("btn-pip-collapse").addEventListener("click", () => this._setPiPCollapsed(true));
+    $("btn-bubble").addEventListener("click", () => {
+      this._closeMoreMenu();
+      this._toggleBubbleMode(true);
+    });
+    $("btn-menu-bubble").addEventListener("click", () => {
+      this._closeMoreMenu();
+      this._toggleBubbleMode(!this.bubbleEnabled);
+    });
+    $("btn-menu-pip").addEventListener("click", () => {
+      this._closeMoreMenu();
+      if (this.isBubble) {
+        this._postToBubbleParent({ type: "bubble_collapse" });
+        const api = globalThis.chrome || globalThis.browser;
+        api?.tabs?.create?.({ url: api.runtime.getURL("terminal.html?float=1"), pinned: true, active: true });
+      } else {
+        this._toggleFloat(false);
+      }
+    });
+
+    $("btn-pip-collapse").addEventListener("click", () => {
+      this._closeMoreMenu();
+      if (this.isBubble) {
+        this._postToBubbleParent({ type: "bubble_collapse" });
+      } else {
+        this._setPiPCollapsed(true);
+      }
+    });
     $("btn-pip-expand").addEventListener("click", () => this._setPiPCollapsed(false));
     $("btn-pip-mini-dock").addEventListener("click", () => this._dockFromPiP(true));
-    $("btn-float").addEventListener("click", (e) => this._toggleFloat(e.shiftKey));
+    $("btn-float").addEventListener("click", (e) => {
+      this._closeMoreMenu();
+      this._toggleFloat(e.shiftKey);
+    });
     $("btn-float-now").addEventListener("click", () => this._toggleFloat(false));
     $("btn-float-stay").addEventListener("click", () => {
       $("float-launch-card").hidden = true;
@@ -2228,6 +2574,7 @@ class ShellZeroApp {
     $("btn-pip-return").addEventListener("click", () => this._dockFromPiP(true));
 
     $("btn-popout").addEventListener("click", () => {
+      this._closeMoreMenu();
       const api = globalThis.chrome || globalThis.browser;
       if (api?.tabs?.create) {
         api.tabs.create({ url: api.runtime.getURL("terminal.html?view=tab") });

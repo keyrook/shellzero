@@ -50,12 +50,18 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     assert.ok(m.commands && Object.keys(m.commands).length > 0, `missing global commands in ${name}`);
     assert.ok(m.commands["open-float"], `missing open-float command in ${name}`);
     assert.ok(m.permissions.includes("contextMenus"), `missing contextMenus permission in ${name}`);
+    assert.ok(m.permissions.includes("scripting"), `missing scripting permission in ${name}`);
+    assert.ok(
+      Array.isArray(m.optional_host_permissions) && m.optional_host_permissions.includes("https://*/*"),
+      `missing optional_host_permissions in ${name}`,
+    );
     for (const iconRel of Object.values(m.icons)) {
       assert.ok(fs.existsSync(path.join(ROOT, "extension", iconRel)), `missing ${iconRel}`);
     }
   }
   assert.ok(fs.existsSync(path.join(ROOT, "extension/terminal.html")));
   assert.ok(fs.existsSync(path.join(ROOT, "extension/background.js")));
+  assert.ok(fs.existsSync(path.join(ROOT, "extension/content/bubble.js")));
   const html = fs.readFileSync(path.join(ROOT, "extension/terminal.html"), "utf8");
   for (const id of [
     "app-root",
@@ -64,6 +70,10 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "pip-resize-grip",
     "pip-mini-chip",
     "pip-mini-drag",
+    "btn-more",
+    "more-menu",
+    "btn-bubble",
+    "btn-menu-bubble",
     "btn-pip-collapse",
     "btn-pip-expand",
     "btn-pip-mini-dock",
