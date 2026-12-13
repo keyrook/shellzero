@@ -3959,5 +3959,9 @@ class ShellZeroApp {
 }
 
 new ShellZeroApp().init().catch((err) => {
-  document.body.innerHTML = `<pre style="color:#f85149;padding:12px;">ShellZero failed to start:\n${String(err)}</pre>`;
+  const pre = document.createElement("pre");
+  pre.style.color = "#f85149";
+  pre.style.padding = "12px";
+  pre.textContent = `ShellZero failed to start:\n${String(err)}`;
+  document.body.replaceChildren(pre);
 });

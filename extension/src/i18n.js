@@ -77,6 +77,63 @@ const LATIN_AMERICAN_REGIONS = new Set([
 ]);
 
 const LOADED_DICTS = new Map([["en", enDict]]);
+
+// Explicit static import table so extension linters (Mozilla AMO) verify every
+// lazy-loaded locale specifier statically with zero dynamic path interpolation.
+const LOCALE_LOADERS = {
+  vi: () => import("./locales/vi.js"),
+  es: () => import("./locales/es.js"),
+  es_419: () => import("./locales/es_419.js"),
+  pt_BR: () => import("./locales/pt_BR.js"),
+  pt_PT: () => import("./locales/pt_PT.js"),
+  de: () => import("./locales/de.js"),
+  fr: () => import("./locales/fr.js"),
+  it: () => import("./locales/it.js"),
+  ja: () => import("./locales/ja.js"),
+  ko: () => import("./locales/ko.js"),
+  zh_CN: () => import("./locales/zh_CN.js"),
+  zh_TW: () => import("./locales/zh_TW.js"),
+  ru: () => import("./locales/ru.js"),
+  id: () => import("./locales/id.js"),
+  ar: () => import("./locales/ar.js"),
+  fa: () => import("./locales/fa.js"),
+  he: () => import("./locales/he.js"),
+  hi: () => import("./locales/hi.js"),
+  bn: () => import("./locales/bn.js"),
+  ta: () => import("./locales/ta.js"),
+  te: () => import("./locales/te.js"),
+  mr: () => import("./locales/mr.js"),
+  gu: () => import("./locales/gu.js"),
+  kn: () => import("./locales/kn.js"),
+  ml: () => import("./locales/ml.js"),
+  th: () => import("./locales/th.js"),
+  tr: () => import("./locales/tr.js"),
+  uk: () => import("./locales/uk.js"),
+  pl: () => import("./locales/pl.js"),
+  nl: () => import("./locales/nl.js"),
+  sv: () => import("./locales/sv.js"),
+  no: () => import("./locales/no.js"),
+  da: () => import("./locales/da.js"),
+  fi: () => import("./locales/fi.js"),
+  cs: () => import("./locales/cs.js"),
+  sk: () => import("./locales/sk.js"),
+  hu: () => import("./locales/hu.js"),
+  ro: () => import("./locales/ro.js"),
+  bg: () => import("./locales/bg.js"),
+  el: () => import("./locales/el.js"),
+  hr: () => import("./locales/hr.js"),
+  sr: () => import("./locales/sr.js"),
+  sl: () => import("./locales/sl.js"),
+  et: () => import("./locales/et.js"),
+  lt: () => import("./locales/lt.js"),
+  lv: () => import("./locales/lv.js"),
+  ca: () => import("./locales/ca.js"),
+  ms: () => import("./locales/ms.js"),
+  fil: () => import("./locales/fil.js"),
+  sw: () => import("./locales/sw.js"),
+  am: () => import("./locales/am.js"),
+};
+
 let currentLocale = "en";
 
 export function isSupportedLocale(code) {
@@ -127,9 +184,9 @@ export function resolveLocale(pref = "auto", browserLang = "") {
 
 export async function loadLocale(pref = "auto", browserLang = "") {
   const loc = resolveLocale(pref, browserLang);
-  if (!LOADED_DICTS.has(loc)) {
+  if (!LOADED_DICTS.has(loc) && Object.prototype.hasOwnProperty.call(LOCALE_LOADERS, loc)) {
     try {
-      const mod = await import(`./locales/${loc}.js`);
+      const mod = await LOCALE_LOADERS[loc]();
       if (mod?.default && typeof mod.default === "object") {
         LOADED_DICTS.set(loc, mod.default);
       }
