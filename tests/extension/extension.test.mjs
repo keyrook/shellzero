@@ -111,6 +111,16 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "btn-settings-export",
     "btn-settings-import",
     "btn-settings-reset",
+    "btn-snippets",
+    "btn-export-log",
+    "snippets-modal",
+    "snippet-search",
+    "snippet-form",
+    "snippet-list",
+    "ssh-pinned-wrap",
+    "ssh-pinned-list",
+    "ssh-label",
+    "btn-ssh-pin",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `terminal.html missing #${id}`);
   }
@@ -270,15 +280,21 @@ test("Multi-window PiP migration: BrowserIME.attachDocument & TerminalRenderer._
   };
 
   const received = [];
+  let snippetsOpened = 0;
   const state = new IMEState((s) => vt.stringWidth(s));
   const bIME = new BrowserIME(textarea, state, {
     onData: (b) => received.push(new TextDecoder().decode(b)),
+    onSnippets: () => {
+      snippetsOpened++;
+    },
     isModalOpen: () => false,
   });
 
-  // Main document receives Ctrl+C before floating
+  // Main document receives Ctrl+C before floating & Cmd+Shift+S opens Snippets
   mainDoc.emit("keydown", { key: "c", ctrlKey: true, preventDefault() {} });
+  mainDoc.emit("keydown", { key: "S", metaKey: true, shiftKey: true, preventDefault() {} });
   assert.deepEqual(received, ["\x03"]);
+  assert.equal(snippetsOpened, 1);
 
   // Migrate into floating PiP document: old doc detaches, new doc handles events
   textarea.ownerDocument = pipDoc;
@@ -444,6 +460,11 @@ test("Full scrollback search (ghostty_search_*), chunked OSC 52 clipboard, and w
   assert.equal(t.scrollbar().atBottom, false, "searchNext must scroll viewport up to scrollback match");
   t.searchClear();
   t.scrollViewport(SCROLL_BOTTOM);
+
+  // 1b. Export full scrollback + active screen log via plainText(true, true).
+  const fullLog = t.plainText(true, true);
+  assert.ok(fullLog.includes("TOP_MATCH_Phượng line 0"), "exported log must include scrollback top");
+  assert.ok(fullLog.includes("BOTTOM_MATCH_Phượng ssh kanto@100.92.112.41"), "exported log must include active screen");
 
   // 2. Chunked OSC 52 write-only clipboard (accepts UTF-8 copy, ignores '?' read probe).
   const copied = [];

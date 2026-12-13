@@ -59,7 +59,10 @@
 - `Cmd+F` / `Ctrl+Shift+F`: Search entire scrollback (`ghostty_search_*`) with auto-scroll & highlights
 - `Cmd+Click` / `Ctrl+Click`: Open `http(s)://` URLs directly in a browser tab
 - Double-click / Triple-click: Grapheme-aware word/path & line selection
-- `Cmd+K`: Clear screen & scrollback; `Cmd+1..9`: Switch tabs; `Cmd +/-/0`: Zoom font size
+- `Cmd+K`: Clear screen & scrollback; `Cmd+1..9`: Switch tabs; `Cmd +/-/0`: Zoom font size; **Double-click any tab** to rename inline
+- **Snippets & Macros (`Cmd+Shift+S` / `Ctrl+Shift+S`)**: Save reusable commands with 1-click **Run ↵** or **Paste** mode, instant search filter, and JSON Export/Import
+- **Pinned SSH Servers**: Pin favorite SSH hosts with custom labels and color tags (`Green` / `Cyan` / `Amber` / `Red` / `Purple`), 1-click pin from Quick Reconnect, zero password storage
+- **Export Session Log (`.txt`)**: Save the entire scrollback + active screen output as UTF-8 `.txt` from `⋯` menu
 - **Customize ShellZero Studio (`⋯ → Customize & Settings…`)**: 3-tab live customizer (`Appearance` / `Terminal` / `Floating`) with 8 curated color palettes (Dark, Tokyo Night, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark, Solarized Dark, Light), custom accent color swatches + picker, Nerd Font / monospace picker with live multilingual preview, font size / line height / padding sliders, cursor style (`Block` / `Bar` / `Underline`) & blink toggle, Copy-on-Select, default IME/RAW mode, OSC 52 remote clipboard, floating glass opacity & orb/card size presets, and JSON Export / Import / Reset
 
 ## License

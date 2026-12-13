@@ -449,6 +449,13 @@ export class BrowserIME {
       return;
     }
 
+    // Cmd+Shift+S / Ctrl+Shift+S opens saved Snippets & Macros.
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && keyLower === "s") {
+      e.preventDefault();
+      this.cb.onSnippets?.();
+      return;
+    }
+
     // Cmd+1..9 switches terminal tabs like macOS Terminal / iTerm / Ghostty.
     if (e.metaKey && !e.ctrlKey && !e.altKey && e.key >= "1" && e.key <= "9") {
       e.preventDefault();

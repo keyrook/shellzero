@@ -47,6 +47,15 @@ const PANEL_PRESETS = {
   wide: { w: 860, h: 540 },
 };
 
+const STARTER_SNIPPETS = [
+  { id: "s_git_status", name: "Git Status", command: "git status -sb", autoRun: true },
+  { id: "s_sys_info", name: "Disk & Memory", command: "df -h && (free -h 2>/dev/null || vm_stat | head -n 6)", autoRun: true },
+  { id: "s_docker_ps", name: "Docker Containers", command: 'docker ps --format "table {{.Names}}\\t{{.Status}}\\t{{.Ports}}"', autoRun: true },
+  { id: "s_tail_log", name: "Tail Log File", command: "tail -f ", autoRun: false },
+];
+
+const PIN_TAG_COLORS = ["#3fb950", "#58d1eb", "#fabd2f", "#f85149", "#cba6f7"];
+
 const DEFAULT_SETTINGS = {
   theme: "dark",
   accentColor: "",
@@ -143,6 +152,11 @@ class ShellZeroApp {
     this.showQuickKeys = DEFAULT_SETTINGS.showQuickKeys;
     this._syncSettingsModalFn = null;
     this.recentSSH = [];
+    this.pinnedSSH = [];
+    this.sshPinColor = PIN_TAG_COLORS[0];
+    this.snippets = [];
+    this.snippetsInitialized = false;
+    this._editingSnippetId = null;
 
     this.draggingPaneIdx = -1;
     this.pendingHostKey = null;
@@ -389,6 +403,7 @@ class ShellZeroApp {
       !$("hostkey-modal").hidden ||
       !$("setup-card").hidden ||
       !$("settings-modal").hidden ||
+      !$("snippets-modal").hidden ||
       !$("float-launch-card").hidden
     );
   }
@@ -444,7 +459,9 @@ class ShellZeroApp {
     this._applyTheme(this.theme);
     this._applyQuickKeys(this.showQuickKeys);
     this._syncSetupUI();
+    this._renderPinnedSSH();
     this._renderRecentSSH();
+    this._renderSnippets();
 
     this.imeState = new IMEState((s) => this.vt.stringWidth(s));
     if (this.defaultInputMode === INPUT_MODE_RAW) {
@@ -467,6 +484,7 @@ class ShellZeroApp {
       onClear: () => this._clearActiveScreen(),
       onZoom: (delta) => this._zoomFont(delta),
       onSearch: () => this._openSearch(),
+      onSnippets: () => this._openSnippetsModal(),
       onSwitchTab: (idx) => this._switchTabByIndex(idx),
       onSplit: (dir) => this._splitActiveTab(dir),
       isModalOpen: () => this._isModalOpen(),
@@ -516,7 +534,7 @@ class ShellZeroApp {
       window.addEventListener(
         "wheel",
         (e) => {
-          const scroller = e.target?.closest?.("#more-menu, .modal, .setup-box");
+          const scroller = e.target?.closest?.("#more-menu, .modal, .setup-box, .snippet-list");
           if (!scroller) {
             e.preventDefault();
             return;
@@ -651,6 +669,15 @@ class ShellZeroApp {
           this._applyQuickKeys(changes.showQuickKeys.newValue);
           needFit = true;
         }
+        if (Array.isArray(changes.pinnedSSH?.newValue)) {
+          this.pinnedSSH = changes.pinnedSSH.newValue.slice(0, 32);
+          this._renderPinnedSSH();
+        }
+        if (Array.isArray(changes.snippets?.newValue)) {
+          this.snippets = changes.snippets.newValue.slice(0, 80);
+          this.snippetsInitialized = true;
+          this._renderSnippets();
+        }
         if (needTheme) this._applyTheme(this.theme);
         if (needFont) {
           for (const r of this.renderers) {
@@ -698,6 +725,9 @@ class ShellZeroApp {
           "bubblePanelH",
           "showQuickKeys",
           "recentSSH",
+          "pinnedSSH",
+          "snippets",
+          "snippetsInitialized",
           "wsUrl",
           "pipWidth",
           "pipHeight",
@@ -743,6 +773,16 @@ class ShellZeroApp {
         if (typeof saved.showQuickKeys === "boolean") this.showQuickKeys = saved.showQuickKeys;
         if (typeof saved.bubbleEnabled === "boolean") this.bubbleEnabled = saved.bubbleEnabled;
         if (Array.isArray(saved.recentSSH)) this.recentSSH = saved.recentSSH.slice(0, 8);
+        if (Array.isArray(saved.pinnedSSH)) this.pinnedSSH = saved.pinnedSSH.slice(0, 32);
+        if (typeof saved.snippetsInitialized === "boolean") {
+          this.snippetsInitialized = saved.snippetsInitialized;
+        }
+        if (Array.isArray(saved.snippets)) {
+          this.snippets = saved.snippets.slice(0, 80);
+          this.snippetsInitialized = true;
+        } else if (!this.snippetsInitialized) {
+          this.snippets = STARTER_SNIPPETS.map((s) => ({ ...s }));
+        }
         if (typeof saved.wsUrl === "string") $("ws-url").value = saved.wsUrl;
         if (typeof saved.pipWidth === "number") this.pipWidth = Math.max(280, Math.min(3840, saved.pipWidth));
         if (typeof saved.pipHeight === "number") this.pipHeight = Math.max(180, Math.min(2160, saved.pipHeight));
@@ -759,6 +799,9 @@ class ShellZeroApp {
       }
     } catch {
       // storage optional outside extension context
+    }
+    if (!this.snippetsInitialized && this.snippets.length === 0) {
+      this.snippets = STARTER_SNIPPETS.map((s) => ({ ...s }));
     }
   }
 
@@ -795,6 +838,116 @@ class ShellZeroApp {
     this._renderRecentSSH();
   }
 
+  _sanitizeSSHPin(opts) {
+    return {
+      label: (opts.label || "").trim().slice(0, 32),
+      color: PIN_TAG_COLORS.includes(opts.color) ? opts.color : PIN_TAG_COLORS[0],
+      alias: (opts.alias || "").trim(),
+      host: (opts.host || "").trim(),
+      port: Math.max(1, Math.min(65535, parseInt(opts.port, 10) || 22)),
+      user: (opts.user || "").trim(),
+      key_path: (opts.key_path || "").trim(),
+      proxy_jump: (opts.proxy_jump || "").trim(),
+    };
+  }
+
+  _pinSSHHost(opts) {
+    if (!opts.host && !opts.alias) {
+      this._showToast("Enter a host first to pin");
+      return;
+    }
+    const entry = this._sanitizeSSHPin(opts);
+    const key = this._sshKeyOf(entry);
+    this.pinnedSSH = [entry, ...this.pinnedSSH.filter((p) => this._sshKeyOf(p) !== key)].slice(0, 32);
+    this._saveSettings({ pinnedSSH: this.pinnedSSH });
+    this._renderPinnedSSH();
+    this._showToast(`Pinned ${entry.label || entry.alias || entry.host}`);
+  }
+
+  _unpinSSHHost(key) {
+    this.pinnedSSH = this.pinnedSSH.filter((p) => this._sshKeyOf(p) !== key);
+    this._saveSettings({ pinnedSSH: this.pinnedSSH });
+    this._renderPinnedSSH();
+  }
+
+  _fillSSHForm(item) {
+    $("ssh-alias-select").value = item.alias || "";
+    $("ssh-host").value = item.host || "";
+    $("ssh-port").value = String(item.port || 22);
+    $("ssh-user").value = item.user || "";
+    $("ssh-key").value = item.key_path || "";
+    $("ssh-jump").value = item.proxy_jump || "";
+    $("ssh-label").value = item.label || "";
+    this.sshPinColor = PIN_TAG_COLORS.includes(item.color) ? item.color : PIN_TAG_COLORS[0];
+    for (const dot of $$("[data-pin-color]")) {
+      dot.classList.toggle("active", dot.dataset.pinColor === this.sshPinColor);
+    }
+  }
+
+  _renderPinnedSSH() {
+    const wrap = $("ssh-pinned-wrap");
+    const list = $("ssh-pinned-list");
+    if (!wrap || !list) return;
+    list.innerHTML = "";
+    if (!this.pinnedSSH.length) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    for (const item of this.pinnedSSH) {
+      const key = this._sshKeyOf(item);
+      const chip = activeDoc.createElement("span");
+      chip.className = "pinned-chip";
+
+      const dot = activeDoc.createElement("span");
+      dot.className = "pin-dot";
+      dot.style.background = PIN_TAG_COLORS.includes(item.color) ? item.color : PIN_TAG_COLORS[0];
+
+      const target = item.alias || `${item.user ? item.user + "@" : ""}${item.host}${item.port && item.port !== 22 ? ":" + item.port : ""}`;
+      const connectBtn = activeDoc.createElement("button");
+      connectBtn.type = "button";
+      connectBtn.className = "pinned-chip-btn";
+      connectBtn.title = `Connect to ${target}`;
+      const titleSpan = activeDoc.createElement("span");
+      titleSpan.textContent = item.label || target;
+      connectBtn.appendChild(titleSpan);
+      if (item.label) {
+        const hostSpan = activeDoc.createElement("span");
+        hostSpan.className = "pinned-chip-host";
+        hostSpan.textContent = target;
+        connectBtn.appendChild(hostSpan);
+      }
+      connectBtn.addEventListener("click", () => {
+        this._hideConnectModal();
+        this._openSSHTab(item);
+      });
+
+      const editBtn = activeDoc.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "chip-mini-btn";
+      editBtn.textContent = "✎";
+      editBtn.title = "Load into form to edit";
+      editBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._fillSSHForm(item);
+        $("ssh-label")?.focus();
+      });
+
+      const delBtn = activeDoc.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "chip-mini-btn danger";
+      delBtn.textContent = "×";
+      delBtn.title = "Unpin server";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._unpinSSHHost(key);
+      });
+
+      chip.append(dot, connectBtn, editBtn, delBtn);
+      list.appendChild(chip);
+    }
+  }
+
   _renderRecentSSH() {
     const wrap = $("ssh-recent-wrap");
     const list = $("ssh-recent-list");
@@ -820,6 +973,16 @@ class ShellZeroApp {
         this._openSSHTab(item);
       });
 
+      const pinBtn = activeDoc.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = "chip-mini-btn";
+      pinBtn.textContent = "★";
+      pinBtn.title = "Pin server";
+      pinBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._pinSSHHost({ ...item, color: this.sshPinColor });
+      });
+
       const delBtn = activeDoc.createElement("button");
       delBtn.type = "button";
       delBtn.className = "recent-chip-del";
@@ -830,7 +993,7 @@ class ShellZeroApp {
         this._deleteRecentSSH(key);
       });
 
-      chip.append(connectBtn, delBtn);
+      chip.append(connectBtn, pinBtn, delBtn);
       list.appendChild(chip);
     }
   }
@@ -885,11 +1048,12 @@ class ShellZeroApp {
     );
   }
 
-  _createTab(kind, title) {
+  _createTab(kind, title, customTitle = "") {
     const id = `t${this.nextTabSeq++}`;
     const tab = {
       id,
       title,
+      customTitle: (customTitle || "").trim(),
       splitDir: null,
       activePaneIdx: 0,
       panes: [],
@@ -927,8 +1091,8 @@ class ShellZeroApp {
       return;
     }
     this._rememberSSH(opts);
-    const label = opts.alias || `${opts.user || "ssh"}@${opts.host}`;
-    const { pane } = this._createTab("ssh", label);
+    const label = opts.label || opts.alias || `${opts.user || "ssh"}@${opts.host}`;
+    const { pane } = this._createTab("ssh", label, opts.label || "");
     pane.lastSSH = { ...opts };
     pane.term.write(`\x1b[38;2;139;148;158mConnecting to ${label}...\x1b[0m\r\n`);
     this._scheduleRender();
@@ -1169,6 +1333,7 @@ class ShellZeroApp {
         const tab = {
           id: tabId,
           title: pane.title,
+          customTitle: "",
           splitDir: null,
           activePaneIdx: 0,
           panes: [pane],
@@ -1310,6 +1475,53 @@ class ShellZeroApp {
     }
   }
 
+  _tabDisplayTitle(tab) {
+    if (!tab) return "ShellZero";
+    return tab.customTitle || tab.title || "ShellZero";
+  }
+
+  _startTabRename(tab, btn, labelEl) {
+    if (!tab || !btn || !labelEl) return;
+    if (btn.querySelector(".tab-rename-input")) return;
+    const input = activeDoc.createElement("input");
+    input.type = "text";
+    input.className = "tab-rename-input";
+    input.maxLength = 40;
+    input.value = this._tabDisplayTitle(tab);
+    input.setAttribute("aria-label", "Rename tab");
+
+    let finished = false;
+    const commit = (save) => {
+      if (finished) return;
+      finished = true;
+      if (save) {
+        tab.customTitle = input.value.trim();
+      }
+      this._renderTabBar();
+      this.browserIME.focus();
+    };
+
+    input.addEventListener("pointerdown", (e) => e.stopPropagation());
+    input.addEventListener("mousedown", (e) => e.stopPropagation());
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("dblclick", (e) => e.stopPropagation());
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        commit(false);
+      }
+    });
+    input.addEventListener("blur", () => commit(true));
+
+    labelEl.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+
   _renderTabBar() {
     const list = $("tab-list");
     list.innerHTML = "";
@@ -1318,7 +1530,9 @@ class ShellZeroApp {
       btn.className = `tab-item${tab.id === this.activeTabId ? " active" : ""}`;
       const label = activeDoc.createElement("span");
       label.className = "tab-label";
-      label.textContent = tab.panes.length === 2 ? `${tab.title} ◫` : tab.title;
+      const display = this._tabDisplayTitle(tab);
+      label.textContent = tab.panes.length === 2 ? `${display} ◫` : display;
+      label.title = "Double-click to rename tab";
       const close = activeDoc.createElement("button");
       close.className = "tab-close";
       close.type = "button";
@@ -1328,7 +1542,15 @@ class ShellZeroApp {
         e.stopPropagation();
         this._closeTab(tab.id);
       });
-      btn.addEventListener("click", () => this._activateTab(tab.id));
+      btn.addEventListener("click", (e) => {
+        if (e.target.closest(".tab-rename-input, .tab-close")) return;
+        this._activateTab(tab.id);
+      });
+      btn.addEventListener("dblclick", (e) => {
+        if (e.target.closest(".tab-close, .tab-rename-input")) return;
+        e.stopPropagation();
+        this._startTabRename(tab, btn, label);
+      });
       btn.append(label, close);
       list.appendChild(btn);
     }
@@ -1340,13 +1562,193 @@ class ShellZeroApp {
     const badgeEl = $("pip-mini-badge");
     if (!titleEl || !badgeEl) return;
     const tab = this._activeTab();
-    titleEl.textContent = tab?.title || "ShellZero";
+    titleEl.textContent = this._tabDisplayTitle(tab);
     const extra = this.tabs.size - 1;
     if (extra > 0) {
       badgeEl.textContent = `+${extra}`;
       badgeEl.hidden = false;
     } else {
       badgeEl.hidden = true;
+    }
+  }
+
+  _exportActiveLog() {
+    const tab = this._activeTab();
+    const pane = this._activePane();
+    if (!pane) return;
+    const text = pane.term.plainText(true, true);
+    if (!text) {
+      this._showToast("Nothing to export yet");
+      return;
+    }
+    const slug = this._tabDisplayTitle(tab)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 32) || "session";
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+    const filename = `shellzero-${slug}-${stamp}.txt`;
+    try {
+      const blob = new Blob([text + "\n"], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = activeDoc.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.style.display = "none";
+      activeDoc.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      this._showToast(`Saved ${filename}`);
+    } catch {
+      this._clipboard()
+        ?.writeText(text)
+        .then(() => this._showToast("Log copied to clipboard"))
+        .catch(() => this._showToast("Export failed"));
+    }
+  }
+
+  _openSnippetsModal() {
+    this._closeMoreMenu();
+    $("snippet-form").hidden = true;
+    this._editingSnippetId = null;
+    $("snippet-search").value = "";
+    this._renderSnippets();
+    $("snippets-modal").hidden = false;
+    setTimeout(() => $("snippet-search")?.focus(), 0);
+  }
+
+  _closeSnippetsModal() {
+    $("snippets-modal").hidden = true;
+    $("snippet-form").hidden = true;
+    this._editingSnippetId = null;
+    this.browserIME.focus();
+  }
+
+  _showSnippetForm(item = null) {
+    this._editingSnippetId = item ? item.id : null;
+    $("snippet-name").value = item ? item.name : "";
+    $("snippet-cmd").value = item ? item.command : "";
+    $("snippet-autorun").checked = item ? Boolean(item.autoRun) : true;
+    $("snippet-form").hidden = false;
+    setTimeout(() => $("snippet-name")?.focus(), 0);
+  }
+
+  _saveSnippet({ name, command, autoRun }) {
+    const cleanName = (name || "").trim().slice(0, 48);
+    const cleanCmd = (command || "").replace(/\r\n?/g, "\n").trimEnd();
+    if (!cleanName || !cleanCmd) return;
+    if (this._editingSnippetId) {
+      this.snippets = this.snippets.map((s) =>
+        s.id === this._editingSnippetId ? { ...s, name: cleanName, command: cleanCmd, autoRun: Boolean(autoRun) } : s,
+      );
+    } else {
+      const id = `sn_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      this.snippets = [{ id, name: cleanName, command: cleanCmd, autoRun: Boolean(autoRun) }, ...this.snippets].slice(0, 80);
+    }
+    this.snippetsInitialized = true;
+    this._editingSnippetId = null;
+    $("snippet-form").hidden = true;
+    this._saveSettings({ snippets: this.snippets, snippetsInitialized: true });
+    this._renderSnippets();
+    this._showToast(`Saved "${cleanName}"`);
+  }
+
+  _deleteSnippet(id) {
+    this.snippets = this.snippets.filter((s) => s.id !== id);
+    this.snippetsInitialized = true;
+    this._saveSettings({ snippets: this.snippets, snippetsInitialized: true });
+    this._renderSnippets();
+  }
+
+  _runSnippet(item) {
+    if (!item?.command) return;
+    this._closeSnippetsModal();
+    const pane = this._activePane();
+    if (!pane) return;
+    const cmd = item.command.normalize("NFC");
+    if (item.autoRun && !cmd.includes("\n")) {
+      this._sendInputToActive(new TextEncoder().encode(`${cmd}\r`));
+    } else {
+      const bracketed = Boolean(pane.term.getMode(MODE_BRACKETED_PASTE, false));
+      const encoded = this.imeState.encodePaste(cmd, bracketed);
+      this._sendInputToActive(encoded);
+      if (item.autoRun) {
+        this._sendInputToActive(new Uint8Array([0x0d]));
+      }
+    }
+    this._showToast(item.autoRun ? `Ran: ${item.name}` : `Inserted: ${item.name}`);
+  }
+
+  _renderSnippets() {
+    const list = $("snippet-list");
+    if (!list) return;
+    const q = ($("snippet-search")?.value || "").trim().toLowerCase();
+    const filtered = q
+      ? this.snippets.filter(
+          (s) => s.name.toLowerCase().includes(q) || s.command.toLowerCase().includes(q),
+        )
+      : this.snippets;
+    list.innerHTML = "";
+    if (filtered.length === 0) {
+      const empty = activeDoc.createElement("div");
+      empty.className = "snippet-empty";
+      empty.textContent = q
+        ? "No matching snippets found."
+        : 'No saved snippets yet — click "+ New" to add your first command.';
+      list.appendChild(empty);
+      return;
+    }
+    for (const item of filtered) {
+      const row = activeDoc.createElement("div");
+      row.className = "snippet-row";
+
+      const runBtn = activeDoc.createElement("button");
+      runBtn.type = "button";
+      runBtn.className = "snippet-run";
+      runBtn.title = item.autoRun ? "Click to run immediately" : "Click to paste into terminal";
+
+      const top = activeDoc.createElement("div");
+      top.className = "snippet-top";
+      const title = activeDoc.createElement("span");
+      title.className = "snippet-title";
+      title.textContent = item.name;
+      const mode = activeDoc.createElement("span");
+      mode.className = `snippet-mode${item.autoRun ? " autorun" : ""}`;
+      mode.textContent = item.autoRun ? "Run ↵" : "Paste";
+      top.append(title, mode);
+
+      const code = activeDoc.createElement("div");
+      code.className = "snippet-code";
+      code.textContent = item.command.replace(/\n/g, " ↵ ");
+
+      runBtn.append(top, code);
+      runBtn.addEventListener("click", () => this._runSnippet(item));
+
+      const editBtn = activeDoc.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "chip-mini-btn";
+      editBtn.textContent = "✎";
+      editBtn.title = "Edit snippet";
+      editBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._showSnippetForm(item);
+      });
+
+      const delBtn = activeDoc.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "chip-mini-btn danger";
+      delBtn.textContent = "×";
+      delBtn.title = "Delete snippet";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._deleteSnippet(item.id);
+      });
+
+      row.append(runBtn, editBtn, delBtn);
+      list.appendChild(row);
     }
   }
 
@@ -2544,6 +2946,11 @@ class ShellZeroApp {
         this._closeMoreMenu();
       }
     });
+    $("btn-snippets").addEventListener("click", () => this._openSnippetsModal());
+    $("btn-export-log").addEventListener("click", () => {
+      this._closeMoreMenu();
+      this._exportActiveLog();
+    });
     $("btn-split").addEventListener("click", () => {
       this._closeMoreMenu();
       this._splitActiveTab();
@@ -2649,9 +3056,32 @@ class ShellZeroApp {
       }
     });
 
+    for (const dot of $$("[data-pin-color]")) {
+      dot.addEventListener("click", () => {
+        this.sshPinColor = dot.dataset.pinColor || PIN_TAG_COLORS[0];
+        for (const d of $$("[data-pin-color]")) {
+          d.classList.toggle("active", d.dataset.pinColor === this.sshPinColor);
+        }
+      });
+    }
+
+    $("btn-ssh-pin").addEventListener("click", () => {
+      this._pinSSHHost({
+        label: $("ssh-label").value,
+        color: this.sshPinColor,
+        alias: $("ssh-alias-select").value,
+        host: $("ssh-host").value,
+        port: $("ssh-port").value,
+        user: $("ssh-user").value,
+        key_path: $("ssh-key").value,
+        proxy_jump: $("ssh-jump").value,
+      });
+    });
+
     $("ssh-form").addEventListener("submit", (e) => {
       e.preventDefault();
       const opts = {
+        label: $("ssh-label").value.trim(),
         alias: $("ssh-alias-select").value,
         host: $("ssh-host").value.trim(),
         port: parseInt($("ssh-port").value, 10) || 22,
@@ -2663,6 +3093,32 @@ class ShellZeroApp {
       $("ssh-pass").value = "";
       this._hideConnectModal();
       this._openSSHTab(opts);
+    });
+
+    // Snippets & Macros Modal
+    $("btn-snippets-close").addEventListener("click", () => this._closeSnippetsModal());
+    $("btn-snippet-new").addEventListener("click", () => this._showSnippetForm(null));
+    $("btn-snippet-cancel").addEventListener("click", () => {
+      $("snippet-form").hidden = true;
+      this._editingSnippetId = null;
+    });
+    $("snippet-search").addEventListener("input", () => this._renderSnippets());
+    $("snippet-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      this._saveSnippet({
+        name: $("snippet-name").value,
+        command: $("snippet-cmd").value,
+        autoRun: $("snippet-autorun").checked,
+      });
+    });
+    $("snippets-modal").addEventListener("mousedown", (e) => {
+      if (e.target === $("snippets-modal")) this._closeSnippetsModal();
+    });
+    $("snippets-modal").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this._closeSnippetsModal();
+      }
     });
 
     $("btn-copy-install").addEventListener("click", () => {
@@ -3113,6 +3569,13 @@ class ShellZeroApp {
         bubblePanelW: this.bubblePanelW,
         bubblePanelH: this.bubblePanelH,
         showQuickKeys: this.showQuickKeys,
+        pinnedSSH: this.pinnedSSH.map((p) => this._sanitizeSSHPin(p)),
+        snippets: this.snippets.map((s) => ({
+          id: s.id,
+          name: s.name,
+          command: s.command,
+          autoRun: Boolean(s.autoRun),
+        })),
       };
       this._clipboard()
         ?.writeText(JSON.stringify(payload, null, 2))
@@ -3205,6 +3668,29 @@ class ShellZeroApp {
         if (typeof obj.showQuickKeys === "boolean") {
           this._applyQuickKeys(obj.showQuickKeys);
           patch.showQuickKeys = this.showQuickKeys;
+        }
+        if (Array.isArray(obj.pinnedSSH)) {
+          this.pinnedSSH = obj.pinnedSSH
+            .filter((p) => p && typeof p === "object" && (p.host || p.alias))
+            .slice(0, 32)
+            .map((p) => this._sanitizeSSHPin(p));
+          patch.pinnedSSH = this.pinnedSSH;
+          this._renderPinnedSSH();
+        }
+        if (Array.isArray(obj.snippets)) {
+          this.snippets = obj.snippets
+            .filter((s) => s && typeof s.name === "string" && typeof s.command === "string" && s.name.trim() && s.command.trim())
+            .slice(0, 80)
+            .map((s, idx) => ({
+              id: typeof s.id === "string" && s.id ? s.id : `imp_${idx}`,
+              name: s.name.trim().slice(0, 48),
+              command: s.command.replace(/\r\n?/g, "\n").trimEnd(),
+              autoRun: Boolean(s.autoRun),
+            }));
+          this.snippetsInitialized = true;
+          patch.snippets = this.snippets;
+          patch.snippetsInitialized = true;
+          this._renderSnippets();
         }
         if (Object.keys(patch).length === 0) {
           this._showToast("No valid ShellZero settings found");
