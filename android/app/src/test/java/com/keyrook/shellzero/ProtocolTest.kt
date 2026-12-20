@@ -156,5 +156,32 @@ class ProtocolTest {
         assertTrue(map.isRtlVisual[4])
         assertTrue(map.isRtlVisual[5])
         assertFalse(map.isRtlVisual[0])
+
+        // Double-width full-width neutral inside RTL run ("א！ב"):
+        // head MUST stay visually to the LEFT of its spacer tail even at odd BiDi level!
+        val rtlWithWide = arrayOf(
+            CompactCell("א", 0, 0, 0, 0, 0), // logical 0
+            CompactCell("！", 1, 0, 0, 0, 0), // logical 1 (WIDE_DOUBLE)
+            CompactCell("", 2, 0, 0, 0, 0),   // logical 2 (WIDE_SPACER_TAIL)
+            CompactCell("ב", 0, 0, 0, 0, 0), // logical 3
+        )
+        val wideMap = TerminalView.computeRowBiDiMap(rtlWithWide)!!
+        assertEquals(0, wideMap.logicalToVisual[3]) // 'ב' at visual 0
+        assertEquals(1, wideMap.logicalToVisual[1]) // '！' head at visual 1 (left of tail!)
+        assertEquals(2, wideMap.logicalToVisual[2]) // '！' tail at visual 2
+        assertEquals(3, wideMap.logicalToVisual[0]) // 'א' at visual 3
+
+        // Supplementary neutral emoji inside RTL run ("א😀ב"): emoji stays neutral so א and ב reverse!
+        val rtlWithEmoji = arrayOf(
+            CompactCell("א", 0, 0, 0, 0, 0),  // logical 0
+            CompactCell("😀", 1, 0, 0, 0, 0), // logical 1 (WIDE_DOUBLE)
+            CompactCell("", 2, 0, 0, 0, 0),   // logical 2 (WIDE_SPACER_TAIL)
+            CompactCell("ב", 0, 0, 0, 0, 0),  // logical 3
+        )
+        val emojiMap = TerminalView.computeRowBiDiMap(rtlWithEmoji)!!
+        assertEquals(0, emojiMap.logicalToVisual[3]) // 'ב' at visual 0
+        assertEquals(1, emojiMap.logicalToVisual[1]) // '😀' head at visual 1
+        assertEquals(2, emojiMap.logicalToVisual[2]) // '😀' tail at visual 2
+        assertEquals(3, emojiMap.logicalToVisual[0]) // 'א' at visual 3
     }
 }

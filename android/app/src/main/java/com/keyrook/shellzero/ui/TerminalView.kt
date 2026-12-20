@@ -80,6 +80,9 @@ class TerminalView @JvmOverloads constructor(
     private var frame: TerminalFrame? = null
     private var composingText: String = ""
     private var composingCursor: Int = 0
+    private var composingStart: Int = -1
+    private var composingEnd: Int = -1
+    private var batchEditDepth: Int = 0
     private var pendingDeadAccent: Int = 0
     private var cursorBlinkOn: Boolean = true
     private var zoomHudText: String = ""
@@ -252,11 +255,22 @@ class TerminalView @JvmOverloads constructor(
     }
 
     fun clearComposing() {
-        if (composingText.isNotEmpty()) {
-            composingText = ""
-            composingCursor = 0
+        val hadState = composingText.isNotEmpty() || composingCursor != 0 || composingStart != -1 || composingEnd != -1
+        composingText = ""
+        composingCursor = 0
+        composingStart = -1
+        composingEnd = -1
+        batchEditDepth = 0
+        if (hadState) {
             invalidate()
+            notifyImeSelection()
         }
+    }
+
+    private fun notifyImeSelection() {
+        if (batchEditDepth > 0) return
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        imm.updateSelection(this, composingCursor, composingCursor, composingStart, composingEnd)
     }
 
     fun showSoftKeyboard() {
@@ -512,53 +526,104 @@ class TerminalView @JvmOverloads constructor(
                 }
 
                 if (bidiMap != null && bidiMap.isRtlVisual[v] && !cell.invisible) {
-                    val vStart = v
-                    var vEnd = v
-                    var k = v + 1
-                    while (k < totalCols && bidiMap.isRtlVisual[k]) {
-                        val nextCell = rowCells[bidiMap.visualToLogical[k]]
-                        if (nextCell.fg != cell.fg || nextCell.bg != cell.bg || nextCell.flags != cell.flags) break
-                        vEnd = k
-                        k++
+                    // Collect the full contiguous RTL visual span so HarfBuzz keeps full
+                    // Arabic/Persian cursive joining context across foreground/background
+                    // color boundaries and applies UAX #9 bracket mirroring with isRtl=true.
+                    val spanStart = v
+                    var spanEnd = v
+                    while (spanEnd + 1 < totalCols && bidiMap.isRtlVisual[spanEnd + 1]) {
+                        spanEnd++
                     }
 
-                    // Assemble run in logical order so Android HarfBuzz shapes RTL ligatures cleanly.
-                    val runCols = vEnd - vStart + 1
-                    val sb = StringBuilder(runCols)
-                    for (pos in vEnd downTo vStart) {
-                        val ch = rowCells[bidiMap.visualToLogical[pos]].grapheme
-                        sb.append(ch.ifEmpty { " " })
+                    // Build logical string for [spanStart..spanEnd] and record char offset per visual col.
+                    val spanLen = spanEnd - spanStart + 1
+                    val colCharStart = IntArray(spanLen)
+                    val colCharEnd = IntArray(spanLen)
+                    val sb = StringBuilder(spanLen)
+                    for (pos in spanEnd downTo spanStart) {
+                        val c = rowCells[bidiMap.visualToLogical[pos]]
+                        val idx = pos - spanStart
+                        val startOff = sb.length
+                        if (c.wide != CompactCell.WIDE_SPACER_TAIL && c.wide != CompactCell.WIDE_SPACER_HEAD) {
+                            sb.append(if (c.invisible) " " else c.grapheme.ifEmpty { " " })
+                        }
+                        colCharStart[idx] = startOff
+                        colCharEnd[idx] = sb.length
                     }
-                    val runText = sb.toString()
-                    val xStart = padX + vStart * cellW
-                    val runWidthPx = runCols * cellW
+                    val fullRtlText = sb.toString()
 
-                    var fgColor = if (cell.fg != 0) CompactCell.toArgb(cell.fg) else theme.fg
-                    val bgColor = if (cell.bg != 0) CompactCell.toArgb(cell.bg) else Color.TRANSPARENT
-                    if (cell.inverse) {
-                        fgColor = if (bgColor != Color.TRANSPARENT) bgColor else theme.bg
+                    // Draw styled visual sub-runs within [spanStart..spanEnd] using drawTextRun
+                    // with full span context [0, fullRtlText.length) and explicit isRtl = true.
+                    var sv = spanStart
+                    while (sv <= spanEnd) {
+                        val baseCell = rowCells[bidiMap.visualToLogical[sv]]
+                        if (baseCell.wide == CompactCell.WIDE_SPACER_TAIL || baseCell.wide == CompactCell.WIDE_SPACER_HEAD) {
+                            sv++
+                            continue
+                        }
+                        var svEnd = sv
+                        var k = sv + 1
+                        while (k <= spanEnd) {
+                            val nextCell = rowCells[bidiMap.visualToLogical[k]]
+                            if (nextCell.wide == CompactCell.WIDE_SPACER_TAIL) {
+                                svEnd = k
+                                k++
+                                continue
+                            }
+                            if (nextCell.wide == CompactCell.WIDE_SPACER_HEAD) break
+                            if (nextCell.fg != baseCell.fg || nextCell.bg != baseCell.bg || nextCell.flags != baseCell.flags) break
+                            svEnd = k
+                            k++
+                        }
+
+                        if (!baseCell.invisible && fullRtlText.isNotEmpty()) {
+                            // Logical slice for visual [sv..svEnd] runs from colCharStart[svEnd] to colCharEnd[sv].
+                            val subCharStart = colCharStart[svEnd - spanStart]
+                            val subCharEnd = colCharEnd[sv - spanStart]
+                            if (subCharEnd > subCharStart) {
+                                val subCols = svEnd - sv + 1
+                                val xStart = padX + sv * cellW
+                                val runWidthPx = subCols * cellW
+
+                                var fgColor = if (baseCell.fg != 0) CompactCell.toArgb(baseCell.fg) else theme.fg
+                                val bgColor = if (baseCell.bg != 0) CompactCell.toArgb(baseCell.bg) else Color.TRANSPARENT
+                                if (baseCell.inverse) {
+                                    fgColor = if (bgColor != Color.TRANSPARENT) bgColor else theme.bg
+                                }
+                                val alpha = if (baseCell.faint) 150 else 255
+                                textPaint.color = (fgColor and 0x00FFFFFF) or (alpha shl 24)
+                                textPaint.typeface = when {
+                                    baseCell.bold && baseCell.italic -> boldItalicTypeface
+                                    baseCell.bold -> boldTypeface
+                                    baseCell.italic -> italicTypeface
+                                    else -> Typeface.MONOSPACE
+                                }
+                                val measured = textPaint.getRunAdvance(
+                                    fullRtlText, subCharStart, subCharEnd,
+                                    0, fullRtlText.length, true, subCharEnd
+                                )
+                                if (measured > runWidthPx && measured > 0f) {
+                                    val scale = (runWidthPx / measured).coerceAtLeast(0.55f)
+                                    canvas.save()
+                                    canvas.translate(xStart, yBase)
+                                    canvas.scale(scale, 1f)
+                                    canvas.drawTextRun(
+                                        fullRtlText, subCharStart, subCharEnd,
+                                        0, fullRtlText.length, 0f, 0f, true, textPaint
+                                    )
+                                    canvas.restore()
+                                } else {
+                                    val drawX = xStart + max(0f, runWidthPx - measured)
+                                    canvas.drawTextRun(
+                                        fullRtlText, subCharStart, subCharEnd,
+                                        0, fullRtlText.length, drawX, yBase, true, textPaint
+                                    )
+                                }
+                            }
+                        }
+                        sv = svEnd + 1
                     }
-                    val alpha = if (cell.faint) 150 else 255
-                    textPaint.color = (fgColor and 0x00FFFFFF) or (alpha shl 24)
-                    textPaint.typeface = when {
-                        cell.bold && cell.italic -> boldItalicTypeface
-                        cell.bold -> boldTypeface
-                        cell.italic -> italicTypeface
-                        else -> Typeface.MONOSPACE
-                    }
-                    val measured = textPaint.measureText(runText)
-                    if (measured > runWidthPx && measured > 0f) {
-                        val scale = (runWidthPx / measured).coerceAtLeast(0.55f)
-                        canvas.save()
-                        canvas.translate(xStart, yBase)
-                        canvas.scale(scale, 1f)
-                        canvas.drawText(runText, 0f, 0f, textPaint)
-                        canvas.restore()
-                    } else {
-                        val drawX = xStart + max(0f, runWidthPx - measured)
-                        canvas.drawText(runText, drawX, yBase, textPaint)
-                    }
-                    v = vEnd + 1
+                    v = spanEnd + 1
                     continue
                 }
 
@@ -835,9 +900,29 @@ class TerminalView @JvmOverloads constructor(
             return SurroundingText(slice, relCur, relCur, start)
         }
 
+        override fun beginBatchEdit(): Boolean {
+            batchEditDepth++
+            return true
+        }
+
+        override fun endBatchEdit(): Boolean {
+            if (batchEditDepth > 0) {
+                batchEditDepth--
+                if (batchEditDepth == 0) {
+                    notifyImeSelection()
+                }
+            }
+            return batchEditDepth > 0
+        }
+
         override fun setComposingRegion(start: Int, end: Int): Boolean {
-            if (composingText.isEmpty()) return true
-            composingCursor = end.coerceIn(0, composingText.length)
+            if (composingText.isEmpty()) return false
+            val a = min(start, end).coerceIn(0, composingText.length)
+            val b = max(start, end).coerceIn(0, composingText.length)
+            composingStart = a
+            composingEnd = b
+            invalidate()
+            notifyImeSelection()
             return true
         }
 
@@ -846,13 +931,31 @@ class TerminalView @JvmOverloads constructor(
             // Track pre-edit cleanly across all global IMEs (Pinyin, Kana/Kanji, Hangul,
             // Indic, Arabic, Vietnamese Telex/VNI); never emit here so commitText /
             // finishComposingText never duplicates text.
-            composingText = s
-            composingCursor = if (newCursorPosition > 0) {
-                s.length
+            val repStart: Int
+            val repEnd: Int
+            if (composingStart in 0..composingText.length && composingEnd in composingStart..composingText.length) {
+                repStart = composingStart
+                repEnd = composingEnd
             } else {
-                (s.length + newCursorPosition).coerceIn(0, s.length)
+                repStart = composingCursor.coerceIn(0, composingText.length)
+                repEnd = repStart
+            }
+            val updated = composingText.substring(0, repStart) + s + composingText.substring(repEnd)
+            composingText = updated
+            if (s.isEmpty()) {
+                composingStart = -1
+                composingEnd = -1
+            } else {
+                composingStart = repStart
+                composingEnd = repStart + s.length
+            }
+            composingCursor = if (newCursorPosition > 0) {
+                (repStart + s.length + newCursorPosition - 1).coerceIn(0, updated.length)
+            } else {
+                (repStart + newCursorPosition).coerceIn(0, updated.length)
             }
             invalidate()
+            notifyImeSelection()
             return true
         }
 
@@ -861,19 +964,39 @@ class TerminalView @JvmOverloads constructor(
                 val toCommit = composingText
                 composingText = ""
                 composingCursor = 0
+                composingStart = -1
+                composingEnd = -1
                 invalidate()
+                notifyImeSelection()
                 emitCommitted(toCommit)
+            } else if (composingStart != -1 || composingEnd != -1) {
+                composingStart = -1
+                composingEnd = -1
+                notifyImeSelection()
             }
             return true
         }
 
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
             val s = text?.toString().orEmpty()
+            val repStart: Int
+            val repEnd: Int
+            if (composingStart in 0..composingText.length && composingEnd in composingStart..composingText.length) {
+                repStart = composingStart
+                repEnd = composingEnd
+            } else {
+                repStart = composingCursor.coerceIn(0, composingText.length)
+                repEnd = repStart
+            }
+            val finalText = composingText.substring(0, repStart) + s + composingText.substring(repEnd)
             composingText = ""
             composingCursor = 0
+            composingStart = -1
+            composingEnd = -1
             invalidate()
-            if (s.isNotEmpty()) {
-                emitCommitted(s)
+            notifyImeSelection()
+            if (finalText.isNotEmpty()) {
+                emitCommitted(finalText)
             }
             return true
         }
@@ -892,38 +1015,108 @@ class TerminalView @JvmOverloads constructor(
         }
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-            if (beforeLength <= 0) return true
+            if (beforeLength <= 0 && afterLength <= 0) return true
             if (composingText.isNotEmpty()) {
-                composingText = dropLastUtf16Safe(composingText, beforeLength)
-                composingCursor = composingText.length
+                val cur = composingCursor.coerceIn(0, composingText.length)
+                var delStart = max(0, cur - max(0, beforeLength))
+                if (delStart > 0 && delStart < composingText.length &&
+                    Character.isLowSurrogate(composingText[delStart]) &&
+                    Character.isHighSurrogate(composingText[delStart - 1])
+                ) {
+                    delStart--
+                }
+                var delEnd = min(composingText.length, cur + max(0, afterLength))
+                if (delEnd > 0 && delEnd < composingText.length &&
+                    Character.isLowSurrogate(composingText[delEnd]) &&
+                    Character.isHighSurrogate(composingText[delEnd - 1])
+                ) {
+                    delEnd++
+                }
+                composingText = composingText.substring(0, delStart) + composingText.substring(delEnd)
+                composingCursor = delStart
+                adjustComposingSpanAfterDelete(delStart, delEnd)
                 invalidate()
+                notifyImeSelection()
                 return true
             }
-            val bs = ByteArray(min(beforeLength, 64)) { 0x7F }
-            callbacks?.onSendBytes(bs)
+            if (beforeLength > 0) {
+                callbacks?.onSendBytes(ByteArray(min(beforeLength, 64)) { 0x7F })
+            }
+            if (afterLength > 0) {
+                val fwd = "\u001b[3~".repeat(min(afterLength, 64))
+                callbacks?.onSendBytes(fwd.toByteArray(Charsets.UTF_8))
+            }
             return true
         }
 
         override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
-            if (beforeLength <= 0) return true
+            if (beforeLength <= 0 && afterLength <= 0) return true
             if (composingText.isNotEmpty()) {
-                composingText = dropLastCodePoints(composingText, beforeLength)
-                composingCursor = composingText.length
+                val cur = composingCursor.coerceIn(0, composingText.length)
+                var delStart = cur
+                var remBefore = max(0, beforeLength)
+                while (delStart > 0 && remBefore > 0) {
+                    delStart = composingText.offsetByCodePoints(delStart, -1)
+                    remBefore--
+                }
+                var delEnd = cur
+                var remAfter = max(0, afterLength)
+                while (delEnd < composingText.length && remAfter > 0) {
+                    delEnd = composingText.offsetByCodePoints(delEnd, 1)
+                    remAfter--
+                }
+                composingText = composingText.substring(0, delStart) + composingText.substring(delEnd)
+                composingCursor = delStart
+                adjustComposingSpanAfterDelete(delStart, delEnd)
                 invalidate()
+                notifyImeSelection()
                 return true
             }
-            val bs = ByteArray(min(beforeLength, 64)) { 0x7F }
-            callbacks?.onSendBytes(bs)
+            if (beforeLength > 0) {
+                callbacks?.onSendBytes(ByteArray(min(beforeLength, 64)) { 0x7F })
+            }
+            if (afterLength > 0) {
+                val fwd = "\u001b[3~".repeat(min(afterLength, 64))
+                callbacks?.onSendBytes(fwd.toByteArray(Charsets.UTF_8))
+            }
             return true
+        }
+
+        private fun adjustComposingSpanAfterDelete(delStart: Int, delEnd: Int) {
+            if (composingText.isEmpty()) {
+                composingStart = -1
+                composingEnd = -1
+                return
+            }
+            if (composingStart >= 0 && composingEnd >= composingStart) {
+                val removed = delEnd - delStart
+                val ns = when {
+                    composingStart >= delEnd -> composingStart - removed
+                    composingStart > delStart -> delStart
+                    else -> composingStart
+                }
+                val ne = when {
+                    composingEnd >= delEnd -> composingEnd - removed
+                    composingEnd > delStart -> delStart
+                    else -> composingEnd
+                }
+                if (ne > ns) {
+                    composingStart = ns.coerceIn(0, composingText.length)
+                    composingEnd = ne.coerceIn(composingStart, composingText.length)
+                } else {
+                    composingStart = -1
+                    composingEnd = -1
+                }
+            }
         }
 
         override fun sendKeyEvent(event: KeyEvent): Boolean {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 if (event.keyCode == KeyEvent.KEYCODE_DEL && composingText.isNotEmpty()) {
-                    composingText = dropLastCodePoints(composingText, 1)
-                    composingCursor = composingText.length
-                    invalidate()
-                    return true
+                    return deleteSurroundingTextInCodePoints(1, 0)
+                }
+                if (event.keyCode == KeyEvent.KEYCODE_FORWARD_DEL && composingText.isNotEmpty()) {
+                    return deleteSurroundingTextInCodePoints(0, 1)
                 }
                 if (handleHardwareKey(event.keyCode, event)) return true
             }
@@ -970,9 +1163,9 @@ class TerminalView @JvmOverloads constructor(
             }
             if (!hasRtl) return null
 
-            // Represent each cell by one representative BMP char so BiDi character indices
-            // map 1:1 with terminal columns without splitting double-width CJK/Emoji pairs
-            // or feeding unpaired UTF-16 surrogates into java.text.Bidi.
+            // Represent each cell by one representative BMP char preserving exact Unicode
+            // BiDi directionality class (including neutral emoji and supplementary RTL
+            // scripts) without feeding unpaired UTF-16 surrogates into java.text.Bidi.
             val chars = CharArray(n)
             for (i in 0 until n) {
                 val cell = rowCells[i]
@@ -981,7 +1174,12 @@ class TerminalView @JvmOverloads constructor(
                     cell.grapheme.isEmpty() -> ' '
                     Character.isHighSurrogate(cell.grapheme[0]) -> {
                         val cp = cell.grapheme.codePointAt(0)
-                        if (cp in 0x10800..0x10FFF || cp in 0x1E800..0x1EFFF) '\u05D0' else 'A'
+                        when (Character.getDirectionality(cp)) {
+                            Character.DIRECTIONALITY_RIGHT_TO_LEFT -> '\u05D0'
+                            Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> '\u0627'
+                            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> 'A'
+                            else -> '\uFFFC' // UAX #9 ON (Other Neutral) — keeps emoji neutral in א😀ב
+                        }
                     }
                     else -> cell.grapheme[0]
                 }
@@ -998,6 +1196,27 @@ class TerminalView @JvmOverloads constructor(
                 val l = visualToLogical[v]
                 logicalToVisual[l] = v
                 isRtlVisual[v] = (levels[l].toInt() and 1) == 1
+            }
+
+            // Keep every double-width cell's head to the LEFT of its spacer tail visually
+            // so 2-column backgrounds, decorations, glyphs, and cursor align cleanly even
+            // when a full-width neutral/emoji lands at an odd BiDi embedding level.
+            for (l in 0 until n - 1) {
+                if (rowCells[l].wide == CompactCell.WIDE_DOUBLE &&
+                    rowCells[l + 1].wide == CompactCell.WIDE_SPACER_TAIL
+                ) {
+                    val vHead = logicalToVisual[l]
+                    val vTail = logicalToVisual[l + 1]
+                    if (vHead == vTail + 1) {
+                        visualToLogical[vTail] = l
+                        visualToLogical[vHead] = l + 1
+                        logicalToVisual[l] = vTail
+                        logicalToVisual[l + 1] = vHead
+                        val tmpRtl = isRtlVisual[vTail]
+                        isRtlVisual[vTail] = isRtlVisual[vHead]
+                        isRtlVisual[vHead] = tmpRtl
+                    }
+                }
             }
             return RowBiDiMap(logicalToVisual, visualToLogical, isRtlVisual)
         }
@@ -1026,7 +1245,9 @@ class TerminalView @JvmOverloads constructor(
         private fun isRtlGrapheme(g: String): Boolean {
             if (g.isEmpty()) return false
             val cp = g.codePointAt(0)
-            return (cp in 0x0590..0x08FF) || (cp in 0xFB1D..0xFDFF) || (cp in 0xFE70..0xFEFF)
+            val dir = Character.getDirectionality(cp)
+            return dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+                dir == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
         }
     }
 }

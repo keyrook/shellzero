@@ -157,12 +157,36 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         buildLayout()
         applyThemeEverywhere()
 
+        if (savedInstanceState != null) {
+            val draft = savedInstanceState.getString(STATE_COMPOSE_DRAFT).orEmpty()
+            if (draft.isNotEmpty()) {
+                composeInput.setText(draft)
+                val s = savedInstanceState.getInt(STATE_COMPOSE_SEL_START, draft.length).coerceIn(0, draft.length)
+                val e = savedInstanceState.getInt(STATE_COMPOSE_SEL_END, s).coerceIn(0, draft.length)
+                composeInput.setSelection(s, e)
+            }
+            if (savedInstanceState.getBoolean(STATE_COMPOSE_OPEN, false)) {
+                composeBar.visibility = View.VISIBLE
+                quickKeysBar.setComposeOpenState(true)
+            }
+        }
+
         // Start & bind normally; ShellZeroService promotes itself to foreground ONLY
         // when at least one live shell/SSH transport is actually open.
         val svcIntent = Intent(this, ShellZeroService::class.java)
         startService(svcIntent)
         bindService(svcIntent, serviceConn, Context.BIND_AUTO_CREATE)
         serviceBound = true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::composeBar.isInitialized && ::composeInput.isInitialized) {
+            outState.putBoolean(STATE_COMPOSE_OPEN, composeBar.visibility == View.VISIBLE)
+            outState.putString(STATE_COMPOSE_DRAFT, composeInput.text?.toString().orEmpty())
+            outState.putInt(STATE_COMPOSE_SEL_START, composeInput.selectionStart.coerceAtLeast(0))
+            outState.putInt(STATE_COMPOSE_SEL_END, composeInput.selectionEnd.coerceAtLeast(0))
+        }
     }
 
     override fun onResume() {
@@ -924,7 +948,11 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         searchInput.setText("")
         searchCountTv.text = ""
         activeTabId?.let { service?.engine?.search(it, "clear") }
-        terminalView.requestFocus()
+        if (composeBar.visibility == View.VISIBLE) {
+            composeInput.requestFocus()
+        } else {
+            terminalView.requestFocus()
+        }
     }
 
     private fun toggleComposeBar() {
@@ -942,24 +970,64 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private fun closeComposeBar() {
         composeBar.visibility = View.GONE
         quickKeysBar.setComposeOpenState(false)
-        terminalView.requestFocus()
+        if (searchBar.visibility == View.VISIBLE) {
+            searchInput.requestFocus()
+        } else {
+            terminalView.requestFocus()
+        }
     }
 
     private fun sendComposedText(execute: Boolean) {
         val raw = composeInput.text?.toString().orEmpty()
         if (raw.isEmpty()) return
-        val tab = activeTab() ?: return
+        val tab = activeTab()
+        val engine = service?.engine
+        if (tab == null || !tab.connected || engine == null) {
+            Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
+            return
+        }
         val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFC)
             .replace("\r\n", "\n")
         val bp = tab.lastFrame?.modes?.bracketedPaste == true
-        val body = if (bp && normalized.contains('\n')) {
+        if (bp) {
+            // Always wrap with bracketed paste when supported so tabs & newlines are
+            // delivered literally without Readline completion or premature execution.
             val safe = normalized.replace("\u001b[201~", "")
-            "\u001b[200~$safe\u001b[201~"
-        } else {
-            normalized.replace("\n", "\r")
+            val wrapped = "\u001b[200~$safe\u001b[201~"
+            val payload = if (execute) "$wrapped\r" else wrapped
+            engine.sendInputText(tab.id, payload)
+            composeInput.setText("")
+            return
         }
+        if (!execute && normalized.contains('\n')) {
+            AlertDialog.Builder(this)
+                .setTitle("Paste multiline text?")
+                .setMessage("This shell does not have bracketed paste enabled. Newlines may execute commands immediately.")
+                .setPositiveButton("Paste lines") { _, _ ->
+                    val currentEngine = service?.engine
+                    if (!tab.connected || currentEngine == null) {
+                        Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
+                    } else {
+                        currentEngine.sendInputText(tab.id, normalized.replace("\n", "\r"))
+                        composeInput.setText("")
+                    }
+                }
+                .setNeutralButton("Join as 1 line") { _, _ ->
+                    val currentEngine = service?.engine
+                    if (!tab.connected || currentEngine == null) {
+                        Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
+                    } else {
+                        currentEngine.sendInputText(tab.id, normalized.replace('\n', ' '))
+                        composeInput.setText("")
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        val body = normalized.replace("\n", "\r")
         val payload = if (execute) "$body\r" else body
-        service?.engine?.sendInputText(tab.id, payload)
+        engine.sendInputText(tab.id, payload)
         composeInput.setText("")
     }
 
@@ -1218,4 +1286,11 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    companion object {
+        private const val STATE_COMPOSE_OPEN = "compose_open"
+        private const val STATE_COMPOSE_DRAFT = "compose_draft"
+        private const val STATE_COMPOSE_SEL_START = "compose_sel_start"
+        private const val STATE_COMPOSE_SEL_END = "compose_sel_end"
+    }
 }

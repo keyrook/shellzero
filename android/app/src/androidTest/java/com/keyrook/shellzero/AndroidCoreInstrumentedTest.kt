@@ -278,11 +278,21 @@ class AndroidCoreInstrumentedTest {
             assertEquals("nihao", ic.getTextBeforeCursor(16, 0).toString())
             ic.commitText("你好", 1)
 
-            // 3. Japanese Kana -> Kanji re-conversion via setComposingRegion
+            // 3. Japanese Kana -> partial Kanji reconversion via setComposingRegion (preserving cursor!)
             ic.setComposingText("にほんご", 1)
-            ic.setComposingRegion(0, 4)
+            assertTrue(ic.setComposingRegion(1, 3))
             assertEquals("にほんご", ic.getTextBeforeCursor(16, 0).toString())
-            ic.commitText("日本語", 1)
+            ic.commitText("本", 1)
+            // After commit, setComposingRegion on empty buffer must return false.
+            assertFalse(ic.setComposingRegion(0, 1))
+
+            // 3b. Cursor placement at 0 (start of replacement) + forward deleteSurroundingText(0, afterLength)
+            ic.setComposingText("ab", 0)
+            assertEquals("", ic.getTextBeforeCursor(8, 0).toString())
+            assertEquals("ab", ic.getTextAfterCursor(8, 0).toString())
+            ic.deleteSurroundingText(0, 1)
+            assertEquals("b", ic.getTextAfterCursor(8, 0).toString())
+            ic.finishComposingText()
 
             // 4. Korean Hangul progressive jamo composition + finishComposingText (no duplicate emission!)
             ic.setComposingText("ㅎ", 1)
@@ -301,7 +311,7 @@ class AndroidCoreInstrumentedTest {
         }
 
         assertEquals(
-            listOf("你好", "日本語", "한", "مرحبا नमस्ते 👨‍👩‍👧‍👦 Tiếng"),
+            listOf("你好", "に本ご", "b", "한", "مرحبا नमस्ते 👨‍👩‍👧‍👦 Tiếng"),
             emitted
         )
     }
