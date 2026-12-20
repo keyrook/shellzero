@@ -1,0 +1,137 @@
+name: Android Emulator Verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "core/cmd/shellzero-mobile/**"
+      - "core/pkg/sshclient/**"
+      - "core/pkg/vt/**"
+      - "scripts/build-android.sh"
+      - ".github/workflows/android-emulator.yml"
+
+jobs:
+  android-emulator:
+    name: Online Android 15 Emulator (Debug UI + Live SSH2 + R8 Release Smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: core/go.sum
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Enable KVM for fast hardware-accelerated Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Ensure Android SDK 36 platform and build-tools
+        run: |
+          SDKMGR="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "${SDKMGR}" --licenses >/dev/null || true
+          "${SDKMGR}" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build Debug APK + 16 KB ELF verification + JUnit tests
+        run: ./scripts/build-android.sh debug
+
+      - name: Build ephemerally-signed R8-minified Release APK + AAB for smoke verification
+        run: |
+          keytool -genkeypair -v -keystore /tmp/ci-ephemeral.jks \
+            -alias ci-release -keyalg RSA -keysize 2048 -validity 2 \
+            -storepass ci-pass-1234 -keypass ci-pass-1234 \
+            -dname "CN=ShellZero CI,O=Keyrook,C=US"
+          SHELLZERO_ANDROID_KEYSTORE=/tmp/ci-ephemeral.jks \
+          SHELLZERO_ANDROID_KEYSTORE_PASS=ci-pass-1234 \
+          SHELLZERO_ANDROID_KEY_ALIAS=ci-release \
+          SHELLZERO_ANDROID_KEY_PASS=ci-pass-1234 \
+          ./scripts/build-android.sh release
+
+      - name: Start local mock SSH2 server (reachable from emulator at 10.0.2.2:2222)
+        run: |
+          (cd core && go build -o /tmp/mock-ssh ./cmd/mock-ssh)
+          /tmp/mock-ssh :2222 >/tmp/mock-ssh.log 2>&1 &
+          sleep 1
+          cat /tmp/mock-ssh.log
+
+      - name: Boot Android 15 Emulator and run Instrumented Tests + Screenshots + R8 Release Smoke
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p .tmp/emulator-artifacts
+
+            echo "==> 1. Run Android Instrumented Tests (W^X core, Keystore, Live SSH2 TOFU, Multilingual VT, MainActivity)"
+            (cd android && ./gradlew connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.shellzero.ssh.host=10.0.2.2 \
+              -Pandroid.testInstrumentationRunnerArguments.shellzero.ssh.port=2222)
+
+            echo "==> 2. Install Debug APK and capture real UI screenshots"
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n com.keyrook.shellzero/.MainActivity
+            sleep 4
+            adb exec-out screencap -p > .tmp/emulator-artifacts/01-launch.png
+
+            # Type multilingual commands into the active terminal and capture rendered output
+            adb shell input text "uname"
+            adb shell input keyevent 66
+            sleep 1
+            adb shell input text "echo%sShellZero-OK"
+            adb shell input keyevent 66
+            sleep 2
+            adb exec-out screencap -p > .tmp/emulator-artifacts/02-terminal-commands.png
+
+            # Verify process stayed alive with no fatal crash
+            PID=$(adb shell pidof com.keyrook.shellzero || true)
+            echo "Debug app PID: ${PID}"
+            test -n "${PID}"
+            adb logcat -d > .tmp/emulator-artifacts/logcat-debug.txt
+
+            echo "==> 3. Verify R8-minified Release APK installs and launches cleanly"
+            adb uninstall com.keyrook.shellzero
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell am start -W -n com.keyrook.shellzero/.MainActivity
+            sleep 6
+            REL_PID=$(adb shell pidof com.keyrook.shellzero || true)
+            echo "R8 Release app PID: ${REL_PID}"
+            test -n "${REL_PID}"
+            adb exec-out screencap -p > .tmp/emulator-artifacts/03-release-r8-launch.png
+            adb logcat -d > .tmp/emulator-artifacts/logcat-release.txt
+
+            # Check for any FATAL EXCEPTION in release logcat
+            if grep -q "FATAL EXCEPTION" .tmp/emulator-artifacts/logcat-release.txt; then
+              echo "FATAL EXCEPTION found in release logcat!" >&2
+              grep -A 30 "FATAL EXCEPTION" .tmp/emulator-artifacts/logcat-release.txt >&2
+              exit 1
+            fi
+            ls -lh .tmp/emulator-artifacts/
+
+      - name: Upload Emulator Screenshots, Logs, and Debug APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-artifacts
+          path: |
+            .tmp/emulator-artifacts/**
+            android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
