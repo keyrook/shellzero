@@ -75,56 +75,7 @@ jobs:
           heap-size: 512M
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
-          script: |
-            set -euo pipefail
-            mkdir -p .tmp/emulator-artifacts
-
-            echo "==> 1. Run Android Instrumented Tests (W^X core, Keystore, Live SSH2 TOFU, Multilingual VT, MainActivity)"
-            (cd android && ./gradlew connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.shellzero.ssh.host=10.0.2.2 \
-              -Pandroid.testInstrumentationRunnerArguments.shellzero.ssh.port=2222)
-
-            echo "==> 2. Install Debug APK and capture real UI screenshots"
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-            adb logcat -c
-            adb shell am start -W -n com.keyrook.shellzero/.MainActivity
-            sleep 4
-            adb exec-out screencap -p > .tmp/emulator-artifacts/01-launch.png
-
-            # Type multilingual commands into the active terminal and capture rendered output
-            adb shell input text "uname"
-            adb shell input keyevent 66
-            sleep 1
-            adb shell input text "echo%sShellZero-OK"
-            adb shell input keyevent 66
-            sleep 2
-            adb exec-out screencap -p > .tmp/emulator-artifacts/02-terminal-commands.png
-
-            # Verify process stayed alive with no fatal crash
-            PID=$(adb shell pidof com.keyrook.shellzero || true)
-            echo "Debug app PID: ${PID}"
-            test -n "${PID}"
-            adb logcat -d > .tmp/emulator-artifacts/logcat-debug.txt
-
-            echo "==> 3. Verify R8-minified Release APK installs and launches cleanly"
-            adb uninstall com.keyrook.shellzero
-            adb install -r android/app/build/outputs/apk/release/app-release.apk
-            adb logcat -c
-            adb shell am start -W -n com.keyrook.shellzero/.MainActivity
-            sleep 6
-            REL_PID=$(adb shell pidof com.keyrook.shellzero || true)
-            echo "R8 Release app PID: ${REL_PID}"
-            test -n "${REL_PID}"
-            adb exec-out screencap -p > .tmp/emulator-artifacts/03-release-r8-launch.png
-            adb logcat -d > .tmp/emulator-artifacts/logcat-release.txt
-
-            # Check for any FATAL EXCEPTION in release logcat
-            if grep -q "FATAL EXCEPTION" .tmp/emulator-artifacts/logcat-release.txt; then
-              echo "FATAL EXCEPTION found in release logcat!" >&2
-              grep -A 30 "FATAL EXCEPTION" .tmp/emulator-artifacts/logcat-release.txt >&2
-              exit 1
-            fi
-            ls -lh .tmp/emulator-artifacts/
+          script: bash ./scripts/run-emulator-tests.sh
 
       - name: Upload Emulator Screenshots, Logs, and Debug APK
         if: always()
