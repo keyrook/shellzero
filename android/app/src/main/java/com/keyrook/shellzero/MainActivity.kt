@@ -15,10 +15,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -70,6 +72,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private lateinit var searchBar: LinearLayout
     private lateinit var searchInput: EditText
     private lateinit var searchCountTv: TextView
+    private lateinit var composeBar: LinearLayout
+    private lateinit var composeInput: EditText
     private lateinit var terminalView: TerminalView
     private lateinit var quickKeysBar: QuickKeysBar
     private lateinit var topDivider: View
@@ -163,7 +167,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
     override fun onResume() {
         super.onResume()
-        if (searchBar.visibility != View.VISIBLE) {
+        if (searchBar.visibility != View.VISIBLE && composeBar.visibility != View.VISIBLE) {
             terminalView.post { terminalView.requestFocus() }
         }
     }
@@ -334,6 +338,29 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         }
         rootLayout.addView(bottomDivider)
 
+        // 3b. Native Global Multilingual Compose Bar (hidden until toggled via ✍).
+        // Unlocks 100% native OS IME editing, CJK/Hangul/Indic/Arabic/European candidate pickers,
+        // voice dictation, and mid-sentence cursor editing for long CLI / AI prompts.
+        composeBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        composeInput = EditText(this).apply {
+            hint = "Compose in any language or voice…"
+            textSize = 13.5f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 3
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        composeBar.addView(composeInput)
+        composeBar.addView(makeActionPill("Paste") { sendComposedText(execute = false) })
+        composeBar.addView(makeActionPill("Send ↵", accentHighlight = true) { sendComposedText(execute = true) })
+        composeBar.addView(makeActionPill("×") { closeComposeBar() })
+        rootLayout.addView(composeBar)
+
         // 4. 1-Hand Quick Keys Bar
         quickKeysBar = QuickKeysBar(
             context = this,
@@ -354,9 +381,12 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 terminalView.restartInputForModeChange()
                 Toast.makeText(
                     this,
-                    if (t.rawMode) "RAW mode (vim / tmux / btop)" else "IME Compose mode (Telex / CJK / Emoji)",
+                    if (t.rawMode) "RAW mode (vim / tmux / btop)" else "IME Compose mode (Global CJK / Hangul / RTL / Accents)",
                     Toast.LENGTH_SHORT
                 ).show()
+            },
+            onToggleComposeBar = {
+                toggleComposeBar()
             }
         )
         rootLayout.addView(
@@ -897,6 +927,42 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         terminalView.requestFocus()
     }
 
+    private fun toggleComposeBar() {
+        if (composeBar.visibility == View.VISIBLE) {
+            closeComposeBar()
+        } else {
+            composeBar.visibility = View.VISIBLE
+            quickKeysBar.setComposeOpenState(true)
+            composeInput.requestFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(composeInput, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun closeComposeBar() {
+        composeBar.visibility = View.GONE
+        quickKeysBar.setComposeOpenState(false)
+        terminalView.requestFocus()
+    }
+
+    private fun sendComposedText(execute: Boolean) {
+        val raw = composeInput.text?.toString().orEmpty()
+        if (raw.isEmpty()) return
+        val tab = activeTab() ?: return
+        val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFC)
+            .replace("\r\n", "\n")
+        val bp = tab.lastFrame?.modes?.bracketedPaste == true
+        val body = if (bp && normalized.contains('\n')) {
+            val safe = normalized.replace("\u001b[201~", "")
+            "\u001b[200~$safe\u001b[201~"
+        } else {
+            normalized.replace("\n", "\r")
+        }
+        val payload = if (execute) "$body\r" else body
+        service?.engine?.sendInputText(tab.id, payload)
+        composeInput.setText("")
+    }
+
     private fun showTerminalContextMenu(rowText: String, detectedUrl: String?) {
         val options = mutableListOf("Paste Clipboard", "Copy Current Line", "Export Session Log (.txt)")
         if (detectedUrl != null) {
@@ -938,20 +1004,23 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         rootLayout.setBackgroundColor(theme.bg)
         topBar.setBackgroundColor(theme.surface)
         searchBar.setBackgroundColor(theme.surface)
+        composeBar.setBackgroundColor(theme.surface)
         topDivider.setBackgroundColor(theme.border)
         bottomDivider.setBackgroundColor(theme.border)
 
-        searchInput.setTextColor(theme.fg)
-        searchInput.setHintTextColor(theme.muted)
-        searchInput.background = GradientDrawable().apply {
-            cornerRadius = dp(8).toFloat()
-            setColor(theme.bg)
-            setStroke(dp(1), theme.border)
+        for (et in listOf(searchInput, composeInput)) {
+            et.setTextColor(theme.fg)
+            et.setHintTextColor(theme.muted)
+            et.background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(theme.bg)
+                setStroke(dp(1), theme.border)
+            }
         }
         searchCountTv.setTextColor(theme.muted)
 
-        // Style action pills in topBar & searchBar
-        for (bar in listOf(topBar, searchBar)) {
+        // Style action pills in topBar, searchBar & composeBar
+        for (bar in listOf(topBar, searchBar, composeBar)) {
             for (i in 0 until bar.childCount) {
                 val v = bar.getChildAt(i) as? TextView ?: continue
                 if (v.tag == "action_accent" || v.tag == "action_pill") {

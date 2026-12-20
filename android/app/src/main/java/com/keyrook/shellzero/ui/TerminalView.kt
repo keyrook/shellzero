@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -22,9 +23,12 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.SurroundingText
+import androidx.annotation.RequiresApi
 import com.keyrook.shellzero.core.CompactCell
 import com.keyrook.shellzero.core.TerminalFrame
 import java.text.Bidi
@@ -317,15 +321,17 @@ class TerminalView @JvmOverloads constructor(
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
             EditorInfo.IME_FLAG_NO_EXTRACT_UI or
             EditorInfo.IME_ACTION_NONE
+        outAttrs.initialSelStart = 0
+        outAttrs.initialSelEnd = 0
         outAttrs.inputType = if (raw) {
             InputType.TYPE_NULL
         } else {
-            // Standard text class with NO autocorrect so Vietnamese Telex/VNI,
-            // Japanese, Chinese, and Korean IMEs compose naturally without English
-            // autocorrect mangling CLI flags!
-            InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
-                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            // Keep full native IME composition and candidate bars unlocked for all global
+            // scripts (Chinese Pinyin/Zhuyin, Japanese Kana/Kanji, Korean Hangul, Arabic/RTL,
+            // Indic/Thai, Vietnamese Telex/VNI, and European keyboards). Never set
+            // TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or TYPE_TEXT_FLAG_NO_SUGGESTIONS here,
+            // which disable composition/candidate strips on Gboard, Samsung, and CJK IMEs.
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         return TerminalInputConnection(this)
     }
@@ -437,20 +443,27 @@ class TerminalView @JvmOverloads constructor(
         val grid = f.grid
         val rows = grid.size
 
-        // 2. Render cells row by row
+        // 2. Render cells row by row (with UAX #9 BiDi visual mapping on rows containing RTL)
+        var cursorVisualX = f.cursor.x
         for (r in 0 until rows) {
             val rowCells = grid[r]
             val yTop = padY + r * cellH
             val yBase = yTop + baselineOffset
 
-            // Pass 2a: Paint cell backgrounds and decorations from the grid first
-            // so styled blanks, CJK wrap spacers (WIDE_SPACER_HEAD), and RTL runs
+            val bidiMap = computeRowBiDiMap(rowCells)
+            if (bidiMap != null && r == f.cursor.y && f.cursor.x in bidiMap.logicalToVisual.indices) {
+                cursorVisualX = bidiMap.logicalToVisual[f.cursor.x]
+            }
+
+            // Pass 2a: Paint cell backgrounds and decorations at exact visual column
+            // so styled blanks, CJK wrap spacers (WIDE_SPACER_HEAD), and BiDi RTL runs
             // all preserve their exact background color and line decorations.
             for (cIdx in rowCells.indices) {
                 val cell = rowCells[cIdx]
                 if (cell.wide == CompactCell.WIDE_SPACER_TAIL) continue
+                val visCol = bidiMap?.logicalToVisual?.get(cIdx) ?: cIdx
                 val span = if (cell.wide == CompactCell.WIDE_DOUBLE) 2 else 1
-                val xLeft = padX + cIdx * cellW
+                val xLeft = padX + visCol * cellW
                 val wPx = cellW * span
 
                 var fgColor = if (cell.fg != 0) CompactCell.toArgb(cell.fg) else theme.fg
@@ -485,36 +498,39 @@ class TerminalView @JvmOverloads constructor(
                 }
             }
 
-            // Pass 2b: Draw glyphs (using UAX #9 Bidi runs for RTL segments so cursive
-            // Arabic/Hebrew shaping stays intact inside exact cell bounds).
-            var c = 0
-            while (c < rowCells.size) {
-                val cell = rowCells[c]
+            // Pass 2b: Draw glyphs in visual order. Contiguous RTL runs are shaped as a unit
+            // via HarfBuzz so Arabic/Persian cursive ligatures stay connected inside their
+            // exact BiDi visual span while matching cursor & decoration coordinates.
+            val totalCols = rowCells.size
+            var v = 0
+            while (v < totalCols) {
+                val logicalIdx = bidiMap?.visualToLogical?.get(v) ?: v
+                val cell = rowCells[logicalIdx]
                 if (cell.wide == CompactCell.WIDE_SPACER_TAIL || cell.wide == CompactCell.WIDE_SPACER_HEAD) {
-                    c++
+                    v++
                     continue
                 }
 
-                if (isRtlGrapheme(cell.grapheme) && !cell.invisible) {
-                    val runStart = c
-                    var runEnd = c
-                    var k = c + 1
-                    while (k < rowCells.size) {
-                        val next = rowCells[k]
-                        if (next.fg != cell.fg || next.bg != cell.bg || next.flags != cell.flags) break
-                        val ng = next.grapheme
-                        if (isRtlGrapheme(ng)) {
-                            runEnd = k
-                            k++
-                        } else if (ng == " " || ng.isEmpty() || isNeutralBidiChar(ng)) {
-                            k++
-                        } else {
-                            break
-                        }
+                if (bidiMap != null && bidiMap.isRtlVisual[v] && !cell.invisible) {
+                    val vStart = v
+                    var vEnd = v
+                    var k = v + 1
+                    while (k < totalCols && bidiMap.isRtlVisual[k]) {
+                        val nextCell = rowCells[bidiMap.visualToLogical[k]]
+                        if (nextCell.fg != cell.fg || nextCell.bg != cell.bg || nextCell.flags != cell.flags) break
+                        vEnd = k
+                        k++
                     }
 
-                    val xStart = padX + runStart * cellW
-                    val runCols = (runEnd - runStart + 1)
+                    // Assemble run in logical order so Android HarfBuzz shapes RTL ligatures cleanly.
+                    val runCols = vEnd - vStart + 1
+                    val sb = StringBuilder(runCols)
+                    for (pos in vEnd downTo vStart) {
+                        val ch = rowCells[bidiMap.visualToLogical[pos]].grapheme
+                        sb.append(ch.ifEmpty { " " })
+                    }
+                    val runText = sb.toString()
+                    val xStart = padX + vStart * cellW
                     val runWidthPx = runCols * cellW
 
                     var fgColor = if (cell.fg != 0) CompactCell.toArgb(cell.fg) else theme.fg
@@ -522,42 +538,32 @@ class TerminalView @JvmOverloads constructor(
                     if (cell.inverse) {
                         fgColor = if (bgColor != Color.TRANSPARENT) bgColor else theme.bg
                     }
-
-                    val sb = StringBuilder(runCols)
-                    for (j in runStart..runEnd) {
-                        sb.append(rowCells[j].grapheme.ifEmpty { " " })
-                    }
-                    val runText = sb.toString()
                     val alpha = if (cell.faint) 150 else 255
-                    val resolvedFg = (fgColor and 0x00FFFFFF) or (alpha shl 24)
-                    textPaint.color = resolvedFg
+                    textPaint.color = (fgColor and 0x00FFFFFF) or (alpha shl 24)
                     textPaint.typeface = when {
                         cell.bold && cell.italic -> boldItalicTypeface
                         cell.bold -> boldTypeface
                         cell.italic -> italicTypeface
                         else -> Typeface.MONOSPACE
                     }
-                    // Shape via HarfBuzz with explicit BiDi analysis inside exact cell span.
-                    val bidi = Bidi(runText, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
-                    val drawStr = if (bidi.isMixed || bidi.isRightToLeft) runText else runText
-                    val measured = textPaint.measureText(drawStr)
+                    val measured = textPaint.measureText(runText)
                     if (measured > runWidthPx && measured > 0f) {
                         val scale = (runWidthPx / measured).coerceAtLeast(0.55f)
                         canvas.save()
                         canvas.translate(xStart, yBase)
                         canvas.scale(scale, 1f)
-                        canvas.drawText(drawStr, 0f, 0f, textPaint)
+                        canvas.drawText(runText, 0f, 0f, textPaint)
                         canvas.restore()
                     } else {
                         val drawX = xStart + max(0f, runWidthPx - measured)
-                        canvas.drawText(drawStr, drawX, yBase, textPaint)
+                        canvas.drawText(runText, drawX, yBase, textPaint)
                     }
-                    c = runEnd + 1
+                    v = vEnd + 1
                     continue
                 }
 
                 val span = if (cell.wide == CompactCell.WIDE_DOUBLE) 2 else 1
-                val xLeft = padX + c * cellW
+                val xLeft = padX + v * cellW
                 val wPx = cellW * span
 
                 var fgColor = if (cell.fg != 0) CompactCell.toArgb(cell.fg) else theme.fg
@@ -596,14 +602,14 @@ class TerminalView @JvmOverloads constructor(
                         }
                     }
                 }
-                c++
+                v++
             }
         }
 
-        // 3. Cursor
+        // 3. Cursor (mapped to visual column on BiDi RTL rows)
         val cur = f.cursor
         if (cur.visible && (!cur.blinking || cursorBlinkOn)) {
-            val cx = padX + cur.x * cellW
+            val cx = padX + cursorVisualX * cellW
             val cy = padY + cur.y * cellH
             bgPaint.color = accentColor
             when (cursorStyle) {
@@ -617,9 +623,9 @@ class TerminalView @JvmOverloads constructor(
             }
         }
 
-        // 4. Floating IME Pre-edit Pill (Vietnamese Telex/VNI, CJK, Korean)
+        // 4. Floating IME Pre-edit Pill (Pinyin, Kana/Kanji, Hangul, Indic, Arabic, Vietnamese, etc.)
         if (composingText.isNotEmpty()) {
-            drawComposingOverlay(canvas, cur.x, cur.y)
+            drawComposingOverlay(canvas, cursorVisualX, cur.y)
         }
 
         // 5. Scrollback "Jump to Bottom" pill
@@ -803,12 +809,49 @@ class TerminalView @JvmOverloads constructor(
 
         override fun getEditable(): Editable? = null
 
+        override fun getTextBeforeCursor(length: Int, flags: Int): CharSequence {
+            if (length <= 0 || composingText.isEmpty()) return ""
+            val end = composingCursor.coerceIn(0, composingText.length)
+            val start = max(0, end - length)
+            return composingText.substring(start, end)
+        }
+
+        override fun getTextAfterCursor(length: Int, flags: Int): CharSequence {
+            if (length <= 0 || composingText.isEmpty()) return ""
+            val start = composingCursor.coerceIn(0, composingText.length)
+            val end = min(composingText.length, start + length)
+            return composingText.substring(start, end)
+        }
+
+        override fun getSelectedText(flags: Int): CharSequence? = null
+
+        @RequiresApi(Build.VERSION_CODES.S)
+        override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText {
+            val cur = composingCursor.coerceIn(0, composingText.length)
+            val start = max(0, cur - max(0, beforeLength))
+            val end = min(composingText.length, cur + max(0, afterLength))
+            val slice = composingText.substring(start, end)
+            val relCur = cur - start
+            return SurroundingText(slice, relCur, relCur, start)
+        }
+
+        override fun setComposingRegion(start: Int, end: Int): Boolean {
+            if (composingText.isEmpty()) return true
+            composingCursor = end.coerceIn(0, composingText.length)
+            return true
+        }
+
         override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
             val s = text?.toString().orEmpty()
-            // Track pre-edit cleanly even if an IME calls setComposingText in RAW mode;
-            // never emit here so commitText / finishComposingText never duplicates text.
+            // Track pre-edit cleanly across all global IMEs (Pinyin, Kana/Kanji, Hangul,
+            // Indic, Arabic, Vietnamese Telex/VNI); never emit here so commitText /
+            // finishComposingText never duplicates text.
             composingText = s
-            composingCursor = newCursorPosition
+            composingCursor = if (newCursorPosition > 0) {
+                s.length
+            } else {
+                (s.length + newCursorPosition).coerceIn(0, s.length)
+            }
             invalidate()
             return true
         }
@@ -835,6 +878,14 @@ class TerminalView @JvmOverloads constructor(
             return true
         }
 
+        override fun commitCompletion(text: CompletionInfo?): Boolean {
+            val s = text?.text?.toString().orEmpty()
+            if (s.isNotEmpty()) {
+                return commitText(s, 1)
+            }
+            return true
+        }
+
         override fun closeConnection() {
             clearComposing()
             super.closeConnection()
@@ -844,6 +895,7 @@ class TerminalView @JvmOverloads constructor(
             if (beforeLength <= 0) return true
             if (composingText.isNotEmpty()) {
                 composingText = dropLastUtf16Safe(composingText, beforeLength)
+                composingCursor = composingText.length
                 invalidate()
                 return true
             }
@@ -856,6 +908,7 @@ class TerminalView @JvmOverloads constructor(
             if (beforeLength <= 0) return true
             if (composingText.isNotEmpty()) {
                 composingText = dropLastCodePoints(composingText, beforeLength)
+                composingCursor = composingText.length
                 invalidate()
                 return true
             }
@@ -868,6 +921,7 @@ class TerminalView @JvmOverloads constructor(
             if (event.action == KeyEvent.ACTION_DOWN) {
                 if (event.keyCode == KeyEvent.KEYCODE_DEL && composingText.isNotEmpty()) {
                     composingText = dropLastCodePoints(composingText, 1)
+                    composingCursor = composingText.length
                     invalidate()
                     return true
                 }
@@ -890,8 +944,63 @@ class TerminalView @JvmOverloads constructor(
         }
     }
 
+    internal data class RowBiDiMap(
+        val logicalToVisual: IntArray,
+        val visualToLogical: IntArray,
+        val isRtlVisual: BooleanArray,
+    )
+
     companion object {
         private val URL_REGEX = Regex("""https?://[^\s<>"')\]}]+""")
+
+        /**
+         * Computes UAX #9 BiDi visual-to-logical and logical-to-visual column maps for a
+         * terminal row. Returns null (zero-allocation fast path) when the row contains no
+         * RTL characters.
+         */
+        internal fun computeRowBiDiMap(rowCells: Array<CompactCell>): RowBiDiMap? {
+            val n = rowCells.size
+            if (n == 0) return null
+            var hasRtl = false
+            for (i in 0 until n) {
+                if (isRtlGrapheme(rowCells[i].grapheme)) {
+                    hasRtl = true
+                    break
+                }
+            }
+            if (!hasRtl) return null
+
+            // Represent each cell by one representative BMP char so BiDi character indices
+            // map 1:1 with terminal columns without splitting double-width CJK/Emoji pairs
+            // or feeding unpaired UTF-16 surrogates into java.text.Bidi.
+            val chars = CharArray(n)
+            for (i in 0 until n) {
+                val cell = rowCells[i]
+                chars[i] = when {
+                    cell.wide == CompactCell.WIDE_SPACER_TAIL && i > 0 -> chars[i - 1]
+                    cell.grapheme.isEmpty() -> ' '
+                    Character.isHighSurrogate(cell.grapheme[0]) -> {
+                        val cp = cell.grapheme.codePointAt(0)
+                        if (cp in 0x10800..0x10FFF || cp in 0x1E800..0x1EFFF) '\u05D0' else 'A'
+                    }
+                    else -> cell.grapheme[0]
+                }
+            }
+            val bidi = Bidi(chars, 0, null, 0, n, Bidi.DIRECTION_LEFT_TO_RIGHT)
+            val levels = ByteArray(n) { i -> bidi.getLevelAt(i).toByte() }
+            val indices = Array(n) { i -> i }
+            Bidi.reorderVisually(levels, 0, indices, 0, n)
+
+            val visualToLogical = IntArray(n) { v -> indices[v] }
+            val logicalToVisual = IntArray(n)
+            val isRtlVisual = BooleanArray(n)
+            for (v in 0 until n) {
+                val l = visualToLogical[v]
+                logicalToVisual[l] = v
+                isRtlVisual[v] = (levels[l].toInt() and 1) == 1
+            }
+            return RowBiDiMap(logicalToVisual, visualToLogical, isRtlVisual)
+        }
 
         internal fun dropLastCodePoints(s: String, count: Int): String {
             if (s.isEmpty() || count <= 0) return s
@@ -912,12 +1021,6 @@ class TerminalView @JvmOverloads constructor(
                 end--
             }
             return s.substring(0, end)
-        }
-
-        private fun isNeutralBidiChar(g: String): Boolean {
-            if (g.isEmpty()) return false
-            val cp = g.codePointAt(0)
-            return cp in '0'.code..'9'.code || cp == '-'.code || cp == '.'.code || cp == ','.code || cp == ':'.code
         }
 
         private fun isRtlGrapheme(g: String): Boolean {

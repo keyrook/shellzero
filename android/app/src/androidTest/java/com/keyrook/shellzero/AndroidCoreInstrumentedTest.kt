@@ -1,6 +1,8 @@
 package com.keyrook.shellzero
 
 import android.content.Context
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -8,7 +10,9 @@ import com.keyrook.shellzero.core.CoreEngine
 import com.keyrook.shellzero.core.CoreEvent
 import com.keyrook.shellzero.core.TerminalFrame
 import com.keyrook.shellzero.core.VaultStore
+import com.keyrook.shellzero.ui.TerminalView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -239,5 +243,66 @@ class AndroidCoreInstrumentedTest {
                 assertEquals("TerminalView", focused?.javaClass?.simpleName)
             }
         }
+    }
+
+    @Test
+    fun globalMultilingualImeInputConnectionSupportsCjkHangulArabicIndicAndNfc() {
+        val ctx = appContext()
+        val emitted = mutableListOf<String>()
+        var raw = false
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = TerminalView(ctx)
+            view.callbacks = object : TerminalView.HostCallbacks {
+                override fun onTerminalResize(cols: Int, rows: Int, cellW: Int, cellH: Int) {}
+                override fun onSendBytes(bytes: ByteArray) { emitted.add(String(bytes, Charsets.UTF_8)) }
+                override fun onSendText(text: String) { emitted.add(text) }
+                override fun onScrollDelta(deltaLines: Int) {}
+                override fun onScrollBottom() {}
+                override fun onFontSizeChanged(newSp: Float) {}
+                override fun onLongPressMenu(rowText: String, detectedUrl: String?) {}
+                override fun consumeStickyCtrl(): Boolean = false
+                override fun consumeStickyAlt(): Boolean = false
+                override fun isRawMode(): Boolean = raw
+            }
+
+            // 1. IME mode must NEVER set VISIBLE_PASSWORD or NO_SUGGESTIONS (which disable CJK/Hangul/Telex candidate bars).
+            val imeAttrs = EditorInfo()
+            val ic = view.onCreateInputConnection(imeAttrs)
+            assertEquals(0, imeAttrs.inputType and InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+            assertEquals(0, imeAttrs.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            assertTrue((imeAttrs.inputType and InputType.TYPE_CLASS_TEXT) != 0)
+
+            // 2. Chinese Pinyin composition + getTextBeforeCursor + candidate commit
+            ic.setComposingText("nihao", 1)
+            assertEquals("nihao", ic.getTextBeforeCursor(16, 0).toString())
+            ic.commitText("你好", 1)
+
+            // 3. Japanese Kana -> Kanji re-conversion via setComposingRegion
+            ic.setComposingText("にほんご", 1)
+            ic.setComposingRegion(0, 4)
+            assertEquals("にほんご", ic.getTextBeforeCursor(16, 0).toString())
+            ic.commitText("日本語", 1)
+
+            // 4. Korean Hangul progressive jamo composition + finishComposingText (no duplicate emission!)
+            ic.setComposingText("ㅎ", 1)
+            ic.setComposingText("하", 1)
+            ic.setComposingText("한", 1)
+            ic.finishComposingText()
+
+            // 5. Arabic RTL + Hindi Devanagari + Emoji ZWJ + NFD->NFC normalization
+            ic.commitText("مرحبا नमस्ते 👨‍👩‍👧‍👦 Tie\u0302\u0301ng", 1)
+
+            // 6. RAW mode must use TYPE_NULL
+            raw = true
+            val rawAttrs = EditorInfo()
+            view.onCreateInputConnection(rawAttrs)
+            assertEquals(InputType.TYPE_NULL, rawAttrs.inputType)
+        }
+
+        assertEquals(
+            listOf("你好", "日本語", "한", "مرحبا नमस्ते 👨‍👩‍👧‍👦 Tiếng"),
+            emitted
+        )
     }
 }

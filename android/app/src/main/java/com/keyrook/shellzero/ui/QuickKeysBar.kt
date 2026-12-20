@@ -19,6 +19,7 @@ class QuickKeysBar(
     context: Context,
     private val onSendSequence: (ByteArray) -> Unit,
     private val onToggleRawMode: () -> Unit,
+    private val onToggleComposeBar: () -> Unit = {},
 ) : HorizontalScrollView(context) {
 
     var ctrlArmed: Boolean = false
@@ -26,6 +27,8 @@ class QuickKeysBar(
     var altArmed: Boolean = false
         private set
     var rawMode: Boolean = false
+        private set
+    var composeOpen: Boolean = false
         private set
 
     private var theme: TerminalTheme = Themes.ALL.first()
@@ -40,6 +43,7 @@ class QuickKeysBar(
     private lateinit var ctrlBtn: TextView
     private lateinit var altBtn: TextView
     private lateinit var modeBtn: TextView
+    private lateinit var composeBtn: TextView
     private val keyViews = mutableListOf<TextView>()
 
     init {
@@ -61,6 +65,11 @@ class QuickKeysBar(
             onToggleRawMode()
         }
         row.addView(modeBtn)
+
+        composeBtn = makeKey("✍", bold = true) {
+            onToggleComposeBar()
+        }
+        row.addView(composeBtn)
 
         row.addView(makeKey("Esc") { onSendSequence(byteArrayOf(0x1B)) })
         row.addView(makeKey("Tab") { onSendSequence(byteArrayOf('\t'.code.toByte())) })
@@ -127,6 +136,11 @@ class QuickKeysBar(
         refreshButtonStates()
     }
 
+    fun setComposeOpenState(open: Boolean) {
+        composeOpen = open
+        refreshButtonStates()
+    }
+
     fun consumeCtrl(): Boolean {
         if (!ctrlArmed) return false
         ctrlArmed = false
@@ -156,7 +170,8 @@ class QuickKeysBar(
         for (tv in keyViews) {
             val active = (tv === ctrlBtn && ctrlArmed) ||
                 (tv === altBtn && altArmed) ||
-                (tv === modeBtn && rawMode)
+                (tv === modeBtn && rawMode) ||
+                (tv === composeBtn && composeOpen)
             val bg = GradientDrawable().apply {
                 cornerRadius = dp(7).toFloat()
                 if (active) {

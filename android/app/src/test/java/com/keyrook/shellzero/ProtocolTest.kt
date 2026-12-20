@@ -124,4 +124,37 @@ class ProtocolTest {
         // Slicing 2 UTF-16 units from "a🚀b" lands inside '🚀'; safe helper backs up cleanly to "a".
         assertEquals("a", TerminalView.dropLastUtf16Safe(text, 2))
     }
+
+    @Test
+    fun bidiRowMapFastPathsLtrAndReordersRtlRuns() {
+        val ltr = arrayOf(
+            CompactCell("A", 0, 0, 0, 0, 0),
+            CompactCell("B", 0, 0, 0, 0, 0),
+            CompactCell("中", 1, 0, 0, 0, 0),
+            CompactCell("", 2, 0, 0, 0, 0),
+        )
+        assertEquals(null, TerminalView.computeRowBiDiMap(ltr))
+
+        // Mixed LTR prefix "hi " + Arabic RTL "مرح" -> Arabic characters reverse visually
+        val mixed = arrayOf(
+            CompactCell("h", 0, 0, 0, 0, 0),
+            CompactCell("i", 0, 0, 0, 0, 0),
+            CompactCell(" ", 0, 0, 0, 0, 0),
+            CompactCell("م", 0, 0, 0, 0, 0), // logical 3
+            CompactCell("ر", 0, 0, 0, 0, 0), // logical 4
+            CompactCell("ح", 0, 0, 0, 0, 0), // logical 5
+        )
+        val map = TerminalView.computeRowBiDiMap(mixed)!!
+        assertEquals(0, map.logicalToVisual[0])
+        assertEquals(1, map.logicalToVisual[1])
+        assertEquals(2, map.logicalToVisual[2])
+        // In visual order: logical 5 ('ح') is left-most of the RTL span (visual 3), logical 3 ('م') is visual 5
+        assertEquals(5, map.logicalToVisual[3])
+        assertEquals(4, map.logicalToVisual[4])
+        assertEquals(3, map.logicalToVisual[5])
+        assertTrue(map.isRtlVisual[3])
+        assertTrue(map.isRtlVisual[4])
+        assertTrue(map.isRtlVisual[5])
+        assertFalse(map.isRtlVisual[0])
+    }
 }
