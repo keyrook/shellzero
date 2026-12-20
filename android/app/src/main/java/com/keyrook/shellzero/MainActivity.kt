@@ -161,6 +161,13 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         serviceBound = true
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (searchBar.visibility != View.VISIBLE) {
+            terminalView.post { terminalView.requestFocus() }
+        }
+    }
+
     override fun onDestroy() {
         pendingAuthAttempts.clear()
         service?.onDisconnectAllListener = null
@@ -361,6 +368,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         )
 
         setContentView(rootLayout)
+        terminalView.requestFocus()
     }
 
     private fun makeActionPill(label: String, accentHighlight: Boolean = false, onClick: () -> Unit): TextView {

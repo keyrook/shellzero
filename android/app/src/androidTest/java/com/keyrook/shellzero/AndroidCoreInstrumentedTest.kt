@@ -234,6 +234,9 @@ class AndroidCoreInstrumentedTest {
             scenario.onActivity { activity ->
                 assertNotNull(activity.window)
                 assertTrue(!activity.isFinishing)
+                val focused = activity.currentFocus
+                assertNotNull("TerminalView should hold initial focus on launch", focused)
+                assertEquals("TerminalView", focused?.javaClass?.simpleName)
             }
         }
     }
