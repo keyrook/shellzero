@@ -1,38 +1,195 @@
 package com.keyrook.shellzero.ui
 
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
-import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
+import com.keyrook.shellzero.R
 import com.keyrook.shellzero.core.AppSettings
 import com.keyrook.shellzero.core.CommandSnippet
 import com.keyrook.shellzero.core.HostKeyPrompt
 import com.keyrook.shellzero.core.SshHostProfile
-import com.keyrook.shellzero.core.StoredSshKey
 import com.keyrook.shellzero.core.VaultStore
+import java.util.Collections
+import java.util.Locale
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /**
- * Clean, zero-bloat native dialogs matching the active ShellZero theme.
+ * Keyrook-branded bottom-anchored card sheets and confirmation dialogs:
+ * - Warm archival ink/paper tokens & 12dp/8dp radii from `KeyrookTokens`
+ * - WCAG 4.5:1 dynamic contrast on every button and status role
+ * - Fixed non-scrolling headers & footers that stay visible above the soft keyboard
+ * - >= 48dp sheet touch targets, explicit TalkBack labels, and strict LTR on technical data
+ * - Delete confirmations for destructive SSH Hosts, Keys, and Snippets actions
  */
 object Dialogs {
+
+    private val activeDialogs = WeakHashMap<Context, MutableSet<Dialog>>()
+
+    fun dismissAllFor(ctx: Context) {
+        val list = activeDialogs.remove(ctx)?.toList().orEmpty()
+        for (d in list) {
+            runCatching { if (d.isShowing) d.dismiss() }
+        }
+    }
+
+    data class ActionSheetItem(
+        val id: String,
+        val title: String,
+        val subtitle: String? = null,
+        val iconRes: Int? = null,
+        val destructive: Boolean = false,
+    )
+
+    fun showActionSheet(
+        ctx: Context,
+        theme: TerminalTheme,
+        title: String,
+        items: List<ActionSheetItem>,
+        showProductMark: Boolean = false,
+        onSelect: (id: String) -> Unit,
+    ) {
+        val dlg = createKeyrookDialog(ctx)
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 16))
+        }
+        for (item in items) {
+            val rowCard = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(ctx, 52)
+                setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
+                background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CONTROL_DP)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(ctx, 8) }
+                setOnClickListener {
+                    dlg.dismiss()
+                    onSelect(item.id)
+                }
+            }
+            if (item.iconRes != null) {
+                rowCard.addView(ImageView(ctx).apply {
+                    setImageResource(item.iconRes)
+                    setColorFilter(if (item.destructive) KeyrookTokens.dangerText(theme.isLight) else theme.fg)
+                    layoutParams = LinearLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20)).apply {
+                        marginEnd = dp(ctx, 12)
+                    }
+                })
+            }
+            val textCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = weight1()
+            }
+            textCol.addView(TextView(ctx).apply {
+                text = item.title
+                setTextColor(if (item.destructive) KeyrookTokens.dangerText(theme.isLight) else theme.fg)
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+            })
+            if (!item.subtitle.isNullOrBlank()) {
+                textCol.addView(TextView(ctx).apply {
+                    text = item.subtitle
+                    setTextColor(theme.muted)
+                    textSize = 12f
+                    textDirection = View.TEXT_DIRECTION_LTR
+                })
+            }
+            rowCard.addView(textCol)
+            body.addView(rowCard)
+        }
+
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = title,
+            showProductMark = showProductMark,
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = null,
+        )
+        dlg.setContentView(sheet)
+        dlg.show()
+    }
+
+    fun showConfirmDialog(
+        ctx: Context,
+        theme: TerminalTheme,
+        accentHex: String,
+        title: String,
+        message: String,
+        confirmLabel: String,
+        destructive: Boolean = false,
+        neutralLabel: String? = null,
+        onNeutral: (() -> Unit)? = null,
+        onConfirm: () -> Unit,
+    ) {
+        val dlg = createKeyrookDialog(ctx)
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+            addView(bodyText(ctx, theme, message))
+        }
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
+                dlg.dismiss()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+
+            if (neutralLabel != null && onNeutral != null) {
+                addView(pillButton(ctx, theme, accent, neutralLabel, filled = false) {
+                    dlg.dismiss()
+                    onNeutral()
+                }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            }
+
+            val confirmBg = if (destructive) KeyrookTokens.DANGER_FILL else accent
+            addView(pillButton(ctx, theme, confirmBg, confirmLabel, filled = true) {
+                dlg.dismiss()
+                onConfirm()
+            })
+        }
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = title,
+            titleColor = if (destructive) KeyrookTokens.dangerText(theme.isLight) else theme.fg,
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        dlg.setContentView(sheet)
+        dlg.show()
+    }
 
     fun showSshHostsDialog(
         ctx: Context,
@@ -44,73 +201,89 @@ object Dialogs {
     ) {
         val hosts = vault.loadHosts().toMutableList()
         val keys = vault.loadKeys()
-        val accent = parseColor(accentHex, theme.cursor)
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
 
-        val root = container(ctx, theme)
-        val header = row(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(titleText(ctx, theme, "SSH Hosts & Quick Connect"), weight1())
-            addView(pillButton(ctx, theme, accent, "Keys (${keys.size})", filled = false) {
-                onManageKeys()
-            })
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
         }
-        root.addView(header)
 
-        // Saved pinned hosts
+        // Saved hosts list
         val listBox = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(ctx, 8), 0, dp(ctx, 8))
+            setPadding(0, dp(ctx, 4), 0, dp(ctx, 8))
         }
-        lateinit var dlg: AlertDialog
 
         fun rebuildHostList() {
             listBox.removeAllViews()
             if (hosts.isEmpty()) {
-                listBox.addView(mutedText(ctx, theme, "No saved servers yet. Tap + Add Host or use Quick Connect below."))
+                listBox.addView(mutedText(ctx, theme, ctx.getString(R.string.ssh_hosts_empty)))
             } else {
                 for (h in hosts) {
+                    val hostColor = parseColor(h.colorHex, accent)
                     val card = LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 10), dp(ctx, 10))
-                        background = cardBg(ctx, theme, parseColor(h.colorHex, accent))
-                        val lp = LinearLayout.LayoutParams(
+                        minimumHeight = dp(ctx, 56)
+                        setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 6), dp(ctx, 10))
+                        background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CARD_DP)
+                        layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT
-                        )
-                        lp.bottomMargin = dp(ctx, 8)
-                        layoutParams = lp
+                        ).apply { bottomMargin = dp(ctx, 8) }
                     }
                     val dot = View(ctx).apply {
                         background = GradientDrawable().apply {
                             shape = GradientDrawable.OVAL
-                            setColor(parseColor(h.colorHex, accent))
+                            setColor(hostColor)
                         }
                         layoutParams = LinearLayout.LayoutParams(dp(ctx, 10), dp(ctx, 10)).apply {
-                            marginEnd = dp(ctx, 10)
+                            marginEnd = dp(ctx, 12)
                         }
                     }
+                    val displayName = h.label.ifBlank { "${h.user}@${h.host}" }
                     val info = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         layoutParams = weight1()
                         addView(TextView(ctx).apply {
-                            text = h.label.ifBlank { "${h.user}@${h.host}" }
+                            text = displayName
                             setTextColor(theme.fg)
-                            textSize = 14.5f
+                            textSize = 15f
                             setTypeface(null, Typeface.BOLD)
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
                         })
-                        val keyTag = keys.firstOrNull { it.id == h.keyId }?.name?.let { " · key:$it" } ?: ""
+                        val keyTag = keys.firstOrNull { it.id == h.keyId }?.name?.let { " · $it" } ?: ""
                         addView(TextView(ctx).apply {
                             text = "${h.user}@${h.host}:${h.port}$keyTag"
                             setTextColor(theme.muted)
                             textSize = 12f
                             typeface = Typeface.MONOSPACE
+                            textDirection = View.TEXT_DIRECTION_LTR
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
                         })
                     }
-                    val delBtn = pillButton(ctx, theme, Color.parseColor("#DD4839"), "×", filled = false) {
-                        hosts.removeAll { it.id == h.id }
-                        vault.saveHosts(hosts)
-                        rebuildHostList()
+                    val delBtn = iconButton(
+                        ctx = ctx,
+                        iconRes = R.drawable.ic_kr_trash,
+                        tint = KeyrookTokens.dangerText(theme.isLight),
+                        contentDesc = ctx.getString(R.string.delete),
+                    ) {
+                        showConfirmDialog(
+                            ctx = ctx,
+                            theme = theme,
+                            accentHex = accentHex,
+                            title = ctx.getString(R.string.delete_host_title),
+                            message = ctx.getString(R.string.delete_host_msg, displayName),
+                            confirmLabel = ctx.getString(R.string.delete),
+                            destructive = true,
+                        ) {
+                            hosts.removeAll { it.id == h.id }
+                            vault.saveHosts(hosts)
+                            rebuildHostList()
+                        }
                     }
                     card.addView(dot)
                     card.addView(info)
@@ -120,7 +293,7 @@ object Dialogs {
                         if (h.keyId.isNotEmpty()) {
                             onConnectProfile(h, "")
                         } else {
-                            showPasswordPrompt(ctx, theme, accent, "${h.user}@${h.host}") { pw ->
+                            showPasswordPrompt(ctx, theme, accentHex, "${h.user}@${h.host}") { pw ->
                                 onConnectProfile(h, pw)
                             }
                         }
@@ -130,61 +303,81 @@ object Dialogs {
             }
         }
         rebuildHostList()
-        root.addView(listBox)
+        body.addView(listBox)
 
-        // Quick / Save new host form
-        root.addView(sectionLabel(ctx, theme, "Quick Connect / Add Server"))
-        val labelEt = input(ctx, theme, "Label (optional, e.g. prod-eu)")
-        val targetEt = input(ctx, theme, "user@hostname (e.g. ubuntu@100.92.112.41)")
+        // Quick Connect / Add Server form
+        body.addView(sectionLabel(ctx, theme, ctx.getString(R.string.ssh_quick_connect_section)))
+        val labelEt = input(ctx, theme, ctx.getString(R.string.ssh_label_hint))
+        val targetEt = input(ctx, theme, ctx.getString(R.string.ssh_target_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
         val portRow = row(ctx).apply {
-            val portEt = input(ctx, theme, "Port (22)").apply {
+            val portEt = input(ctx, theme, ctx.getString(R.string.ssh_port_hint), ltr = true).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER
                 setText("22")
                 tag = "port"
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.35f).apply {
                     marginEnd = dp(ctx, 8)
+                    bottomMargin = dp(ctx, 8)
                 }
             }
-            val jumpEt = input(ctx, theme, "ProxyJump (optional)").apply {
+            val jumpEt = input(ctx, theme, ctx.getString(R.string.ssh_jump_hint), ltr = true).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 tag = "jump"
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.65f)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.65f).apply {
+                    bottomMargin = dp(ctx, 8)
+                }
             }
             addView(portEt)
             addView(jumpEt)
         }
-        val pwEt = input(ctx, theme, "Password (optional — never saved)").apply {
+        val pwEt = input(ctx, theme, ctx.getString(R.string.ssh_password_hint), ltr = true).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
 
-        val keyLabels = listOf("Password / Interactive Auth") + keys.map { "Key: ${it.name} (${it.keyType})" }
+        val keyLabels = listOf(ctx.getString(R.string.ssh_auth_password)) +
+            keys.map { ctx.getString(R.string.ssh_auth_key_fmt, it.name, it.keyType) }
         val keySpinner = Spinner(ctx).apply {
-            adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, keyLabels)
-            setPadding(dp(ctx, 4), dp(ctx, 6), dp(ctx, 4), dp(ctx, 6))
+            adapter = themedSpinnerAdapter(ctx, theme, keyLabels)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(ctx, KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
+                setColor(theme.bg)
+                setStroke(dp(ctx, 1), theme.border)
+            }
+            minimumHeight = dp(ctx, 48)
+            setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(ctx, 8) }
         }
         val saveCheck = CheckBox(ctx).apply {
-            text = "Pin server to SSH Hosts (password is never saved)"
+            text = ctx.getString(R.string.ssh_pin_server)
             setTextColor(theme.fg)
+            textSize = 14f
+            minimumHeight = dp(ctx, 48)
             isChecked = true
         }
 
-        root.addView(labelEt)
-        root.addView(targetEt)
-        root.addView(portRow)
-        root.addView(keySpinner)
-        root.addView(pwEt)
-        root.addView(saveCheck)
+        body.addView(labelEt)
+        body.addView(targetEt)
+        body.addView(portRow)
+        body.addView(keySpinner)
+        body.addView(pwEt)
+        body.addView(saveCheck)
 
-        val btnRow = row(ctx).apply {
-            gravity = Gravity.END
-            setPadding(0, dp(ctx, 12), 0, 0)
-            addView(pillButton(ctx, theme, accent, "Cancel", filled = false) { dlg.dismiss() }.apply {
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8)
-            })
-            addView(pillButton(ctx, theme, accent, "Connect SSH", filled = true) {
+        // Fixed footer with primary actions
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
+                dlg.dismiss()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.connect_ssh), filled = true) {
                 val rawTarget = targetEt.text.toString().trim()
                 val at = rawTarget.indexOf('@')
                 if (at <= 0 || at == rawTarget.lastIndex) {
-                    Toast.makeText(ctx, "Enter user@hostname", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.ssh_enter_target), Toast.LENGTH_SHORT).show()
                     return@pillButton
                 }
                 val user = rawTarget.substring(0, at).trim()
@@ -204,7 +397,7 @@ object Dialogs {
                     user = user,
                     keyId = selectedKeyId,
                     proxyJump = jump,
-                    colorHex = accentHex,
+                    colorHex = accentHex.ifBlank { "#3465CE" },
                 )
                 if (saveCheck.isChecked) {
                     hosts.add(0, profile)
@@ -214,40 +407,72 @@ object Dialogs {
                 onConnectProfile(profile, pwEt.text.toString())
             })
         }
-        root.addView(btnRow)
 
-        dlg = buildDialog(ctx, theme, root)
+        val keysBtn = pillButton(
+            ctx = ctx,
+            theme = theme,
+            accent = accent,
+            label = ctx.getString(R.string.ssh_keys_count, keys.size),
+            filled = false,
+            compact = true,
+        ) {
+            dlg.dismiss()
+            onManageKeys()
+        }
+
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.ssh_hosts),
+            headerTrailing = keysBtn,
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        dlg.setContentView(sheet)
         dlg.show()
     }
 
     private fun showPasswordPrompt(
         ctx: Context,
         theme: TerminalTheme,
-        accent: Int,
+        accentHex: String,
         target: String,
         onSubmit: (String) -> Unit,
     ) {
-        val root = container(ctx, theme)
-        root.addView(titleText(ctx, theme, "SSH Password"))
-        root.addView(mutedText(ctx, theme, "Enter password for $target (kept in memory only, never saved):"))
-        val pw = input(ctx, theme, "Password").apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        root.addView(pw)
-        lateinit var dlg: AlertDialog
-        val btns = row(ctx).apply {
-            gravity = Gravity.END
-            setPadding(0, dp(ctx, 10), 0, 0)
-            addView(pillButton(ctx, theme, accent, "Cancel", filled = false) { dlg.dismiss() }.apply {
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8)
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+            addView(mutedText(ctx, theme, ctx.getString(R.string.ssh_password_for, target)).apply {
+                setPadding(0, 0, 0, dp(ctx, 10))
             })
-            addView(pillButton(ctx, theme, accent, "Connect", filled = true) {
+        }
+        val pw = input(ctx, theme, ctx.getString(R.string.ssh_password_field_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
+        body.addView(pw)
+
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
+                dlg.dismiss()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.connect), filled = true) {
                 dlg.dismiss()
                 onSubmit(pw.text.toString())
             })
         }
-        root.addView(btns)
-        dlg = buildDialog(ctx, theme, root)
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.ssh_password_title),
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        dlg.setContentView(sheet)
         dlg.show()
     }
 
@@ -259,29 +484,31 @@ object Dialogs {
         onGenerateEd25519: (name: String) -> Unit,
         onImportPem: (name: String, pem: String) -> Unit,
     ) {
-        val accent = parseColor(accentHex, theme.cursor)
+        val accent = Themes.resolveAccent(theme, accentHex)
         val keys = vault.loadKeys().toMutableList()
-        val root = container(ctx, theme)
-        lateinit var dlg: AlertDialog
+        val dlg = createKeyrookDialog(ctx)
 
-        root.addView(titleText(ctx, theme, "SSH Keys (Android Keystore AES-256)"))
-        root.addView(mutedText(ctx, theme, "Private keys are encrypted at rest with hardware-backed Android Keystore."))
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+            addView(mutedText(ctx, theme, ctx.getString(R.string.ssh_keys_desc)))
+        }
 
         val listBox = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(ctx, 8), 0, dp(ctx, 8))
+            setPadding(0, dp(ctx, 10), 0, dp(ctx, 8))
         }
 
         fun rebuild() {
             listBox.removeAllViews()
             if (keys.isEmpty()) {
-                listBox.addView(mutedText(ctx, theme, "No SSH keys yet. Generate an Ed25519 key in 1 tap or import a PEM private key."))
+                listBox.addView(mutedText(ctx, theme, ctx.getString(R.string.ssh_keys_empty)))
             } else {
                 for (k in keys) {
                     val card = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
-                        background = cardBg(ctx, theme, accent)
+                        setPadding(dp(ctx, 12), dp(ctx, 12), dp(ctx, 12), dp(ctx, 10))
+                        background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CARD_DP)
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -290,28 +517,49 @@ object Dialogs {
                     card.addView(TextView(ctx).apply {
                         text = "${k.name} (${k.keyType})"
                         setTextColor(theme.fg)
-                        textSize = 14f
+                        textSize = 15f
                         setTypeface(null, Typeface.BOLD)
                     })
                     card.addView(TextView(ctx).apply {
                         text = k.fingerprint
                         setTextColor(theme.muted)
-                        textSize = 11f
+                        textSize = 12f
                         typeface = Typeface.MONOSPACE
+                        textDirection = View.TEXT_DIRECTION_LTR
+                        setTextIsSelectable(true)
+                        setPadding(0, dp(ctx, 2), 0, 0)
                     })
                     val actions = row(ctx).apply {
-                        setPadding(0, dp(ctx, 8), 0, 0)
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, dp(ctx, 10), 0, 0)
                         if (k.publicKey.isNotBlank()) {
-                            addView(pillButton(ctx, theme, accent, "Copy Public Key", filled = true) {
+                            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.copy_public_key), filled = true) {
                                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("SSH Public Key", k.publicKey))
-                                Toast.makeText(ctx, "Copied public key! Paste into ~/.ssh/authorized_keys", Toast.LENGTH_LONG).show()
+                                Toast.makeText(ctx, ctx.getString(R.string.copied_public_key), Toast.LENGTH_LONG).show()
                             }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
                         }
-                        addView(pillButton(ctx, theme, Color.parseColor("#DD4839"), "Delete", filled = false) {
-                            keys.removeAll { it.id == k.id }
-                            vault.saveKeys(keys)
-                            rebuild()
+                        addView(pillButton(
+                            ctx = ctx,
+                            theme = theme,
+                            accent = KeyrookTokens.dangerText(theme.isLight),
+                            label = ctx.getString(R.string.delete),
+                            filled = false,
+                            tintedOutline = true,
+                        ) {
+                            showConfirmDialog(
+                                ctx = ctx,
+                                theme = theme,
+                                accentHex = accentHex,
+                                title = ctx.getString(R.string.delete_key_title),
+                                message = ctx.getString(R.string.delete_key_msg, k.name),
+                                confirmLabel = ctx.getString(R.string.delete),
+                                destructive = true,
+                            ) {
+                                keys.removeAll { it.id == k.id }
+                                vault.saveKeys(keys)
+                                rebuild()
+                            }
                         })
                     }
                     card.addView(actions)
@@ -320,69 +568,83 @@ object Dialogs {
             }
         }
         rebuild()
-        root.addView(listBox)
+        body.addView(listBox)
 
-        val nameEt = input(ctx, theme, "New key name (e.g. phone-ed25519)")
-        root.addView(nameEt)
+        val nameEt = input(ctx, theme, ctx.getString(R.string.key_name_hint))
+        body.addView(nameEt)
 
-        val btnRow = LinearLayout(ctx).apply {
+        val footer = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(ctx, 8), 0, 0)
-            addView(pillButton(ctx, theme, accent, "+ Generate Ed25519 Key", filled = true) {
+            setBackgroundColor(theme.bar)
+            setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 14))
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.generate_ed25519), filled = true) {
                 val n = nameEt.text.toString().trim().ifEmpty { "shellzero-ed25519" }
                 dlg.dismiss()
                 onGenerateEd25519(n)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    dp(ctx, 48)
                 ).apply { bottomMargin = dp(ctx, 8) }
             })
-            addView(pillButton(ctx, theme, accent, "Import Private Key (PEM)", filled = false) {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.import_key), filled = false) {
                 dlg.dismiss()
-                showImportPemDialog(ctx, theme, accent, onImportPem)
+                showImportPemDialog(ctx, theme, accentHex, onImportPem)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    dp(ctx, 48)
                 )
             })
         }
-        root.addView(btnRow)
 
-        dlg = buildDialog(ctx, theme, root)
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.ssh_keys),
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        dlg.setContentView(sheet)
         dlg.show()
     }
 
     private fun showImportPemDialog(
         ctx: Context,
         theme: TerminalTheme,
-        accent: Int,
+        accentHex: String,
         onImportPem: (name: String, pem: String) -> Unit,
     ) {
-        val root = container(ctx, theme)
-        root.addView(titleText(ctx, theme, "Import OpenSSH Private Key"))
-        val nameEt = input(ctx, theme, "Key name (e.g. prod-key)")
-        val pemEt = input(ctx, theme, "Paste -----BEGIN OPENSSH PRIVATE KEY-----").apply {
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+        }
+        val nameEt = input(ctx, theme, ctx.getString(R.string.import_key_name_hint))
+        val pemEt = input(ctx, theme, ctx.getString(R.string.import_key_pem_hint), ltr = true).apply {
             minLines = 5
             maxLines = 8
             gravity = Gravity.TOP or Gravity.START
             typeface = Typeface.MONOSPACE
-            textSize = 11.5f
+            textSize = 12f
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
-        root.addView(nameEt)
-        root.addView(pemEt)
-        lateinit var dlg: AlertDialog
-        val btns = row(ctx).apply {
-            gravity = Gravity.END
-            setPadding(0, dp(ctx, 10), 0, 0)
-            addView(pillButton(ctx, theme, accent, "Cancel", filled = false) { dlg.dismiss() }.apply {
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8)
-            })
-            addView(pillButton(ctx, theme, accent, "Encrypt & Save", filled = true) {
+        body.addView(nameEt)
+        body.addView(pemEt)
+
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
+                dlg.dismiss()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.encrypt_and_save), filled = true) {
                 val pem = pemEt.text.toString().trim()
                 if (!pem.contains("PRIVATE KEY")) {
-                    Toast.makeText(ctx, "Paste a valid PEM private key", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.invalid_pem_toast), Toast.LENGTH_SHORT).show()
                     return@pillButton
                 }
                 val name = nameEt.text.toString().trim().ifEmpty { "imported-key" }
@@ -391,8 +653,15 @@ object Dialogs {
                 onImportPem(name, pem)
             })
         }
-        root.addView(btns)
-        dlg = buildDialog(ctx, theme, root)
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.import_key_title),
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        dlg.setContentView(sheet)
         dlg.show()
     }
 
@@ -405,77 +674,122 @@ object Dialogs {
         onCancel: () -> Unit = {},
     ) {
         val isChanged = prompt.status == "changed"
-        val dangerRed = Color.parseColor("#DD4839")
-        val accent = if (isChanged) dangerRed else parseColor(accentHex, theme.cursor)
-        val root = container(ctx, theme)
+        val dangerRole = KeyrookTokens.dangerText(theme.isLight)
+        val accent = if (isChanged) dangerRole else Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
+        var resolved = false
 
-        if (isChanged) {
-            root.addView(titleText(ctx, theme, "WARNING: SSH Host Key Changed").apply {
-                setTextColor(dangerRed)
-            })
-            root.addView(
-                mutedText(
-                    ctx,
-                    theme,
-                    "The server ${prompt.host} presented a DIFFERENT host key than previously saved. " +
-                        "This could indicate a man-in-the-middle attack or an intentional server reinstall. " +
-                        "Only replace the saved key if you verified the new fingerprint out-of-band."
-                )
-            )
-        } else {
-            root.addView(titleText(ctx, theme, "Verify SSH Host Key (TOFU)"))
-            root.addView(mutedText(ctx, theme, "First connection to ${prompt.host}. Confirm the server's fingerprint before trusting:"))
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
         }
+        val desc = if (isChanged) {
+            ctx.getString(R.string.host_key_changed_desc, prompt.host)
+        } else {
+            ctx.getString(R.string.host_key_first_desc, prompt.host)
+        }
+        body.addView(bodyText(ctx, theme, desc))
 
         val details = buildString {
-            append("Host: ${prompt.host}\n")
+            append(ctx.getString(R.string.host_key_details_host, prompt.host)).append('\n')
             if (isChanged && prompt.expectedKey.isNotBlank()) {
-                append("Saved key: ${prompt.expectedKey}\n")
+                append(ctx.getString(R.string.host_key_details_saved, prompt.expectedKey)).append('\n')
             }
-            append("Server key (${prompt.keyType}):\n${prompt.fingerprint}")
+            append(ctx.getString(R.string.host_key_details_server, prompt.keyType)).append('\n')
+            append(prompt.fingerprint)
         }
-        root.addView(TextView(ctx).apply {
+        body.addView(TextView(ctx).apply {
             text = details
             setTextColor(theme.fg)
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 10), dp(ctx, 10))
-            background = cardBg(ctx, theme, accent)
+            textDirection = View.TEXT_DIRECTION_LTR
+            setTextIsSelectable(true)
+            setPadding(dp(ctx, 12), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
+            background = cardBg(ctx, theme, accent, KeyrookTokens.RADIUS_CARD_DP)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(ctx, 8)
-                bottomMargin = dp(ctx, 12)
-            }
+            ).apply { topMargin = dp(ctx, 12) }
         })
-        lateinit var dlg: AlertDialog
-        var resolved = false
-        val btns = row(ctx).apply {
-            gravity = Gravity.END
-            addView(pillButton(ctx, theme, accent, "Cancel", filled = false) {
-                resolved = true
-                dlg.dismiss()
-                onCancel()
-            }.apply {
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8)
-            })
-            val confirmLabel = if (isChanged) "Replace Saved Key" else "Trust & Save"
-            val confirmColor = if (isChanged) dangerRed else Color.parseColor("#2E9D57")
-            addView(pillButton(ctx, theme, confirmColor, confirmLabel, filled = true) {
-                resolved = true
-                dlg.dismiss()
-                onTrust(isChanged)
-            })
+
+        // For changed keys (possible MITM): Cancel is the prominent filled primary action,
+        // and Replace Saved Key is a danger-outlined secondary action so accidental taps are safe.
+        val footer = footerRow(ctx, theme).apply {
+            if (isChanged) {
+                addView(pillButton(
+                    ctx = ctx,
+                    theme = theme,
+                    accent = dangerRole,
+                    label = ctx.getString(R.string.replace_saved_key),
+                    filled = false,
+                    tintedOutline = true,
+                ) {
+                    resolved = true
+                    dlg.dismiss()
+                    onTrust(true)
+                }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+
+                addView(pillButton(
+                    ctx = ctx,
+                    theme = theme,
+                    accent = Themes.resolveAccent(theme, accentHex),
+                    label = ctx.getString(R.string.cancel),
+                    filled = true,
+                ) {
+                    resolved = true
+                    dlg.dismiss()
+                    onCancel()
+                })
+            } else {
+                addView(pillButton(
+                    ctx = ctx,
+                    theme = theme,
+                    accent = accent,
+                    label = ctx.getString(R.string.cancel),
+                    filled = false,
+                ) {
+                    resolved = true
+                    dlg.dismiss()
+                    onCancel()
+                }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+
+                addView(pillButton(
+                    ctx = ctx,
+                    theme = theme,
+                    accent = KeyrookTokens.SUCCESS_FILL,
+                    label = ctx.getString(R.string.trust_and_save),
+                    filled = true,
+                ) {
+                    resolved = true
+                    dlg.dismiss()
+                    onTrust(false)
+                })
+            }
         }
-        root.addView(btns)
-        dlg = buildDialog(ctx, theme, root)
+
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(if (isChanged) R.string.host_key_changed_title else R.string.trust_host_key),
+            titleColor = if (isChanged) dangerRole else theme.fg,
+            onClose = {
+                if (!resolved) {
+                    resolved = true
+                    dlg.dismiss()
+                    onCancel()
+                }
+            },
+            body = body,
+            footer = footer,
+        )
         dlg.setOnCancelListener {
             if (!resolved) {
                 resolved = true
                 onCancel()
             }
         }
+        dlg.setContentView(sheet)
         dlg.show()
     }
 
@@ -486,40 +800,55 @@ object Dialogs {
         vault: VaultStore,
         onExecute: (command: String, runImmediately: Boolean) -> Unit,
     ) {
-        val accent = parseColor(accentHex, theme.cursor)
+        val accent = Themes.resolveAccent(theme, accentHex)
         val snippets = vault.loadSnippets().toMutableList()
-        val root = container(ctx, theme)
-        lateinit var dlg: AlertDialog
+        val dlg = createKeyrookDialog(ctx)
 
-        root.addView(titleText(ctx, theme, "Snippets & Macros"))
-        val searchEt = input(ctx, theme, "Filter snippets…")
-        root.addView(searchEt)
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+        }
+        val searchEt = input(ctx, theme, ctx.getString(R.string.snippets_filter_hint))
+        body.addView(searchEt)
 
         val listBox = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(ctx, 6), 0, dp(ctx, 6))
+            setPadding(0, dp(ctx, 4), 0, dp(ctx, 8))
         }
 
         fun rebuild(filter: String = "") {
             listBox.removeAllViews()
-            val q = filter.trim().lowercase()
+            val q = filter.trim().lowercase(Locale.ROOT)
             val visible = snippets.filter {
-                q.isEmpty() || it.name.lowercase().contains(q) || it.command.lowercase().contains(q)
+                q.isEmpty() ||
+                    it.name.lowercase(Locale.ROOT).contains(q) ||
+                    it.command.lowercase(Locale.ROOT).contains(q)
+            }
+            if (visible.isEmpty()) {
+                val msg = if (snippets.isEmpty()) {
+                    ctx.getString(R.string.snippets_empty)
+                } else {
+                    ctx.getString(R.string.snippets_no_match)
+                }
+                listBox.addView(mutedText(ctx, theme, msg).apply {
+                    setPadding(0, dp(ctx, 6), 0, dp(ctx, 8))
+                })
+                return
             }
             for (s in visible) {
                 val card = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
-                    background = cardBg(ctx, theme, theme.border)
+                    setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 10), dp(ctx, 10))
+                    background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CARD_DP)
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(ctx, 7) }
+                    ).apply { bottomMargin = dp(ctx, 8) }
                 }
                 card.addView(TextView(ctx).apply {
                     text = s.name
                     setTextColor(theme.fg)
-                    textSize = 13.5f
+                    textSize = 15f
                     setTypeface(null, Typeface.BOLD)
                 })
                 card.addView(TextView(ctx).apply {
@@ -527,21 +856,40 @@ object Dialogs {
                     setTextColor(theme.muted)
                     textSize = 12f
                     typeface = Typeface.MONOSPACE
+                    textDirection = View.TEXT_DIRECTION_LTR
+                    setPadding(0, dp(ctx, 2), 0, 0)
                 })
                 val actRow = row(ctx).apply {
-                    setPadding(0, dp(ctx, 6), 0, 0)
-                    addView(pillButton(ctx, theme, accent, "Run ↵", filled = true) {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(ctx, 8), 0, 0)
+                    addView(pillButton(ctx, theme, accent, ctx.getString(R.string.run_cmd), filled = true) {
                         dlg.dismiss()
                         onExecute(s.command, true)
-                    }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 6) })
-                    addView(pillButton(ctx, theme, accent, "Paste", filled = false) {
+                    }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+                    addView(pillButton(ctx, theme, accent, ctx.getString(R.string.paste_cmd), filled = false) {
                         dlg.dismiss()
                         onExecute(s.command, false)
-                    }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 6) })
-                    addView(pillButton(ctx, theme, Color.parseColor("#DD4839"), "×", filled = false) {
-                        snippets.removeAll { it.id == s.id }
-                        vault.saveSnippets(snippets)
-                        rebuild(searchEt.text.toString())
+                    }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+                    addView(View(ctx).apply { layoutParams = weight1() })
+                    addView(iconButton(
+                        ctx = ctx,
+                        iconRes = R.drawable.ic_kr_trash,
+                        tint = KeyrookTokens.dangerText(theme.isLight),
+                        contentDesc = ctx.getString(R.string.delete),
+                    ) {
+                        showConfirmDialog(
+                            ctx = ctx,
+                            theme = theme,
+                            accentHex = accentHex,
+                            title = ctx.getString(R.string.delete_snippet_title),
+                            message = ctx.getString(R.string.delete_snippet_msg, s.name),
+                            confirmLabel = ctx.getString(R.string.delete),
+                            destructive = true,
+                        ) {
+                            snippets.removeAll { it.id == s.id }
+                            vault.saveSnippets(snippets)
+                            rebuild(searchEt.text.toString())
+                        }
                     })
                 }
                 card.addView(actRow)
@@ -556,28 +904,43 @@ object Dialogs {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-        root.addView(listBox)
+        body.addView(listBox)
 
-        root.addView(sectionLabel(ctx, theme, "Add Snippet"))
-        val nEt = input(ctx, theme, "Name (e.g. Tail logs)")
-        val cEt = input(ctx, theme, "Command (e.g. journalctl -f)").apply { typeface = Typeface.MONOSPACE }
-        root.addView(nEt)
-        root.addView(cEt)
-        root.addView(row(ctx).apply {
-            gravity = Gravity.END
-            setPadding(0, dp(ctx, 8), 0, 0)
-            addView(pillButton(ctx, theme, accent, "+ Save Snippet", filled = true) {
+        body.addView(sectionLabel(ctx, theme, ctx.getString(R.string.snippets_add_section)))
+        val nEt = input(ctx, theme, ctx.getString(R.string.snippet_name_hint))
+        val cEt = input(ctx, theme, ctx.getString(R.string.snippet_cmd_hint), ltr = true).apply {
+            typeface = Typeface.MONOSPACE
+        }
+        body.addView(nEt)
+        body.addView(cEt)
+
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.done), filled = false) {
+                dlg.dismiss()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.save_snippet), filled = true) {
                 val cmd = cEt.text.toString().trim()
                 if (cmd.isEmpty()) return@pillButton
-                snippets.add(0, CommandSnippet(name = nEt.text.toString().trim().ifEmpty { cmd.take(24) }, command = cmd))
+                snippets.add(
+                    0,
+                    CommandSnippet(name = nEt.text.toString().trim().ifEmpty { cmd.take(24) }, command = cmd)
+                )
                 vault.saveSnippets(snippets)
                 nEt.setText("")
                 cEt.setText("")
                 rebuild(searchEt.text.toString())
             })
-        })
+        }
 
-        dlg = buildDialog(ctx, theme, root)
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.snippets),
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        dlg.setContentView(sheet)
         dlg.show()
     }
 
@@ -589,196 +952,384 @@ object Dialogs {
         onExportLog: () -> Unit,
     ) {
         var s = current
-        val theme = Themes.byId(s.themeId)
-        val accent = parseColor(s.accentHex, theme.cursor)
-        val root = container(ctx, theme)
-        lateinit var dlg: AlertDialog
+        val dlg = createKeyrookDialog(ctx)
+        val rootHost = FrameLayout(ctx)
+        var savedScrollY = 0
+        var activeScrollView: ScrollView? = null
 
-        root.addView(titleText(ctx, theme, "Customize ShellZero"))
+        val appVersion = try {
+            @Suppress("DEPRECATION")
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1.0"
+        } catch (_: Throwable) {
+            "0.1.0"
+        }
 
-        // 1. Themes (10 curated palettes)
-        root.addView(sectionLabel(ctx, theme, "Color Theme"))
-        val themeGrid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        Themes.ALL.chunked(2).forEach { pair ->
-            val r = row(ctx).apply {
+        // Rebuild sheet content IN PLACE on theme/accent/cursor change so there is ZERO
+        // dialog dismiss/reopen flicker and scroll position is preserved cleanly.
+        fun renderSettingsInPlace() {
+            activeScrollView?.let { savedScrollY = it.scrollY }
+            val theme = Themes.byId(s.themeId)
+            val accent = Themes.resolveAccent(theme, s.accentHex)
+
+            val body = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+            }
+
+            // 1. Themes
+            body.addView(sectionLabel(ctx, theme, ctx.getString(R.string.settings_theme_section)))
+            val themeGrid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            Themes.ALL.chunked(2).forEach { pair ->
+                val r = row(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(ctx, 8) }
+                }
+                for (idx in 0 until 2) {
+                    val t = pair.getOrNull(idx)
+                    if (t == null) {
+                        r.addView(View(ctx).apply { layoutParams = weight1() })
+                        continue
+                    }
+                    val selected = t.id == Themes.canonicalId(s.themeId)
+                    val chip = TextView(ctx).apply {
+                        text = (if (selected) "✓ " else "") + t.name
+                        setTextColor(t.fg)
+                        textSize = 14f
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = dp(ctx, 48)
+                        setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(ctx, KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
+                            setColor(t.bg)
+                            setStroke(dp(ctx, if (selected) 2 else 1), if (selected) accent else t.border)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (idx == 0) marginEnd = dp(ctx, 8)
+                        }
+                        setOnClickListener {
+                            s = s.copy(themeId = t.id)
+                            onSettingsChanged(s)
+                            renderSettingsInPlace()
+                        }
+                    }
+                    r.addView(chip)
+                }
+                themeGrid.addView(r)
+            }
+            body.addView(themeGrid)
+
+            // 2. Accent Swatches (horizontally scrollable 48dp touch wrappers around 32dp circles)
+            body.addView(sectionLabel(ctx, theme, ctx.getString(R.string.settings_accent_section)))
+            val accentScroll = HorizontalScrollView(ctx).apply {
+                isHorizontalScrollBarEnabled = false
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(ctx, 6) }
+                )
             }
-            for (t in pair) {
-                val selected = t.id == s.themeId
-                val chip = TextView(ctx).apply {
-                    text = (if (selected) "✓ " else "") + t.name
-                    setTextColor(t.fg)
-                    textSize = 12.5f
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(ctx, 10), dp(ctx, 9), dp(ctx, 10), dp(ctx, 9))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(ctx, 8).toFloat()
-                        setColor(t.bg)
-                        setStroke(dp(ctx, if (selected) 2 else 1), if (selected) accent else t.border)
-                    }
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                        marginEnd = dp(ctx, 6)
-                    }
+            val accentRow = row(ctx).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(ctx, 2), 0, dp(ctx, 6))
+            }
+            for ((label, hex) in Themes.ACCENTS) {
+                val c = if (hex.isEmpty()) theme.accent else Themes.parseHexOr(hex, theme.accent)
+                val sel = s.accentHex.equals(hex, ignoreCase = true)
+                val wrapper = FrameLayout(ctx).apply {
+                    contentDescription = label
+                    layoutParams = LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48))
                     setOnClickListener {
-                        s = s.copy(themeId = t.id)
+                        s = s.copy(accentHex = hex)
                         onSettingsChanged(s)
-                        dlg.dismiss()
-                        showSettingsDialog(ctx, s, onSettingsChanged, onToggleBiometricLock, onExportLog)
+                        renderSettingsInPlace()
                     }
                 }
-                r.addView(chip)
+                val swatch = TextView(ctx).apply {
+                    text = if (sel) "✓" else if (hex.isEmpty()) "A" else ""
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(KeyrookTokens.contrastTextOn(c))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(c)
+                        setStroke(dp(ctx, if (sel) 2 else 1), if (sel) theme.fg else theme.border)
+                    }
+                    layoutParams = FrameLayout.LayoutParams(dp(ctx, 32), dp(ctx, 32), Gravity.CENTER)
+                }
+                wrapper.addView(swatch)
+                accentRow.addView(wrapper)
             }
-            themeGrid.addView(r)
-        }
-        root.addView(themeGrid)
+            accentScroll.addView(accentRow)
+            body.addView(accentScroll)
 
-        // 2. Accent Swatches
-        root.addView(sectionLabel(ctx, theme, "Accent Color"))
-        val accentRow = row(ctx).apply { setPadding(0, dp(ctx, 4), 0, dp(ctx, 8)) }
-        for ((_, hex) in Themes.ACCENTS) {
-            val c = Color.parseColor(hex)
-            val sel = s.accentHex.equals(hex, ignoreCase = true)
-            val swatch = View(ctx).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(c)
-                    setStroke(dp(ctx, if (sel) 3 else 1), if (sel) theme.fg else theme.border)
-                }
-                layoutParams = LinearLayout.LayoutParams(dp(ctx, 30), dp(ctx, 30)).apply {
-                    marginEnd = dp(ctx, 10)
-                }
-                setOnClickListener {
-                    s = s.copy(accentHex = hex)
-                    onSettingsChanged(s)
-                    dlg.dismiss()
-                    showSettingsDialog(ctx, s, onSettingsChanged, onToggleBiometricLock, onExportLog)
-                }
+            // 3. Font Size
+            body.addView(sectionLabel(ctx, theme, ctx.getString(R.string.settings_font_section)))
+            val sizeTv = TextView(ctx).apply {
+                text = "${s.fontSizeSp.roundToInt()} sp"
+                setTextColor(theme.fg)
+                textSize = 15f
+                typeface = Typeface.MONOSPACE
+                setPadding(dp(ctx, 16), 0, dp(ctx, 16), 0)
             }
-            accentRow.addView(swatch)
-        }
-        root.addView(accentRow)
-
-        // 3. Font Size
-        root.addView(sectionLabel(ctx, theme, "Font Size (or pinch-to-zoom)"))
-        val sizeTv = TextView(ctx).apply {
-            text = "${s.fontSizeSp.roundToInt()} sp"
-            setTextColor(theme.fg)
-            textSize = 14f
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0)
-        }
-        val fontRow = row(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(pillButton(ctx, theme, accent, " − ", filled = false) {
-                s = s.copy(fontSizeSp = (s.fontSizeSp - 1f).coerceIn(8f, 24f))
-                sizeTv.text = "${s.fontSizeSp.roundToInt()} sp"
-                onSettingsChanged(s)
-            })
-            addView(sizeTv)
-            addView(pillButton(ctx, theme, accent, " + ", filled = false) {
-                s = s.copy(fontSizeSp = (s.fontSizeSp + 1f).coerceIn(8f, 24f))
-                sizeTv.text = "${s.fontSizeSp.roundToInt()} sp"
-                onSettingsChanged(s)
-            })
-        }
-        root.addView(fontRow)
-
-        // 4. Cursor Style
-        root.addView(sectionLabel(ctx, theme, "Cursor Style"))
-        val curRow = row(ctx).apply { setPadding(0, dp(ctx, 4), 0, dp(ctx, 8)) }
-        for (style in listOf("block", "bar", "underline")) {
-            curRow.addView(
-                pillButton(ctx, theme, accent, style.replaceFirstChar { it.uppercase() }, filled = s.cursorStyle == style) {
-                    s = s.copy(cursorStyle = style)
+            val fontRow = row(ctx).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(pillButton(ctx, theme, accent, " − ", filled = false) {
+                    s = s.copy(fontSizeSp = (s.fontSizeSp - 1f).coerceIn(8f, 24f))
+                    sizeTv.text = "${s.fontSizeSp.roundToInt()} sp"
                     onSettingsChanged(s)
-                    dlg.dismiss()
-                    showSettingsDialog(ctx, s, onSettingsChanged, onToggleBiometricLock, onExportLog)
-                }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) }
+                }.apply { contentDescription = ctx.getString(R.string.font_smaller_cd) })
+                addView(sizeTv)
+                addView(pillButton(ctx, theme, accent, " + ", filled = false) {
+                    s = s.copy(fontSizeSp = (s.fontSizeSp + 1f).coerceIn(8f, 24f))
+                    sizeTv.text = "${s.fontSizeSp.roundToInt()} sp"
+                    onSettingsChanged(s)
+                }.apply { contentDescription = ctx.getString(R.string.font_larger_cd) })
+            }
+            body.addView(fontRow)
+
+            // 4. Cursor Style
+            body.addView(sectionLabel(ctx, theme, ctx.getString(R.string.settings_cursor_section)))
+            val curRow = row(ctx).apply { setPadding(0, dp(ctx, 4), 0, dp(ctx, 8)) }
+            val cursorOptions = listOf(
+                "block" to R.string.cursor_block,
+                "bar" to R.string.cursor_bar,
+                "underline" to R.string.cursor_underline,
             )
-        }
-        root.addView(curRow)
-
-        // 5. Security & Input toggles
-        val rawCb = CheckBox(ctx).apply {
-            text = "Start tabs in RAW mode (for vim / tmux / btop)"
-            setTextColor(theme.fg)
-            isChecked = s.defaultRawMode
-            setOnCheckedChangeListener { _, checked ->
-                s = s.copy(defaultRawMode = checked)
-                onSettingsChanged(s)
-            }
-        }
-        val bioCb = CheckBox(ctx).apply {
-            text = "Require strong Biometric unlock for saved SSH keys (Keystore enforced)"
-            setTextColor(theme.fg)
-            isChecked = s.biometricKeyLock
-            setOnCheckedChangeListener { buttonView, checked ->
-                onToggleBiometricLock(checked) { accepted ->
-                    if (accepted) {
-                        s = s.copy(biometricKeyLock = checked)
+            for ((style, labelRes) in cursorOptions) {
+                curRow.addView(
+                    pillButton(ctx, theme, accent, ctx.getString(labelRes), filled = s.cursorStyle == style) {
+                        s = s.copy(cursorStyle = style)
                         onSettingsChanged(s)
-                    } else {
-                        buttonView.setOnCheckedChangeListener(null)
-                        buttonView.isChecked = !checked
-                        buttonView.setOnCheckedChangeListener { _, next ->
-                            onToggleBiometricLock(next) { ok ->
-                                if (ok) {
-                                    s = s.copy(biometricKeyLock = next)
-                                    onSettingsChanged(s)
-                                }
-                            }
+                        renderSettingsInPlace()
+                    }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) }
+                )
+            }
+            body.addView(curRow)
+
+            // 5. Security & Input toggles
+            val rawCb = CheckBox(ctx).apply {
+                text = ctx.getString(R.string.settings_raw_mode)
+                setTextColor(theme.fg)
+                textSize = 14f
+                minimumHeight = dp(ctx, 48)
+                isChecked = s.defaultRawMode
+                setOnCheckedChangeListener { _, checked ->
+                    s = s.copy(defaultRawMode = checked)
+                    onSettingsChanged(s)
+                }
+            }
+            var suppressBioToggle = false
+            val bioCb = CheckBox(ctx).apply {
+                text = ctx.getString(R.string.settings_biometric_lock)
+                setTextColor(theme.fg)
+                textSize = 14f
+                minimumHeight = dp(ctx, 48)
+                isChecked = s.biometricKeyLock
+                setOnCheckedChangeListener { buttonView, checked ->
+                    if (suppressBioToggle) return@setOnCheckedChangeListener
+                    onToggleBiometricLock(checked) { accepted ->
+                        if (accepted) {
+                            s = s.copy(biometricKeyLock = checked)
+                            onSettingsChanged(s)
+                        } else {
+                            suppressBioToggle = true
+                            buttonView.isChecked = !checked
+                            suppressBioToggle = false
                         }
                     }
                 }
             }
-        }
-        val osc52Cb = CheckBox(ctx).apply {
-            text = "Allow active remote terminal to write clipboard (OSC 52)"
-            setTextColor(theme.fg)
-            isChecked = s.allowOsc52Clipboard
-            setOnCheckedChangeListener { _, checked ->
-                s = s.copy(allowOsc52Clipboard = checked)
-                onSettingsChanged(s)
+            val osc52Cb = CheckBox(ctx).apply {
+                text = ctx.getString(R.string.settings_osc52)
+                setTextColor(theme.fg)
+                textSize = 14f
+                minimumHeight = dp(ctx, 48)
+                isChecked = s.allowOsc52Clipboard
+                setOnCheckedChangeListener { _, checked ->
+                    s = s.copy(allowOsc52Clipboard = checked)
+                    onSettingsChanged(s)
+                }
             }
-        }
-        root.addView(rawCb)
-        root.addView(bioCb)
-        root.addView(osc52Cb)
+            body.addView(rawCb)
+            body.addView(bioCb)
+            body.addView(osc52Cb)
+            body.addView(mutedText(ctx, theme, ctx.getString(R.string.settings_about_fmt, appVersion)).apply {
+                setPadding(0, dp(ctx, 12), 0, dp(ctx, 4))
+            })
 
-        // 6. Export Log & About
-        val foot = row(ctx).apply {
-            setPadding(0, dp(ctx, 12), 0, 0)
-            addView(pillButton(ctx, theme, accent, "Export Log (.txt)", filled = false) {
-                dlg.dismiss()
-                onExportLog()
-            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
-            addView(pillButton(ctx, theme, accent, "Done", filled = true) { dlg.dismiss() })
-        }
-        root.addView(foot)
-        root.addView(mutedText(ctx, theme, "\nShellZero v0.1.0 · libghostty-vt 1.1.0 · MIT Open Source by Keyrook (zero account, zero telemetry)."))
+            val footer = footerRow(ctx, theme).apply {
+                addView(pillButton(ctx, theme, accent, ctx.getString(R.string.export_log), filled = false) {
+                    dlg.dismiss()
+                    onExportLog()
+                }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+                addView(pillButton(ctx, theme, accent, ctx.getString(R.string.done), filled = true) {
+                    dlg.dismiss()
+                })
+            }
 
-        dlg = buildDialog(ctx, theme, root)
+            val scrollRef = arrayOfNulls<ScrollView>(1)
+            val sheet = buildSheetFrame(
+                ctx = ctx,
+                theme = theme,
+                title = ctx.getString(R.string.settings_title),
+                showProductMark = true,
+                onClose = { dlg.dismiss() },
+                body = body,
+                footer = footer,
+                outScrollView = scrollRef,
+            )
+            activeScrollView = scrollRef[0]
+            rootHost.removeAllViews()
+            rootHost.addView(sheet)
+            val restoreY = savedScrollY
+            activeScrollView?.post { activeScrollView?.scrollTo(0, restoreY) }
+        }
+
+        renderSettingsInPlace()
+        dlg.setContentView(rootHost)
         dlg.show()
     }
 
-    private fun buildDialog(ctx: Context, theme: TerminalTheme, content: View): AlertDialog {
-        val scroll = ScrollView(ctx).apply {
-            setBackgroundColor(theme.surface)
-            addView(content)
+    // --- Unified Keyrook Sheet Chrome ---
+
+    private fun createKeyrookDialog(ctx: Context): Dialog = Dialog(ctx).apply {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
+        window?.let { w ->
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            w.setGravity(Gravity.BOTTOM)
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
-        return AlertDialog.Builder(ctx)
-            .setView(scroll)
-            .create()
+        val set = activeDialogs.getOrPut(ctx) { Collections.newSetFromMap(WeakHashMap()) }
+        set.add(this)
+        setOnDismissListener { activeDialogs[ctx]?.remove(this) }
     }
 
-    private fun container(ctx: Context, theme: TerminalTheme): LinearLayout =
-        LinearLayout(ctx).apply {
+    private fun buildSheetFrame(
+        ctx: Context,
+        theme: TerminalTheme,
+        title: String,
+        titleColor: Int = theme.fg,
+        showProductMark: Boolean = false,
+        headerTrailing: View? = null,
+        onClose: () -> Unit,
+        body: View,
+        footer: View?,
+        outScrollView: Array<ScrollView?>? = null,
+    ): View {
+        val radiusPx = dp(ctx, KeyrookTokens.RADIUS_CARD_DP).toFloat()
+        val maxBodyH = (ctx.resources.displayMetrics.heightPixels * 0.68f).roundToInt()
+
+        val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(theme.surface)
-            setPadding(dp(ctx, 16), dp(ctx, 16), dp(ctx, 16), dp(ctx, 16))
+            background = GradientDrawable().apply {
+                cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f, 0f, 0f)
+                setColor(theme.surface)
+                setStroke(dp(ctx, 1), theme.border)
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Subtle drag handle
+        val handle = View(ctx).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = dp(ctx, 2).toFloat()
+                setColor(theme.border)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 36), dp(ctx, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(ctx, 8)
+            }
+        }
+        card.addView(handle)
+
+        // Fixed header
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 8), dp(ctx, 8))
+        }
+        if (showProductMark) {
+            header.addView(ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_shellzero_mark_small)
+                layoutParams = LinearLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22)).apply {
+                    marginEnd = dp(ctx, 10)
+                }
+            })
+        }
+        header.addView(TextView(ctx).apply {
+            text = title
+            setTextColor(titleColor)
+            textSize = 17f
+            setTypeface(null, Typeface.BOLD)
+            layoutParams = weight1()
+        })
+        if (headerTrailing != null) {
+            header.addView(headerTrailing.apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginEnd = dp(ctx, 4)
+            })
+        }
+        header.addView(iconButton(
+            ctx = ctx,
+            iconRes = R.drawable.ic_kr_close,
+            tint = theme.muted,
+            contentDesc = ctx.getString(R.string.close_cd),
+            onClick = onClose,
+        ))
+        card.addView(header)
+
+        // Hairline header divider
+        card.addView(View(ctx).apply {
+            setBackgroundColor(theme.border)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1))
+        })
+
+        // Scrollable body respects IME-resized parent constraints AND caps at 68% viewport height
+        // so fixed header & footer actions ALWAYS stay visible above the soft keyboard.
+        val scroll = object : ScrollView(ctx) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val limit = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                    maxBodyH
+                } else {
+                    minOf(MeasureSpec.getSize(heightMeasureSpec), maxBodyH)
+                }
+                val capped = MeasureSpec.makeMeasureSpec(limit.coerceAtLeast(0), MeasureSpec.AT_MOST)
+                super.onMeasure(widthMeasureSpec, capped)
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+            addView(body)
+        }
+        outScrollView?.set(0, scroll)
+        card.addView(scroll)
+
+        // Fixed footer
+        if (footer != null) {
+            card.addView(View(ctx).apply {
+                setBackgroundColor(theme.border)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1))
+            })
+            card.addView(footer)
+        }
+
+        return card
+    }
+
+    private fun footerRow(ctx: Context, theme: TerminalTheme): LinearLayout =
+        LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setBackgroundColor(theme.bar)
+            setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 14))
         }
 
     private fun row(ctx: Context): LinearLayout =
@@ -787,40 +1338,40 @@ object Dialogs {
     private fun weight1(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
-    private fun titleText(ctx: Context, theme: TerminalTheme, t: String): TextView =
+    private fun sectionLabel(ctx: Context, theme: TerminalTheme, t: String): TextView =
+        TextView(ctx).apply {
+            text = t
+            setTextColor(theme.muted)
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(ctx, 12), 0, dp(ctx, 6))
+        }
+
+    private fun bodyText(ctx: Context, theme: TerminalTheme, t: String): TextView =
         TextView(ctx).apply {
             text = t
             setTextColor(theme.fg)
-            textSize = 17f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, 0, 0, dp(ctx, 6))
-        }
-
-    private fun sectionLabel(ctx: Context, theme: TerminalTheme, t: String): TextView =
-        TextView(ctx).apply {
-            text = t.uppercase()
-            setTextColor(theme.muted)
-            textSize = 11f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(ctx, 10), 0, dp(ctx, 4))
+            textSize = 14f
         }
 
     private fun mutedText(ctx: Context, theme: TerminalTheme, t: String): TextView =
         TextView(ctx).apply {
             text = t
             setTextColor(theme.muted)
-            textSize = 12.5f
+            textSize = 14f
         }
 
-    private fun input(ctx: Context, theme: TerminalTheme, hintText: String): EditText =
+    private fun input(ctx: Context, theme: TerminalTheme, hintText: String, ltr: Boolean = false): EditText =
         EditText(ctx).apply {
             hint = hintText
             setHintTextColor(theme.muted)
             setTextColor(theme.fg)
-            textSize = 14f
-            setPadding(dp(ctx, 10), dp(ctx, 9), dp(ctx, 10), dp(ctx, 9))
+            textSize = 15f
+            minimumHeight = dp(ctx, 48)
+            if (ltr) textDirection = View.TEXT_DIRECTION_LTR
+            setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
             background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 8).toFloat()
+                cornerRadius = dp(ctx, KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
                 setColor(theme.bg)
                 setStroke(dp(ctx, 1), theme.border)
             }
@@ -830,12 +1381,46 @@ object Dialogs {
             ).apply { bottomMargin = dp(ctx, 8) }
         }
 
-    private fun cardBg(ctx: Context, theme: TerminalTheme, strokeColor: Int): GradientDrawable =
+    private fun themedSpinnerAdapter(ctx: Context, theme: TerminalTheme, items: List<String>): ArrayAdapter<String> =
+        object : ArrayAdapter<String>(ctx, android.R.layout.simple_spinner_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val tv = super.getView(position, convertView, parent) as TextView
+                tv.setTextColor(theme.fg)
+                tv.textSize = 14f
+                return tv
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val tv = super.getDropDownView(position, convertView, parent) as TextView
+                tv.setTextColor(theme.fg)
+                tv.setBackgroundColor(theme.surface)
+                tv.textSize = 14f
+                tv.setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12))
+                return tv
+            }
+        }
+
+    private fun cardBg(ctx: Context, theme: TerminalTheme, strokeColor: Int, radiusDp: Int): GradientDrawable =
         GradientDrawable().apply {
-            cornerRadius = dp(ctx, 10).toFloat()
+            cornerRadius = dp(ctx, radiusDp).toFloat()
             setColor(theme.bg)
             setStroke(dp(ctx, 1), strokeColor)
         }
+
+    private fun iconButton(
+        ctx: Context,
+        iconRes: Int,
+        tint: Int,
+        contentDesc: String,
+        onClick: () -> Unit,
+    ): ImageView = ImageView(ctx).apply {
+        setImageResource(iconRes)
+        setColorFilter(tint)
+        scaleType = ImageView.ScaleType.CENTER
+        contentDescription = contentDesc
+        layoutParams = LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48))
+        setOnClickListener { onClick() }
+    }
 
     private fun pillButton(
         ctx: Context,
@@ -843,21 +1428,30 @@ object Dialogs {
         accent: Int,
         label: String,
         filled: Boolean,
+        tintedOutline: Boolean = false,
+        compact: Boolean = false,
         onClick: () -> Unit,
     ): TextView = TextView(ctx).apply {
         text = label
-        textSize = 12.5f
+        textSize = 14f
         setTypeface(null, Typeface.BOLD)
         gravity = Gravity.CENTER
-        setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
-        setTextColor(if (filled) Color.WHITE else theme.fg)
+        minHeight = dp(ctx, if (compact) 40 else 48)
+        setPadding(dp(ctx, if (compact) 12 else 16), dp(ctx, 8), dp(ctx, if (compact) 12 else 16), dp(ctx, 8))
+        setTextColor(
+            when {
+                filled -> KeyrookTokens.contrastTextOn(accent)
+                tintedOutline -> accent
+                else -> theme.fg
+            }
+        )
         background = GradientDrawable().apply {
-            cornerRadius = dp(ctx, 8).toFloat()
+            cornerRadius = dp(ctx, KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
             if (filled) {
                 setColor(accent)
             } else {
                 setColor(theme.bg)
-                setStroke(dp(ctx, 1), theme.border)
+                setStroke(dp(ctx, 1), if (tintedOutline) accent else theme.border)
             }
         }
         layoutParams = LinearLayout.LayoutParams(

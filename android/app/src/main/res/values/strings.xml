@@ -5,28 +5,158 @@
     <string name="notif_channel_desc">Keeps live SSH2 and local shell sessions running in the background.</string>
     <string name="notif_title">ShellZero Terminal</string>
     <string name="notif_disconnect">Disconnect All</string>
+
+    <!-- Top bar & navigation -->
+    <string name="ssh_short">SSH</string>
     <string name="ssh_hosts">SSH Hosts</string>
     <string name="snippets">Snippets</string>
     <string name="search">Search</string>
     <string name="settings">Settings</string>
     <string name="new_tab">New Tab</string>
+    <string name="close_tab_cd">Close tab %1$s</string>
+    <string name="new_tab_cd">Open new tab</string>
+    <string name="prev_match_cd">Previous match</string>
+    <string name="next_match_cd">Next match</string>
+    <string name="close_cd">Close</string>
+
+    <!-- New tab & context actions -->
     <string name="local_shell">Local Shell</string>
+    <string name="local_shell_sub">/system/bin/sh</string>
     <string name="playground">Offline Playground</string>
-    <string name="quick_ssh">Quick SSH Connect</string>
-    <string name="ssh_keys">SSH Keys</string>
-    <string name="generate_ed25519">Generate Ed25519 Key</string>
-    <string name="copy_public_key">Copy Public Key</string>
-    <string name="import_key">Import Private Key</string>
-    <string name="trust_host_key">Verify SSH Host Key</string>
-    <string name="trust_and_save">Trust &amp; Save</string>
-    <string name="cancel">Cancel</string>
-    <string name="connect">Connect</string>
-    <string name="save">Save</string>
-    <string name="delete">Delete</string>
-    <string name="run_cmd">Run</string>
-    <string name="paste_cmd">Paste</string>
+    <string name="playground_sub">Multilingual &amp; VT test bench</string>
+    <string name="quick_ssh">SSH Server</string>
+    <string name="quick_ssh_sub">Saved hosts &amp; quick connect</string>
+    <string name="context_open_url">Open URL: %1$s</string>
+    <string name="context_paste_clipboard">Paste Clipboard</string>
+    <string name="context_copy_line">Copy Current Line</string>
+    <string name="copied_line">Copied line</string>
     <string name="export_log">Export Session Log (.txt)</string>
+
+    <!-- Compose bar & quick keys -->
     <string name="ime_mode">IME</string>
     <string name="raw_mode">RAW</string>
+    <string name="ime_mode_toast">IME compose mode (multilingual keyboards &amp; candidates)</string>
+    <string name="raw_mode_toast">RAW key mode (vim, tmux, btop)</string>
+    <string name="compose_bar_cd">Toggle multilingual compose bar</string>
+    <string name="compose_hint">Compose in any language or voice…</string>
+    <string name="send_cmd">Send ↵</string>
     <string name="search_hint">Find in scrollback…</string>
+    <string name="key_left_cd">Left arrow</string>
+    <string name="key_down_cd">Down arrow</string>
+    <string name="key_up_cd">Up arrow</string>
+    <string name="key_right_cd">Right arrow</string>
+    <string name="jump_bottom_cd">Jump to bottom of terminal</string>
+
+    <plurals name="scroll_lines_below">
+        <item quantity="one">%d line</item>
+        <item quantity="other">%d lines</item>
+    </plurals>
+
+    <!-- Common buttons -->
+    <string name="cancel">Cancel</string>
+    <string name="connect">Connect</string>
+    <string name="connect_ssh">Connect SSH</string>
+    <string name="save">Save</string>
+    <string name="done">Done</string>
+    <string name="delete">Delete</string>
+    <string name="run_cmd">Run ↵</string>
+    <string name="paste_cmd">Paste</string>
+
+    <!-- SSH hosts -->
+    <string name="ssh_hosts_empty">No saved servers yet. Add a host below or use Quick Connect.</string>
+    <string name="ssh_keys_count">Keys (%1$d)</string>
+    <string name="ssh_quick_connect_section">Quick Connect / Add Server</string>
+    <string name="ssh_label_hint">Label (optional, e.g. prod-eu)</string>
+    <string name="ssh_target_hint">user@hostname (e.g. ubuntu@10.0.0.5)</string>
+    <string name="ssh_port_hint">Port (22)</string>
+    <string name="ssh_jump_hint">ProxyJump (optional)</string>
+    <string name="ssh_password_hint">Password (optional, never saved)</string>
+    <string name="ssh_auth_password">Password / Interactive Auth</string>
+    <string name="ssh_auth_key_fmt">Key: %1$s (%2$s)</string>
+    <string name="ssh_pin_server">Save server to SSH Hosts (password is never saved)</string>
+    <string name="ssh_enter_target">Enter user@hostname</string>
+    <string name="ssh_password_title">SSH Password</string>
+    <string name="ssh_password_for">Enter password for %1$s. Kept in memory only, never saved.</string>
+    <string name="ssh_password_field_hint">Password</string>
+    <string name="delete_host_title">Remove saved server?</string>
+    <string name="delete_host_msg">Remove %1$s from SSH Hosts? Your remote server is not affected.</string>
+
+    <!-- SSH keys -->
+    <string name="ssh_keys">SSH Keys</string>
+    <string name="ssh_keys_desc">Private keys are encrypted at rest with Android Keystore AES-256-GCM.</string>
+    <string name="ssh_keys_empty">No SSH keys yet. Generate an Ed25519 key or import an OpenSSH PEM private key.</string>
+    <string name="generate_ed25519">Generate Ed25519 Key</string>
+    <string name="copy_public_key">Copy Public Key</string>
+    <string name="copied_public_key">Public key copied. Paste into ~/.ssh/authorized_keys.</string>
+    <string name="import_key">Import Private Key (PEM)</string>
+    <string name="key_name_hint">New key name (e.g. phone-ed25519)</string>
+    <string name="import_key_title">Import OpenSSH Private Key</string>
+    <string name="import_key_name_hint">Key name (e.g. prod-key)</string>
+    <string name="import_key_pem_hint">Paste -----BEGIN OPENSSH PRIVATE KEY-----</string>
+    <string name="encrypt_and_save">Encrypt &amp; Save</string>
+    <string name="invalid_pem_toast">Paste a valid PEM private key</string>
+    <string name="delete_key_title">Delete SSH private key?</string>
+    <string name="delete_key_msg">Permanently delete %1$s from this device? This cannot be undone.</string>
+
+    <!-- Host key verification -->
+    <string name="trust_host_key">Verify SSH Host Key</string>
+    <string name="host_key_changed_title">SSH Host Key Changed</string>
+    <string name="host_key_changed_desc">The server %1$s presented a different host key than previously saved. This may indicate a man-in-the-middle attack or a server reinstall. Verify the new fingerprint before replacing.</string>
+    <string name="host_key_first_desc">First connection to %1$s. Confirm the server fingerprint before trusting.</string>
+    <string name="host_key_details_host">Host: %1$s</string>
+    <string name="host_key_details_saved">Saved key: %1$s</string>
+    <string name="host_key_details_server">Server key (%1$s):</string>
+    <string name="trust_and_save">Trust &amp; Save</string>
+    <string name="replace_saved_key">Replace Saved Key</string>
+
+    <!-- Snippets -->
+    <string name="snippets_filter_hint">Filter snippets…</string>
+    <string name="snippets_empty">No snippets yet. Save frequent commands below to run or paste in one tap.</string>
+    <string name="snippets_no_match">No matching snippets.</string>
+    <string name="snippets_add_section">Add Snippet</string>
+    <string name="snippet_name_hint">Name (e.g. Tail logs)</string>
+    <string name="snippet_cmd_hint">Command (e.g. journalctl -f)</string>
+    <string name="save_snippet">Save Snippet</string>
+    <string name="delete_snippet_title">Delete snippet?</string>
+    <string name="delete_snippet_msg">Remove \"%1$s\" from saved snippets?</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Appearance &amp; Settings</string>
+    <string name="settings_theme_section">Color Theme</string>
+    <string name="settings_accent_section">Accent Color</string>
+    <string name="settings_font_section">Font Size (or pinch-to-zoom)</string>
+    <string name="settings_cursor_section">Cursor Style</string>
+    <string name="cursor_block">Block</string>
+    <string name="cursor_bar">Bar</string>
+    <string name="cursor_underline">Underline</string>
+    <string name="settings_raw_mode">Start new tabs in RAW mode (vim, tmux, btop)</string>
+    <string name="settings_biometric_lock">Require strong biometric unlock for saved SSH keys</string>
+    <string name="settings_osc52">Allow remote terminal to write clipboard (OSC 52)</string>
+    <string name="settings_about_fmt">ShellZero v%1$s · libghostty-vt · MIT Open Source by Keyrook</string>
+    <string name="font_smaller_cd">Decrease font size</string>
+    <string name="font_larger_cd">Increase font size</string>
+
+    <!-- Multiline paste & session status -->
+    <string name="paste_multiline_title">Paste multiline text?</string>
+    <string name="paste_multiline_msg">This shell does not have bracketed paste enabled. Newlines may execute commands immediately.</string>
+    <string name="paste_lines">Paste lines</string>
+    <string name="paste_join_single">Join as 1 line</string>
+    <string name="session_disconnected_draft">Session disconnected — draft preserved</string>
+    <string name="send_failed_draft">Send failed — draft preserved</string>
+    <string name="restore_tab_ended_draft">Previous session ended — check active tab before sending draft</string>
+    <string name="biometric_enroll_required">Enroll a fingerprint or face unlock in Android Settings first.</string>
+    <string name="biometric_unlock_title">Unlock SSH Private Key</string>
+    <string name="biometric_unlock_subtitle">Authenticate to decrypt %1$s</string>
+    <string name="biometric_protect_title">Protect SSH Private Key</string>
+    <string name="biometric_protect_subtitle">Authenticate to encrypt %1$s with Android Keystore</string>
+    <string name="biometric_migrate_title">Protect Saved SSH Keys</string>
+    <string name="biometric_migrate_subtitle">Authenticate to re-encrypt %1$s with strong biometrics</string>
+    <string name="key_generated_toast">Generated %1$s (%2$s)</string>
+    <string name="key_saved_toast">Saved encrypted key %1$s</string>
+    <string name="key_missing_toast">Saved SSH key not found</string>
+    <string name="key_decrypt_failed">Could not unlock SSH key</string>
+    <string name="key_encrypt_failed">Could not encrypt SSH key</string>
+    <string name="key_migrate_done">Protected %1$d saved SSH keys with biometrics</string>
+    <string name="key_migrate_failed">Biometric protection was not completed</string>
+    <string name="core_restarted_toast">Terminal core restarted. Press Enter to reconnect.</string>
 </resources>

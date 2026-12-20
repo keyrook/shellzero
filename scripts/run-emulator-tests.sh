@@ -29,6 +29,13 @@ adb shell input keyevent 66
 sleep 2
 adb exec-out screencap -p > "${OUT_DIR}/02-terminal-commands.png"
 
+# Open Appearance & Settings Keyrook sheet (top-right settings icon) and capture screenshot
+adb shell input tap 1030 165
+sleep 2
+adb exec-out screencap -p > "${OUT_DIR}/03-settings-sheet.png"
+adb shell input keyevent 4
+sleep 1
+
 # Verify debug app stayed alive with no fatal crash
 PID="$(adb shell pidof com.keyrook.shellzero || true)"
 echo "Debug app PID: ${PID}"

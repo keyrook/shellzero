@@ -1,22 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Official SHELLZERO_MARK_COMPACT notification icon (complete with title bar & live dot) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:viewportWidth="100"
+    android:viewportHeight="100">
     <path
-        android:pathData="M4,5 h16 a2,2 0 0,1 2,2 v10 a2,2 0 0,1 -2,2 h-16 a2,2 0 0,1 -2,-2 v-10 a2,2 0 0,1 2,-2 z"
-        android:strokeWidth="1.8"
-        android:strokeColor="#FFFFFF" />
-    <path
-        android:pathData="M7,10 L10.5,12.5 L7,15"
-        android:strokeWidth="2"
+        android:pathData="M20,15 C40,15 60,15 80,15 C86,15 89,18 89,24 C89,42 89,58 89,76 C89,82 86,85 80,85 C60,85 40,85 20,85 C14,85 11,82 11,76 C11,58 11,42 11,24 C11,18 14,15 20,15"
+        android:strokeWidth="9.5"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
-        android:pathData="M12.5,15 L17,15"
-        android:strokeWidth="2"
+        android:pathData="M13,36 L87,36"
+        android:strokeWidth="7.5"
         android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round" />
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M27,48 L45,60 L27,72"
+        android:strokeWidth="9.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M52,71 L73,71"
+        android:strokeWidth="9.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M72,21.4 A4.6,4.6 0 1,0 72,30.6 A4.6,4.6 0 1,0 72,21.4 Z" />
 </vector>

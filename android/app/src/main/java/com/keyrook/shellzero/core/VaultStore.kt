@@ -22,7 +22,7 @@ data class SshHostProfile(
     val user: String,
     val keyId: String = "",
     val proxyJump: String = "",
-    val colorHex: String = "#296FF2",
+    val colorHex: String = "#3465CE",
 )
 
 data class StoredSshKey(
@@ -44,7 +44,7 @@ data class CommandSnippet(
 
 data class AppSettings(
     val themeId: String = "keyrook-night",
-    val accentHex: String = "#296FF2",
+    val accentHex: String = "",
     val fontSizeSp: Float = 12.5f,
     val cursorStyle: String = "block", // block | bar | underline
     val defaultRawMode: Boolean = false,
@@ -144,9 +144,12 @@ class VaultStore(context: Context) {
         val raw = prefs.getString(K_SETTINGS, null) ?: return AppSettings()
         return try {
             val j = JSONObject(raw)
+            val rawTheme = j.optString("themeId", "keyrook-night")
+            val rawAccent = j.optString("accentHex", "")
+            val migratedAccent = if (rawAccent.equals("#296FF2", ignoreCase = true)) "" else rawAccent
             AppSettings(
-                themeId = j.optString("themeId", "keyrook-night"),
-                accentHex = j.optString("accentHex", "#296FF2"),
+                themeId = com.keyrook.shellzero.ui.Themes.canonicalId(rawTheme),
+                accentHex = migratedAccent,
                 fontSizeSp = j.optDouble("fontSizeSp", 12.5).toFloat().coerceIn(8f, 24f),
                 cursorStyle = j.optString("cursorStyle", "block"),
                 defaultRawMode = j.optBoolean("defaultRawMode", false),
@@ -185,7 +188,9 @@ class VaultStore(context: Context) {
                     user = j.optString("user"),
                     keyId = j.optString("keyId", ""),
                     proxyJump = j.optString("proxyJump", ""),
-                    colorHex = j.optString("colorHex", "#296FF2"),
+                    colorHex = j.optString("colorHex", "#3465CE").let {
+                        if (it.equals("#296FF2", ignoreCase = true)) "#3465CE" else it
+                    },
                 )
             }
         } catch (_: Throwable) {

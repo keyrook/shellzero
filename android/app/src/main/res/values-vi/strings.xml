@@ -1,17 +1,150 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ssh_hosts">SSH Hosts</string>
-    <string name="snippets">Lệnh lưu sẵn (Snippets)…</string>
-    <string name="search">Tìm trong lịch sử</string>
-    <string name="settings">Settings</string>
-    <string name="new_tab">New Tab</string>
-    <string name="quick_ssh">Kết nối SSH nhanh…</string>
-    <string name="connect">Connect</string>
-    <string name="cancel">Huỷ</string>
-    <string name="save">Lưu</string>
-    <string name="delete">Delete</string>
-    <string name="run_cmd">Run</string>
-    <string name="paste_cmd">Paste</string>
+    <string name="notif_channel_name">Phiên Terminal đang chạy</string>
+    <string name="notif_channel_desc">Giữ kết nối SSH2 và shell cục bộ hoạt động ổn định dưới nền.</string>
+    <string name="notif_title">ShellZero Terminal</string>
+    <string name="notif_disconnect">Ngắt tất cả</string>
+
+    <string name="ssh_short">SSH</string>
+    <string name="ssh_hosts">Máy chủ SSH</string>
+    <string name="snippets">Lệnh lưu sẵn</string>
+    <string name="search">Tìm kiếm</string>
+    <string name="settings">Cài đặt</string>
+    <string name="new_tab">Tab mới</string>
+    <string name="close_tab_cd">Đóng tab %1$s</string>
+    <string name="new_tab_cd">Mở tab mới</string>
+    <string name="prev_match_cd">Kết quả trước</string>
+    <string name="next_match_cd">Kết quả tiếp</string>
+    <string name="close_cd">Đóng</string>
+
+    <string name="local_shell">Shell cục bộ</string>
+    <string name="local_shell_sub">/system/bin/sh</string>
+    <string name="playground">Playground ngoại tuyến</string>
+    <string name="playground_sub">Kiểm thử đa ngôn ngữ &amp; VT</string>
+    <string name="quick_ssh">Máy chủ SSH</string>
+    <string name="quick_ssh_sub">Danh sách đã lưu &amp; kết nối nhanh</string>
+    <string name="context_open_url">Mở liên kết: %1$s</string>
+    <string name="context_paste_clipboard">Dán từ khay nhớ tạm</string>
+    <string name="context_copy_line">Sao chép dòng hiện tại</string>
+    <string name="copied_line">Đã sao chép dòng</string>
     <string name="export_log">Xuất log phiên (.txt)</string>
-    <string name="search_hint">Find in scrollback…</string>
+
+    <string name="ime_mode">IME</string>
+    <string name="raw_mode">RAW</string>
+    <string name="ime_mode_toast">Chế độ IME (gõ đa ngôn ngữ &amp; gợi ý từ)</string>
+    <string name="raw_mode_toast">Chế độ RAW (vim, tmux, btop)</string>
+    <string name="compose_bar_cd">Bật/tắt khung soạn đa ngôn ngữ</string>
+    <string name="compose_hint">Soạn bằng mọi ngôn ngữ hoặc giọng nói…</string>
+    <string name="send_cmd">Gửi ↵</string>
+    <string name="search_hint">Tìm trong lịch sử…</string>
+    <string name="key_left_cd">Mũi tên trái</string>
+    <string name="key_down_cd">Mũi tên xuống</string>
+    <string name="key_up_cd">Mũi tên lên</string>
+    <string name="key_right_cd">Mũi tên phải</string>
+    <string name="jump_bottom_cd">Cuộn xuống cuối terminal</string>
+
+    <plurals name="scroll_lines_below">
+        <item quantity="other">%d dòng</item>
+    </plurals>
+
+    <string name="cancel">Huỷ</string>
+    <string name="connect">Kết nối</string>
+    <string name="connect_ssh">Kết nối SSH</string>
+    <string name="save">Lưu</string>
+    <string name="done">Xong</string>
+    <string name="delete">Xoá</string>
+    <string name="run_cmd">Chạy ↵</string>
+    <string name="paste_cmd">Dán</string>
+
+    <string name="ssh_hosts_empty">Chưa có máy chủ nào được lưu. Thêm máy chủ bên dưới hoặc kết nối nhanh.</string>
+    <string name="ssh_keys_count">Khoá (%1$d)</string>
+    <string name="ssh_quick_connect_section">Kết nối nhanh / Thêm máy chủ</string>
+    <string name="ssh_label_hint">Tên gợi nhớ (tuỳ chọn, vd: prod-eu)</string>
+    <string name="ssh_target_hint">user@hostname (vd: ubuntu@10.0.0.5)</string>
+    <string name="ssh_port_hint">Cổng (22)</string>
+    <string name="ssh_jump_hint">ProxyJump (tuỳ chọn)</string>
+    <string name="ssh_password_hint">Mật khẩu (tuỳ chọn, không lưu)</string>
+    <string name="ssh_auth_password">Mật khẩu / Xác thực tương tác</string>
+    <string name="ssh_auth_key_fmt">Khoá: %1$s (%2$s)</string>
+    <string name="ssh_pin_server">Lưu vào Máy chủ SSH (không bao giờ lưu mật khẩu)</string>
+    <string name="ssh_enter_target">Nhập user@hostname</string>
+    <string name="ssh_password_title">Mật khẩu SSH</string>
+    <string name="ssh_password_for">Nhập mật khẩu cho %1$s. Chỉ giữ tạm trong RAM, không lưu.</string>
+    <string name="ssh_password_field_hint">Mật khẩu</string>
+    <string name="delete_host_title">Xoá máy chủ đã lưu?</string>
+    <string name="delete_host_msg">Xoá %1$s khỏi danh sách Máy chủ SSH? Máy chủ từ xa không bị ảnh hưởng.</string>
+
+    <string name="ssh_keys">Khoá SSH</string>
+    <string name="ssh_keys_desc">Khoá riêng được mã hoá lưu cục bộ bằng Android Keystore AES-256-GCM.</string>
+    <string name="ssh_keys_empty">Chưa có khoá SSH nào. Tạo khoá Ed25519 hoặc nhập khoá riêng OpenSSH PEM.</string>
+    <string name="generate_ed25519">Tạo khoá Ed25519</string>
+    <string name="copy_public_key">Sao chép khoá công khai</string>
+    <string name="copied_public_key">Đã sao chép khoá công khai. Dán vào ~/.ssh/authorized_keys.</string>
+    <string name="import_key">Nhập khoá riêng (PEM)</string>
+    <string name="key_name_hint">Tên khoá mới (vd: phone-ed25519)</string>
+    <string name="import_key_title">Nhập khoá riêng OpenSSH</string>
+    <string name="import_key_name_hint">Tên khoá (vd: prod-key)</string>
+    <string name="import_key_pem_hint">Dán -----BEGIN OPENSSH PRIVATE KEY-----</string>
+    <string name="encrypt_and_save">Mã hoá &amp; Lưu</string>
+    <string name="invalid_pem_toast">Hãy dán khoá riêng định dạng PEM hợp lệ</string>
+    <string name="delete_key_title">Xoá vĩnh viễn khoá riêng SSH?</string>
+    <string name="delete_key_msg">Xoá %1$s khỏi thiết bị này? Thao tác này không thể hoàn tác.</string>
+
+    <string name="trust_host_key">Xác minh khoá máy chủ SSH</string>
+    <string name="host_key_changed_title">Khoá máy chủ SSH đã thay đổi</string>
+    <string name="host_key_changed_desc">Máy chủ %1$s gửi khoá khác với bản đã lưu trước đó. Đây có thể là tấn công chặn giữa đường (MITM) hoặc máy chủ mới cài lại. Hãy đối chiếu fingerprint trước khi thay thế.</string>
+    <string name="host_key_first_desc">Kết nối lần đầu tới %1$s. Hãy xác nhận fingerprint máy chủ trước khi tin cậy.</string>
+    <string name="host_key_details_host">Máy chủ: %1$s</string>
+    <string name="host_key_details_saved">Khoá đã lưu: %1$s</string>
+    <string name="host_key_details_server">Khoá máy chủ (%1$s):</string>
+    <string name="trust_and_save">Tin cậy &amp; Lưu</string>
+    <string name="replace_saved_key">Thay thế khoá đã lưu</string>
+
+    <string name="snippets_filter_hint">Lọc lệnh lưu sẵn…</string>
+    <string name="snippets_empty">Chưa có lệnh lưu sẵn. Lưu các lệnh hay dùng bên dưới để chạy hoặc dán nhanh.</string>
+    <string name="snippets_no_match">Không tìm thấy lệnh phù hợp.</string>
+    <string name="snippets_add_section">Thêm lệnh lưu sẵn</string>
+    <string name="snippet_name_hint">Tên (vd: Xem log)</string>
+    <string name="snippet_cmd_hint">Lệnh (vd: journalctl -f)</string>
+    <string name="save_snippet">Lưu lệnh</string>
+    <string name="delete_snippet_title">Xoá lệnh lưu sẵn?</string>
+    <string name="delete_snippet_msg">Xoá \"%1$s\" khỏi danh sách lệnh lưu sẵn?</string>
+
+    <string name="settings_title">Giao diện &amp; Cài đặt</string>
+    <string name="settings_theme_section">Bảng màu</string>
+    <string name="settings_accent_section">Màu nhấn</string>
+    <string name="settings_font_section">Cỡ chữ (hoặc chụm hai ngón)</string>
+    <string name="settings_cursor_section">Kiểu con trỏ</string>
+    <string name="cursor_block">Khối</string>
+    <string name="cursor_bar">Thanh dọc</string>
+    <string name="cursor_underline">Gạch dưới</string>
+    <string name="settings_raw_mode">Mở tab mới ở chế độ RAW (vim, tmux, btop)</string>
+    <string name="settings_biometric_lock">Yêu cầu sinh trắc học khi mở khoá SSH đã lưu</string>
+    <string name="settings_osc52">Cho phép terminal từ xa ghi vào khay nhớ tạm (OSC 52)</string>
+    <string name="settings_about_fmt">ShellZero v%1$s · libghostty-vt · Mã nguồn mở MIT bởi Keyrook</string>
+    <string name="font_smaller_cd">Giảm cỡ chữ</string>
+    <string name="font_larger_cd">Tăng cỡ chữ</string>
+
+    <string name="paste_multiline_title">Dán văn bản nhiều dòng?</string>
+    <string name="paste_multiline_msg">Shell hiện tại chưa bật bracketed paste. Ký tự xuống dòng có thể chạy lệnh ngay lập tức.</string>
+    <string name="paste_lines">Dán từng dòng</string>
+    <string name="paste_join_single">Gộp thành 1 dòng</string>
+    <string name="session_disconnected_draft">Phiên đã ngắt kết nối — bản nháp được giữ nguyên</string>
+    <string name="send_failed_draft">Gửi không thành công — bản nháp được giữ nguyên</string>
+    <string name="restore_tab_ended_draft">Phiên trước đã kết thúc — hãy kiểm tra tab hiện tại trước khi gửi</string>
+    <string name="biometric_enroll_required">Hãy thiết lập vân tay hoặc khuôn mặt trong Cài đặt Android trước.</string>
+    <string name="biometric_unlock_title">Mở khoá riêng SSH</string>
+    <string name="biometric_unlock_subtitle">Xác thực để giải mã %1$s</string>
+    <string name="biometric_protect_title">Bảo vệ khoá riêng SSH</string>
+    <string name="biometric_protect_subtitle">Xác thực để mã hoá %1$s bằng Android Keystore</string>
+    <string name="biometric_migrate_title">Bảo vệ khoá SSH đã lưu</string>
+    <string name="biometric_migrate_subtitle">Xác thực để mã hoá lại %1$s bằng sinh trắc học</string>
+    <string name="key_generated_toast">Đã tạo %1$s (%2$s)</string>
+    <string name="key_saved_toast">Đã lưu khoá mã hoá %1$s</string>
+    <string name="key_missing_toast">Không tìm thấy khoá SSH đã lưu</string>
+    <string name="key_decrypt_failed">Không thể mở khoá SSH</string>
+    <string name="key_encrypt_failed">Không thể mã hoá khoá SSH</string>
+    <string name="key_migrate_done">Đã bảo vệ %1$d khoá SSH bằng sinh trắc học</string>
+    <string name="key_migrate_failed">Chưa hoàn tất bật bảo vệ sinh trắc học</string>
+    <string name="core_restarted_toast">Lõi terminal đã khởi động lại. Nhấn Enter để kết nối lại.</string>
 </resources>

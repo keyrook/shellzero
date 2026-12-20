@@ -295,7 +295,7 @@ class AndroidCoreInstrumentedTest {
             assertTrue(ic.setComposingRegion(1, 1))
             ic.setComposingText("xyz", 0)
             assertEquals("w", ic.getTextBeforeCursor(8, 0).toString())
-            assertEquals("xyz", ic.getTextAfterCursor(8, 0).toString())
+            assertEquals("xyz", ic.getTextAfterCursor(Int.MAX_VALUE, 0).toString())
             ic.deleteSurroundingText(0, Int.MAX_VALUE)
             assertEquals("", ic.getTextAfterCursor(8, 0).toString())
             ic.finishComposingText()

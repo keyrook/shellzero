@@ -4,6 +4,7 @@ import com.keyrook.shellzero.core.CompactCell
 import com.keyrook.shellzero.core.CoreEngine
 import com.keyrook.shellzero.core.CoreEvent
 import com.keyrook.shellzero.core.Protocol
+import com.keyrook.shellzero.ui.KeyrookTokens
 import com.keyrook.shellzero.ui.TerminalView
 import com.keyrook.shellzero.ui.Themes
 import org.junit.Assert.assertEquals
@@ -196,5 +197,86 @@ class ProtocolTest {
         assertEquals(1, digitMap.logicalToVisual[1]) // '𝟙' at visual 1 (left of '𝟚'!)
         assertEquals(2, digitMap.logicalToVisual[2]) // '𝟚' at visual 2
         assertEquals(3, digitMap.logicalToVisual[0]) // 'א' at visual 3
+    }
+
+    @Test
+    fun keyrookBrandTokensAndWcagContrastMeetSpec() {
+        val night = Themes.byId("keyrook-night")
+        assertEquals(KeyrookTokens.NEUTRAL_950, night.bg)
+        assertEquals(KeyrookTokens.NEUTRAL_900, night.bar)
+        assertEquals(KeyrookTokens.NEUTRAL_800, night.surface)
+        assertEquals(KeyrookTokens.NEUTRAL_700, night.border)
+        assertEquals(KeyrookTokens.PAPER, night.fg)
+        assertEquals(KeyrookTokens.BLUE_500, night.accent)
+
+        val paper = Themes.byId("keyrook-paper")
+        assertTrue(paper.isLight)
+        assertEquals(KeyrookTokens.PAPER, paper.bg)
+        assertEquals(KeyrookTokens.NEUTRAL_100, paper.bar)
+        assertEquals(KeyrookTokens.NEUTRAL_0, paper.surface)
+        assertEquals(KeyrookTokens.NEUTRAL_200, paper.border)
+        assertEquals(KeyrookTokens.INK, paper.fg)
+        assertEquals(KeyrookTokens.BLUE_600, paper.accent)
+
+        // Legacy theme ID aliases migrate cleanly to extension-aligned canonical IDs
+        assertEquals("tokyo", Themes.byId("tokyo-night").id)
+        assertEquals("catppuccin", Themes.byId("catppuccin-mocha").id)
+        assertEquals("gruvbox", Themes.byId("gruvbox-dark").id)
+        assertEquals("solarized", Themes.byId("solarized-dark").id)
+
+        // Every selectable accent preset & Keyrook role fill achieves >= 4.5:1 WCAG AA contrast
+        val fills = mutableListOf(
+            KeyrookTokens.BLUE_500,
+            KeyrookTokens.BLUE_600,
+            KeyrookTokens.GREEN_500,
+            KeyrookTokens.GREEN_700,
+            KeyrookTokens.YELLOW_500,
+            KeyrookTokens.RED_600,
+            KeyrookTokens.DANGER_FILL,
+            KeyrookTokens.SUCCESS_FILL,
+        )
+        for ((_, hex) in Themes.ACCENTS) {
+            if (hex.isNotEmpty()) {
+                fills.add(Themes.parseHexOr(hex, KeyrookTokens.BLUE_500))
+            }
+        }
+        for (bg in fills) {
+            val fg = KeyrookTokens.contrastTextOn(bg)
+            assertTrue(
+                "Expected >= 4.5:1 contrast on 0x${bg.toUInt().toString(16)}",
+                KeyrookTokens.contrastRatio(fg, bg) >= 4.5
+            )
+        }
+
+        // Terminal cursor ALWAYS holds >= 3.0:1 WCAG 1.4.11 non-text contrast on light & dark themes
+        for (t in listOf(night, paper)) {
+            for ((_, hex) in Themes.ACCENTS) {
+                val cur = Themes.resolveCursor(t, hex)
+                assertTrue(
+                    "Expected >= 3.0:1 cursor contrast for ${t.id} + $hex",
+                    KeyrookTokens.contrastRatio(cur, t.bg) >= 3.0
+                )
+            }
+        }
+
+        // Role text colors hold >= 4.5:1 on both Keyrook Paper (light) and Keyrook Night (dark) surfaces
+        for (roleFg in listOf(
+            KeyrookTokens.actionText(true),
+            KeyrookTokens.dangerText(true),
+            KeyrookTokens.warningText(true),
+            KeyrookTokens.successText(true),
+        )) {
+            assertTrue(KeyrookTokens.contrastRatio(roleFg, paper.bg) >= 4.5)
+            assertTrue(KeyrookTokens.contrastRatio(roleFg, paper.surface) >= 4.5)
+        }
+        for (roleFg in listOf(
+            KeyrookTokens.actionText(false),
+            KeyrookTokens.dangerText(false),
+            KeyrookTokens.warningText(false),
+            KeyrookTokens.successText(false),
+        )) {
+            assertTrue(KeyrookTokens.contrastRatio(roleFg, night.bg) >= 4.5)
+            assertTrue(KeyrookTokens.contrastRatio(roleFg, night.surface) >= 4.5)
+        }
     }
 }

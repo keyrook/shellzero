@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Official SHELLZERO_MARK_COMPACT in 4 crayons for small UI headers -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M20,15 C40,15 60,15 80,15 C86,15 89,18 89,24 C89,42 89,58 89,76 C89,82 86,85 80,85 C60,85 40,85 20,85 C14,85 11,82 11,76 C11,58 11,42 11,24 C11,18 14,15 20,15"
+        android:strokeWidth="9.5"
+        android:strokeColor="#3465CE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M13,36 L87,36"
+        android:strokeWidth="7.5"
+        android:strokeColor="#3465CE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M27,48 L45,60 L27,72"
+        android:strokeWidth="9.6"
+        android:strokeColor="#ECAE1A"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M52,71 L73,71"
+        android:strokeWidth="9.6"
+        android:strokeColor="#DD4839"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#2E9D57"
+        android:pathData="M72,21.4 A4.6,4.6 0 1,0 72,30.6 A4.6,4.6 0 1,0 72,21.4 Z" />
+</vector>

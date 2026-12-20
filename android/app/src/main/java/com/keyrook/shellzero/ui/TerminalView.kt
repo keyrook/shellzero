@@ -68,12 +68,13 @@ class TerminalView @JvmOverloads constructor(
         fun consumeStickyCtrl(): Boolean
         fun consumeStickyAlt(): Boolean
         fun isRawMode(): Boolean
+        fun onScrollbackLinesChanged(linesUp: Int) {}
     }
 
     var callbacks: HostCallbacks? = null
 
     private var theme: TerminalTheme = Themes.ALL.first()
-    private var accentColor: Int = Color.parseColor("#296FF2")
+    private var accentColor: Int = theme.cursor
     private var cursorStyle: String = "block" // block | bar | underline
     private var fontSizeSp: Float = 12.5f
 
@@ -116,8 +117,7 @@ class TerminalView @JvmOverloads constructor(
     }
     private val curlyPath = Path()
     private val rectTmp = RectF()
-    private val scrollPillRect = RectF()
-    private var scrollPillVisible = false
+    private var lastScrollbackLinesUp: Int = 0
 
     private val boldTypeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     private val italicTypeface = Typeface.create(Typeface.MONOSPACE, Typeface.ITALIC)
@@ -154,11 +154,6 @@ class TerminalView @JvmOverloads constructor(
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapUp(e: MotionEvent): Boolean {
-                if (scrollPillVisible && scrollPillRect.contains(e.x, e.y)) {
-                    callbacks?.onScrollBottom()
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    return true
-                }
                 requestFocus()
                 showSoftKeyboard()
                 return true
@@ -224,11 +219,7 @@ class TerminalView @JvmOverloads constructor(
         cursorStyle: String,
     ) {
         this.theme = theme
-        this.accentColor = try {
-            Color.parseColor(accentHex)
-        } catch (_: Throwable) {
-            theme.cursor
-        }
+        this.accentColor = Themes.resolveCursor(theme, accentHex)
         this.cursorStyle = cursorStyle
         if (abs(this.fontSizeSp - fontSizeSp) >= 0.05f) {
             setFontSizeSp(fontSizeSp, showHud = false)
@@ -251,6 +242,16 @@ class TerminalView @JvmOverloads constructor(
     fun updateFrame(newFrame: TerminalFrame) {
         this.frame = newFrame
         cursorBlinkOn = true
+        val sb = newFrame.scrollbar
+        val linesUp = if (!sb.atBottom && sb.total > sb.len) {
+            (sb.total - (sb.offset + sb.len)).coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        } else {
+            0
+        }
+        if (linesUp != lastScrollbackLinesUp) {
+            lastScrollbackLinesUp = linesUp
+            callbacks?.onScrollbackLinesChanged(linesUp)
+        }
         invalidate()
     }
 
@@ -693,29 +694,7 @@ class TerminalView @JvmOverloads constructor(
             drawComposingOverlay(canvas, cursorVisualX, cur.y)
         }
 
-        // 5. Scrollback "Jump to Bottom" pill
-        val sb = f.scrollbar
-        if (!sb.atBottom && sb.total > sb.len) {
-            val linesUp = (sb.total - (sb.offset + sb.len)).coerceAtLeast(1L)
-            val label = "↓ $linesUp lines"
-            val tw = hudTextPaint.measureText(label)
-            val pw = tw + dp(20f)
-            val ph = dp(28f)
-            scrollPillRect.set(width - pw - dp(12f), height - ph - dp(12f), width - dp(12f), height - dp(12f))
-            scrollPillVisible = true
-            pillPaint.color = theme.surface
-            pillBorderPaint.color = accentColor
-            canvas.drawRoundRect(scrollPillRect, dp(14f), dp(14f), pillPaint)
-            canvas.drawRoundRect(scrollPillRect, dp(14f), dp(14f), pillBorderPaint)
-            hudTextPaint.color = theme.fg
-            val fm = hudTextPaint.fontMetrics
-            val ty = scrollPillRect.centerY() - (fm.ascent + fm.descent) * 0.5f
-            canvas.drawText(label, scrollPillRect.left + dp(10f), ty, hudTextPaint)
-        } else {
-            scrollPillVisible = false
-        }
-
-        // 6. Pinch-to-Zoom HUD pill
+        // 5. Pinch-to-Zoom HUD pill (scrollback Jump-to-Bottom is a real 48dp Android overlay button)
         if (zoomHudText.isNotEmpty() && System.currentTimeMillis() < zoomHudUntilMs) {
             val tw = hudTextPaint.measureText(zoomHudText)
             val pw = tw + dp(20f)
@@ -723,8 +702,8 @@ class TerminalView @JvmOverloads constructor(
             rectTmp.set((width - pw) * 0.5f, dp(12f), (width + pw) * 0.5f, dp(12f) + ph)
             pillPaint.color = theme.surface
             pillBorderPaint.color = accentColor
-            canvas.drawRoundRect(rectTmp, dp(14f), dp(14f), pillPaint)
-            canvas.drawRoundRect(rectTmp, dp(14f), dp(14f), pillBorderPaint)
+            canvas.drawRoundRect(rectTmp, dp(KeyrookTokens.RADIUS_CONTROL_DP.toFloat()), dp(KeyrookTokens.RADIUS_CONTROL_DP.toFloat()), pillPaint)
+            canvas.drawRoundRect(rectTmp, dp(KeyrookTokens.RADIUS_CONTROL_DP.toFloat()), dp(KeyrookTokens.RADIUS_CONTROL_DP.toFloat()), pillBorderPaint)
             hudTextPaint.color = theme.fg
             val fm = hudTextPaint.fontMetrics
             val ty = rectTmp.centerY() - (fm.ascent + fm.descent) * 0.5f
@@ -884,7 +863,8 @@ class TerminalView @JvmOverloads constructor(
         override fun getTextAfterCursor(length: Int, flags: Int): CharSequence {
             if (length <= 0 || composingText.isEmpty()) return ""
             val start = composingCursor.coerceIn(0, composingText.length)
-            val end = min(composingText.length, start + length)
+            val safeLen = length.coerceAtMost(composingText.length - start)
+            val end = start + safeLen
             return composingText.substring(start, end)
         }
 
@@ -893,8 +873,10 @@ class TerminalView @JvmOverloads constructor(
         @RequiresApi(Build.VERSION_CODES.S)
         override fun getSurroundingText(beforeLength: Int, afterLength: Int, flags: Int): SurroundingText {
             val cur = composingCursor.coerceIn(0, composingText.length)
-            val start = max(0, cur - max(0, beforeLength))
-            val end = min(composingText.length, cur + max(0, afterLength))
+            val safeBefore = beforeLength.coerceAtLeast(0).coerceAtMost(cur)
+            val safeAfter = afterLength.coerceAtLeast(0).coerceAtMost(composingText.length - cur)
+            val start = cur - safeBefore
+            val end = cur + safeAfter
             val slice = composingText.substring(start, end)
             val relCur = cur - start
             return SurroundingText(slice, relCur, relCur, start)
@@ -1064,14 +1046,22 @@ class TerminalView @JvmOverloads constructor(
                 val midSurrogate = cur > 0 && cur < composingText.length &&
                     Character.isLowSurrogate(composingText[cur]) &&
                     Character.isHighSurrogate(composingText[cur - 1])
-                var delStart = if (midSurrogate && beforeLength > 0) cur - 1 else cur
-                var remBefore = max(0, beforeLength) - (if (midSurrogate && beforeLength > 0) 1 else 0)
+                var delStart = cur
+                var delEnd = cur
+                var remBefore = max(0, beforeLength)
+                var remAfter = max(0, afterLength)
+                if (midSurrogate) {
+                    // Never split an emoji surrogate pair: consume the whole pair once
+                    // and satisfy up to 1 code point from each requested side touching it.
+                    delStart = cur - 1
+                    delEnd = cur + 1
+                    if (remBefore > 0) remBefore--
+                    if (remAfter > 0) remAfter--
+                }
                 while (delStart > 0 && remBefore > 0) {
                     delStart = composingText.offsetByCodePoints(delStart, -1)
                     remBefore--
                 }
-                var delEnd = if (midSurrogate && afterLength > 0) cur + 1 else cur
-                var remAfter = max(0, afterLength) - (if (midSurrogate && afterLength > 0) 1 else 0)
                 while (delEnd < composingText.length && remAfter > 0) {
                     delEnd = composingText.offsetByCodePoints(delEnd, 1)
                     remAfter--

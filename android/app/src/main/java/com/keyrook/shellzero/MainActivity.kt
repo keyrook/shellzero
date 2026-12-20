@@ -1,6 +1,5 @@
 package com.keyrook.shellzero
 
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -9,6 +8,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -16,13 +16,17 @@ import android.os.Bundle
 import android.os.IBinder
 import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -43,6 +47,7 @@ import com.keyrook.shellzero.core.StoredSshKey
 import com.keyrook.shellzero.core.TerminalFrame
 import com.keyrook.shellzero.core.VaultStore
 import com.keyrook.shellzero.ui.Dialogs
+import com.keyrook.shellzero.ui.KeyrookTokens
 import com.keyrook.shellzero.ui.QuickKeysBar
 import com.keyrook.shellzero.ui.TerminalTheme
 import com.keyrook.shellzero.ui.TerminalView
@@ -75,6 +80,9 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private lateinit var composeBar: LinearLayout
     private lateinit var composeInput: EditText
     private lateinit var terminalView: TerminalView
+    private lateinit var scrollBottomPill: LinearLayout
+    private lateinit var scrollBottomIcon: ImageView
+    private lateinit var scrollBottomText: TextView
     private lateinit var quickKeysBar: QuickKeysBar
     private lateinit var topDivider: View
     private lateinit var bottomDivider: View
@@ -84,6 +92,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private val tabs = mutableListOf<TerminalTab>()
     private var activeTabId: String? = null
     private var pendingRestoreTabId: String? = null
+    private var composeSending: Boolean = false
 
     private data class PendingAuthAttempt(
         val profile: SshHostProfile,
@@ -132,7 +141,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     if (hadMissingRestoreTab && composeInput.text?.isNotEmpty() == true) {
                         Toast.makeText(
                             this@MainActivity,
-                            "Previous session ended — check active tab before sending draft",
+                            getString(R.string.restore_tab_ended_draft),
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -143,7 +152,16 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                         svc.engine.resize(t.id, cols, rows, 0, 0)
                     }
                 } else {
+                    val hadMissingRestoreTab = pendingRestoreTabId != null
+                    pendingRestoreTabId = null
                     openLocalTab()
+                    if (hadMissingRestoreTab && composeInput.text?.isNotEmpty() == true) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(R.string.restore_tab_ended_draft),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             } else {
                 activeTab()?.lastFrame?.let { terminalView.updateFrame(it) }
@@ -211,6 +229,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     }
 
     override fun onDestroy() {
+        Dialogs.dismissAllFor(this)
         pendingAuthAttempts.clear()
         service?.onDisconnectAllListener = null
         service?.engine?.removeListener(this)
@@ -239,14 +258,14 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             insets
         }
 
-        // 1. Top Workspace Bar (Multi-tabs + SSH / Snippets / Search / Settings)
+        // 1. Top Workspace Bar (Multi-tabs + pinned New Tab + SSH / Snippets / Search / Settings)
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(6), dp(6))
+            setPadding(dp(8), dp(4), dp(6), dp(4))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(46)
+                dp(52)
             )
         }
 
@@ -261,10 +280,12 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         tabsScroll.addView(tabsRow)
         topBar.addView(tabsScroll)
 
-        topBar.addView(makeActionPill("SSH", accentHighlight = true) { openSshDialog() })
-        topBar.addView(makeActionPill("⌘") { openSnippetsDialog() })
-        topBar.addView(makeActionPill("Find") { toggleSearchBar() })
-        topBar.addView(makeActionPill("⋯") { openSettingsDialog() })
+        // Pinned "+" button stays always visible even when many tabs are open.
+        topBar.addView(makeIconPill(R.drawable.ic_kr_plus, R.string.new_tab_cd) { showNewTabMenu() })
+        topBar.addView(makeActionPill(getString(R.string.ssh_short), accentHighlight = true) { openSshDialog() })
+        topBar.addView(makeIconPill(R.drawable.ic_kr_code, R.string.snippets) { openSnippetsDialog() })
+        topBar.addView(makeIconPill(R.drawable.ic_kr_search, R.string.search) { toggleSearchBar() })
+        topBar.addView(makeIconPill(R.drawable.ic_kr_settings, R.string.settings) { openSettingsDialog() })
 
         rootLayout.addView(topBar)
 
@@ -282,9 +303,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         }
         searchInput = EditText(this).apply {
             hint = getString(R.string.search_hint)
-            textSize = 13.5f
+            textSize = 14f
             isSingleLine = true
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            minimumHeight = dp(44)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -308,17 +330,27 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         }
         searchBar.addView(searchInput)
         searchBar.addView(searchCountTv)
-        searchBar.addView(makeActionPill("↑") { activeTabId?.let { service?.engine?.search(it, "prev") } })
-        searchBar.addView(makeActionPill("↓") { activeTabId?.let { service?.engine?.search(it, "next") } })
-        searchBar.addView(makeActionPill("×") { closeSearchBar() })
+        searchBar.addView(makeIconPill(R.drawable.ic_kr_chevron_up, R.string.prev_match_cd) {
+            activeTabId?.let { service?.engine?.search(it, "prev") }
+        })
+        searchBar.addView(makeIconPill(R.drawable.ic_kr_chevron_down, R.string.next_match_cd) {
+            activeTabId?.let { service?.engine?.search(it, "next") }
+        })
+        searchBar.addView(makeIconPill(R.drawable.ic_kr_close, R.string.close_cd) { closeSearchBar() })
         rootLayout.addView(searchBar)
 
-        // 3. Hardware-Accelerated Skia + HarfBuzz TerminalView
-        terminalView = TerminalView(this).apply {
+        // 3. Hardware-Accelerated Skia + HarfBuzz TerminalView + accessible 48dp Jump-to-Bottom overlay
+        val terminalHost = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
+            )
+        }
+        terminalView = TerminalView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
             callbacks = object : TerminalView.HostCallbacks {
                 override fun onTerminalResize(cols: Int, rows: Int, cellW: Int, cellH: Int) {
@@ -367,18 +399,55 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 override fun consumeStickyCtrl(): Boolean = quickKeysBar.consumeCtrl()
                 override fun consumeStickyAlt(): Boolean = quickKeysBar.consumeAlt()
                 override fun isRawMode(): Boolean = activeTab()?.rawMode == true
+                override fun onScrollbackLinesChanged(linesUp: Int) {
+                    if (linesUp > 0) {
+                        scrollBottomText.text = resources.getQuantityString(R.plurals.scroll_lines_below, linesUp, linesUp)
+                        scrollBottomPill.visibility = View.VISIBLE
+                    } else {
+                        scrollBottomPill.visibility = View.GONE
+                    }
+                }
             }
         }
-        rootLayout.addView(terminalView)
+        scrollBottomIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kr_chevron_down)
+            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(6) }
+        }
+        scrollBottomText = TextView(this).apply {
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+        }
+        scrollBottomPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            minimumHeight = dp(48)
+            contentDescription = getString(R.string.jump_bottom_cd)
+            setPadding(dp(12), dp(8), dp(14), dp(8))
+            addView(scrollBottomIcon)
+            addView(scrollBottomText)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply {
+                marginEnd = dp(12)
+                bottomMargin = dp(12)
+            }
+            setOnClickListener {
+                activeTabId?.let { service?.engine?.scroll(it, "bottom", 0) }
+            }
+        }
+        terminalHost.addView(terminalView)
+        terminalHost.addView(scrollBottomPill)
+        rootLayout.addView(terminalHost)
 
         bottomDivider = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
         }
         rootLayout.addView(bottomDivider)
 
-        // 3b. Native Global Multilingual Compose Bar (hidden until toggled via ✍).
-        // Unlocks 100% native OS IME editing, CJK/Hangul/Indic/Arabic/European candidate pickers,
-        // voice dictation, and mid-sentence cursor editing for long CLI / AI prompts.
+        // 3b. Native Global Multilingual Compose Bar (hidden until toggled via QuickKeys edit icon).
         composeBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -386,17 +455,18 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
         composeInput = EditText(this).apply {
-            hint = "Compose in any language or voice…"
-            textSize = 13.5f
+            hint = getString(R.string.compose_hint)
+            textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 3
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            minimumHeight = dp(44)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         composeBar.addView(composeInput)
-        composeBar.addView(makeActionPill("Paste") { sendComposedText(execute = false) })
-        composeBar.addView(makeActionPill("Send ↵", accentHighlight = true) { sendComposedText(execute = true) })
-        composeBar.addView(makeActionPill("×") { closeComposeBar() })
+        composeBar.addView(makeActionPill(getString(R.string.paste_cmd)) { sendComposedText(execute = false) })
+        composeBar.addView(makeActionPill(getString(R.string.send_cmd), accentHighlight = true) { sendComposedText(execute = true) })
+        composeBar.addView(makeIconPill(R.drawable.ic_kr_close, R.string.close_cd) { closeComposeBar() })
         rootLayout.addView(composeBar)
 
         // 4. 1-Hand Quick Keys Bar
@@ -419,7 +489,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 terminalView.restartInputForModeChange()
                 Toast.makeText(
                     this,
-                    if (t.rawMode) "RAW mode (vim / tmux / btop)" else "IME Compose mode (Global CJK / Hangul / RTL / Accents)",
+                    getString(if (t.rawMode) R.string.raw_mode_toast else R.string.ime_mode_toast),
                     Toast.LENGTH_SHORT
                 ).show()
             },
@@ -442,104 +512,113 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private fun makeActionPill(label: String, accentHighlight: Boolean = false, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
-            textSize = 12f
+            textSize = 13f
             includeFontPadding = false
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(dp(9), 0, dp(9), 0)
+            minWidth = dp(44)
+            setPadding(dp(12), 0, dp(12), 0)
             tag = if (accentHighlight) "action_accent" else "action_pill"
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(32)
+                dp(40)
             ).apply { marginStart = dp(4) }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeIconPill(iconRes: Int, contentDescRes: Int, onClick: () -> Unit): ImageView {
+        return ImageView(this).apply {
+            setImageResource(iconRes)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = getString(contentDescRes)
+            tag = "action_icon"
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(4) }
             setOnClickListener { onClick() }
         }
     }
 
     private fun rebuildTabsUi() {
         tabsRow.removeAllViews()
-        val accent = parseColor(settings.accentHex, theme.cursor)
+        val accent = Themes.resolveAccent(theme, settings.accentHex)
+        val radiusPx = dp(KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
 
         for (t in tabs) {
             val active = t.id == activeTabId
             val pill = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(4), dp(6), dp(4))
+                setPadding(dp(10), 0, if (tabs.size > 1) dp(2) else dp(10), 0)
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(8).toFloat()
+                    cornerRadius = radiusPx
                     setColor(if (active) theme.bg else Color.TRANSPARENT)
                     setStroke(dp(1), if (active) accent else theme.border)
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    dp(32)
-                ).apply { marginEnd = dp(5) }
+                    dp(40)
+                ).apply { marginEnd = dp(6) }
                 setOnClickListener { selectTab(t.id) }
             }
 
             val dot = View(this).apply {
                 val dotColor = when {
-                    !t.connected -> Color.parseColor("#DD4839")
-                    t.kind == "ssh" -> Color.parseColor("#2E9D57")
+                    !t.connected -> KeyrookTokens.RED_500
+                    t.kind == "ssh" -> KeyrookTokens.GREEN_500
                     else -> accent
                 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(dotColor)
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) }
+                layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(7) }
             }
             val title = TextView(this).apply {
-                text = t.label.take(18)
-                textSize = 12.5f
-                typeface = Typeface.MONOSPACE
-                setTextColor(if (active) theme.fg else theme.muted)
-            }
-            val close = TextView(this).apply {
-                text = " ×"
+                text = t.label
                 textSize = 14f
-                setTextColor(theme.muted)
-                setPadding(dp(4), 0, dp(2), 0)
-                setOnClickListener { closeTab(t.id) }
+                setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                maxWidth = dp(136)
+                if (t.kind == "ssh") textDirection = View.TEXT_DIRECTION_LTR
+                setTextColor(if (active) theme.fg else theme.muted)
             }
             pill.addView(dot)
             pill.addView(title)
-            if (tabs.size > 1) pill.addView(close)
+            if (tabs.size > 1) {
+                val close = ImageView(this).apply {
+                    setImageResource(R.drawable.ic_kr_close)
+                    setColorFilter(theme.muted)
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    contentDescription = getString(R.string.close_tab_cd, t.label)
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(40))
+                    setOnClickListener { closeTab(t.id) }
+                }
+                pill.addView(close)
+            }
             tabsRow.addView(pill)
         }
-
-        // "+" new tab button
-        val plus = TextView(this).apply {
-            text = "+"
-            textSize = 16f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(theme.fg)
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(theme.bg)
-                setStroke(dp(1), theme.border)
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(4) }
-            setOnClickListener { showNewTabMenu() }
-        }
-        tabsRow.addView(plus)
     }
 
     private fun showNewTabMenu() {
-        val items = arrayOf("Local Shell (/system/bin/sh)", "SSH Server…", "Offline Multilingual Playground")
-        AlertDialog.Builder(this)
-            .setTitle("New Terminal Tab")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> openLocalTab()
-                    1 -> openSshDialog()
-                    2 -> openPlaygroundTab()
-                }
+        Dialogs.showActionSheet(
+            ctx = this,
+            theme = theme,
+            title = getString(R.string.new_tab),
+            showProductMark = true,
+            items = listOf(
+                Dialogs.ActionSheetItem("local", getString(R.string.local_shell), getString(R.string.local_shell_sub)),
+                Dialogs.ActionSheetItem("ssh", getString(R.string.quick_ssh), getString(R.string.quick_ssh_sub), R.drawable.ic_kr_key),
+                Dialogs.ActionSheetItem("playground", getString(R.string.playground), getString(R.string.playground_sub), R.drawable.ic_kr_code),
+            ),
+        ) { id ->
+            when (id) {
+                "local" -> openLocalTab()
+                "ssh" -> openSshDialog()
+                "playground" -> openPlaygroundTab()
             }
-            .show()
+        }
     }
 
     private fun openLocalTab() {
@@ -601,20 +680,21 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
         val key = vault.loadKeys().firstOrNull { it.id == profile.keyId }
         if (key == null) {
-            Toast.makeText(this, "Selected SSH key was not found in vault", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.key_missing_toast), Toast.LENGTH_LONG).show()
             return
         }
 
         val requireBio = key.bioProtected || settings.biometricKeyLock
         if (requireBio) {
-            decryptKeyWithBiometric(key, "Unlock SSH key for ${profile.label}") { pem ->
+            decryptKeyWithBiometric(key, getString(R.string.biometric_unlock_subtitle, profile.label)) { pem ->
                 launchWithPem(pem)
             }
         } else {
             val pem = try {
                 vault.decryptSecret(key.encryptedPrivatePem)
             } catch (t: Throwable) {
-                Toast.makeText(this, "Key decryption failed: ${t.message}", Toast.LENGTH_LONG).show()
+                Log.w("ShellZero", "Key decryption failed", t)
+                Toast.makeText(this, getString(R.string.key_decrypt_failed), Toast.LENGTH_LONG).show()
                 return
             }
             launchWithPem(pem)
@@ -634,18 +714,15 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     ) {
         // Fail closed: never bypass biometric authentication if unavailable.
         if (!canUseStrongBiometric()) {
-            Toast.makeText(
-                this,
-                "Biometric lock is enabled, but strong biometric authentication is unavailable on this device.",
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(this, getString(R.string.biometric_enroll_required), Toast.LENGTH_LONG).show()
             return
         }
 
         val cipher = try {
             vault.createDecryptCipher(key.encryptedPrivatePem, requireBiometric = key.bioProtected)
         } catch (t: Throwable) {
-            Toast.makeText(this, "Keystore key unavailable (biometrics may have changed): ${t.message}", Toast.LENGTH_LONG).show()
+            Log.w("ShellZero", "Biometric cipher unavailable", t)
+            Toast.makeText(this, getString(R.string.key_decrypt_failed), Toast.LENGTH_LONG).show()
             return
         }
 
@@ -659,7 +736,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                         val pem = vault.decryptSecretWithCipher(key.encryptedPrivatePem, authCipher)
                         onDecrypted(pem)
                     } catch (t: Throwable) {
-                        Toast.makeText(this@MainActivity, "Key decryption failed: ${t.message}", Toast.LENGTH_LONG).show()
+                        Log.w("ShellZero", "Biometric decrypt failed", t)
+                        Toast.makeText(this@MainActivity, getString(R.string.key_decrypt_failed), Toast.LENGTH_LONG).show()
                     }
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -668,10 +746,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("ShellZero SSH Vault")
+            .setTitle(getString(R.string.biometric_unlock_title))
             .setSubtitle(subtitle)
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-            .setNegativeButtonText("Cancel")
+            .setNegativeButtonText(getString(R.string.cancel))
             .build()
         prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
     }
@@ -705,19 +783,21 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             try {
                 storeWith(vault.encryptSecret(privatePem), false)
             } catch (t: Throwable) {
-                Toast.makeText(this, "Failed to encrypt key: ${t.message}", Toast.LENGTH_LONG).show()
+                Log.w("ShellZero", "Encrypt key failed", t)
+                Toast.makeText(this, getString(R.string.key_encrypt_failed), Toast.LENGTH_LONG).show()
             }
             return
         }
 
         if (!canUseStrongBiometric()) {
-            Toast.makeText(this, "Strong biometric authentication is required to save keys while Biometric Lock is enabled.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.biometric_enroll_required), Toast.LENGTH_LONG).show()
             return
         }
         val cipher = try {
             vault.createEncryptCipher(requireBiometric = true)
         } catch (t: Throwable) {
-            Toast.makeText(this, "Keystore biometric key initialization failed: ${t.message}", Toast.LENGTH_LONG).show()
+            Log.w("ShellZero", "Biometric keystore init failed", t)
+            Toast.makeText(this, getString(R.string.key_encrypt_failed), Toast.LENGTH_LONG).show()
             return
         }
         val prompt = BiometricPrompt(
@@ -730,7 +810,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                         val blob = vault.encryptSecretWithCipher(privatePem, authCipher)
                         storeWith(blob, true)
                     } catch (t: Throwable) {
-                        Toast.makeText(this@MainActivity, "Failed to seal key: ${t.message}", Toast.LENGTH_LONG).show()
+                        Log.w("ShellZero", "Seal key failed", t)
+                        Toast.makeText(this@MainActivity, getString(R.string.key_encrypt_failed), Toast.LENGTH_LONG).show()
                     }
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -739,10 +820,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Protect SSH Key")
-            .setSubtitle("Authenticate to seal '$name' in Android Keystore")
+            .setTitle(getString(R.string.biometric_protect_title))
+            .setSubtitle(getString(R.string.biometric_protect_subtitle, name))
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-            .setNegativeButtonText("Cancel")
+            .setNegativeButtonText(getString(R.string.cancel))
             .build()
         prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
     }
@@ -760,7 +841,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 vault.saveKeys(allKeys)
                 Toast.makeText(
                     this,
-                    "Sealed ${toMigrateIndices.size} existing SSH key(s) under Keystore Biometric Lock.",
+                    getString(R.string.key_migrate_done, toMigrateIndices.size),
                     Toast.LENGTH_SHORT
                 ).show()
                 onResult(true)
@@ -771,14 +852,16 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             val plainPem = try {
                 vault.decryptSecret(key.encryptedPrivatePem)
             } catch (t: Throwable) {
-                Toast.makeText(this, "Could not migrate key '${key.name}': ${t.message}", Toast.LENGTH_LONG).show()
+                Log.w("ShellZero", "Migrate key decrypt failed", t)
+                Toast.makeText(this, getString(R.string.key_migrate_failed), Toast.LENGTH_LONG).show()
                 onResult(false)
                 return
             }
             val cipher = try {
                 vault.createEncryptCipher(requireBiometric = true)
             } catch (t: Throwable) {
-                Toast.makeText(this, "Biometric Keystore unavailable: ${t.message}", Toast.LENGTH_LONG).show()
+                Log.w("ShellZero", "Migrate key cipher init failed", t)
+                Toast.makeText(this, getString(R.string.key_migrate_failed), Toast.LENGTH_LONG).show()
                 onResult(false)
                 return
             }
@@ -793,22 +876,23 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                             allKeys[idx] = key.copy(encryptedPrivatePem = newBlob, bioProtected = true)
                             migrateNext(pos + 1)
                         } catch (t: Throwable) {
-                            Toast.makeText(this@MainActivity, "Failed to re-seal '${key.name}': ${t.message}", Toast.LENGTH_LONG).show()
+                            Log.w("ShellZero", "Migrate key re-seal failed", t)
+                            Toast.makeText(this@MainActivity, getString(R.string.key_migrate_failed), Toast.LENGTH_LONG).show()
                             onResult(false)
                         }
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                        Toast.makeText(this@MainActivity, "Biometric migration cancelled: $errString", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, errString, Toast.LENGTH_SHORT).show()
                         onResult(false)
                     }
                 }
             )
             val info = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Enable Biometric Key Lock")
-                .setSubtitle("Re-seal '${key.name}' (${pos + 1}/${toMigrateIndices.size}) in Android Keystore")
+                .setTitle(getString(R.string.biometric_migrate_title))
+                .setSubtitle(getString(R.string.biometric_migrate_subtitle, "${key.name} (${pos + 1}/${toMigrateIndices.size})"))
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .setNegativeButtonText("Cancel")
+                .setNegativeButtonText(getString(R.string.cancel))
                 .build()
             prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
         }
@@ -897,7 +981,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     publicKey = "",
                     privatePem = pem,
                 ) {
-                    Toast.makeText(this, "Encrypted and saved to Android Keystore", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.key_saved_toast, name), Toast.LENGTH_SHORT).show()
                     openKeysDialog()
                 }
             }
@@ -932,11 +1016,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 if (!enable) {
                     onResult(true)
                 } else if (!canUseStrongBiometric()) {
-                    Toast.makeText(
-                        this,
-                        "Enroll a strong biometric (fingerprint or face) in Android Settings first.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(this, getString(R.string.biometric_enroll_required), Toast.LENGTH_LONG).show()
                     onResult(false)
                 } else {
                     migrateUnprotectedKeysToBiometric(onResult)
@@ -992,12 +1072,13 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     }
 
     private fun sendComposedText(execute: Boolean) {
+        if (composeSending) return
         val raw = composeInput.text?.toString().orEmpty()
         if (raw.isEmpty()) return
         val tab = activeTab()
         val engine = service?.engine
         if (tab == null || !tab.connected || engine == null) {
-            Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.session_disconnected_draft), Toast.LENGTH_SHORT).show()
             return
         }
         val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFC)
@@ -1007,23 +1088,22 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         val dispatchDraft: (String) -> Unit = { payload ->
             val currentEngine = service?.engine
             if (!tab.connected || currentEngine == null) {
-                Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.session_disconnected_draft), Toast.LENGTH_SHORT).show()
             } else {
+                composeSending = true
                 currentEngine.sendInputText(tab.id, payload) { ok ->
+                    composeSending = false
                     if (ok) {
                         if (composeInput.text?.toString() == raw) {
                             composeInput.setText("")
                         }
                     } else {
-                        Toast.makeText(this, "Send failed — draft preserved", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, getString(R.string.send_failed_draft), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
         }
         if (bp) {
-            // Always wrap with bracketed paste when supported so tabs & newlines are
-            // delivered literally without Readline completion or premature execution.
-            // Strip any nested end-of-paste markers iteratively so nothing can break out.
             var safe = normalized
             while (safe.contains("\u001b[201~")) {
                 safe = safe.replace("\u001b[201~", "")
@@ -1034,17 +1114,17 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             return
         }
         if (!execute && normalized.contains('\n')) {
-            AlertDialog.Builder(this)
-                .setTitle("Paste multiline text?")
-                .setMessage("This shell does not have bracketed paste enabled. Newlines may execute commands immediately.")
-                .setPositiveButton("Paste lines") { _, _ ->
-                    dispatchDraft(normalized.replace("\n", "\r"))
-                }
-                .setNeutralButton("Join as 1 line") { _, _ ->
-                    dispatchDraft(normalized.replace('\n', ' '))
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
+            Dialogs.showConfirmDialog(
+                ctx = this,
+                theme = theme,
+                accentHex = settings.accentHex,
+                title = getString(R.string.paste_multiline_title),
+                message = getString(R.string.paste_multiline_msg),
+                confirmLabel = getString(R.string.paste_lines),
+                neutralLabel = getString(R.string.paste_join_single),
+                onNeutral = { dispatchDraft(normalized.replace('\n', ' ')) },
+                onConfirm = { dispatchDraft(normalized.replace("\n", "\r")) },
+            )
             return
         }
         val body = normalized.replace("\n", "\r")
@@ -1053,29 +1133,33 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     }
 
     private fun showTerminalContextMenu(rowText: String, detectedUrl: String?) {
-        val options = mutableListOf("Paste Clipboard", "Copy Current Line", "Export Session Log (.txt)")
+        val items = mutableListOf(
+            Dialogs.ActionSheetItem("paste", getString(R.string.context_paste_clipboard)),
+            Dialogs.ActionSheetItem("copy_line", getString(R.string.context_copy_line), rowText.trim().take(64).ifEmpty { null }),
+            Dialogs.ActionSheetItem("export_log", getString(R.string.export_log)),
+        )
         if (detectedUrl != null) {
-            options.add(0, "Open URL: ${detectedUrl.take(42)}")
+            items.add(0, Dialogs.ActionSheetItem("open_url", getString(R.string.context_open_url, detectedUrl.take(42)), detectedUrl))
         }
-        AlertDialog.Builder(this)
-            .setItems(options.toTypedArray()) { _, idx ->
-                val chosen = options[idx]
-                when {
-                    chosen.startsWith("Open URL:") && detectedUrl != null -> {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(detectedUrl)))
-                    }
-                    chosen == "Paste Clipboard" -> pasteFromClipboard()
-                    chosen == "Copy Current Line" -> {
-                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("ShellZero", rowText))
-                        Toast.makeText(this, "Copied line", Toast.LENGTH_SHORT).show()
-                    }
-                    chosen.startsWith("Export Session") -> {
-                        activeTabId?.let { service?.engine?.exportLog(it) }
-                    }
+        Dialogs.showActionSheet(
+            ctx = this,
+            theme = theme,
+            title = getString(R.string.app_name),
+            items = items,
+        ) { id ->
+            when (id) {
+                "open_url" -> if (detectedUrl != null) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(detectedUrl)))
                 }
+                "paste" -> pasteFromClipboard()
+                "copy_line" -> {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("ShellZero", rowText))
+                    Toast.makeText(this, getString(R.string.copied_line), Toast.LENGTH_SHORT).show()
+                }
+                "export_log" -> activeTabId?.let { service?.engine?.exportLog(it) }
             }
-            .show()
+        }
     }
 
     private fun pasteFromClipboard() {
@@ -1084,16 +1168,28 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         if (txt.isEmpty()) return
         val tab = activeTab() ?: return
         val bp = tab.lastFrame?.modes?.bracketedPaste == true
-        val payload = if (bp) "\u001b[200~$txt\u001b[201~" else txt
+        val payload = if (bp) {
+            var safe = txt
+            while (safe.contains("\u001b[201~")) {
+                safe = safe.replace("\u001b[201~", "")
+            }
+            "\u001b[200~$safe\u001b[201~"
+        } else {
+            txt
+        }
         service?.engine?.sendInputText(tab.id, payload)
     }
 
     private fun applyThemeEverywhere() {
-        val accent = parseColor(settings.accentHex, theme.cursor)
+        val accent = Themes.resolveAccent(theme, settings.accentHex)
+        val accentFg = KeyrookTokens.contrastTextOn(accent)
+        val controlRadius = dp(KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
+
+        window.setBackgroundDrawable(ColorDrawable(theme.bg))
         rootLayout.setBackgroundColor(theme.bg)
-        topBar.setBackgroundColor(theme.surface)
-        searchBar.setBackgroundColor(theme.surface)
-        composeBar.setBackgroundColor(theme.surface)
+        topBar.setBackgroundColor(theme.bar)
+        searchBar.setBackgroundColor(theme.bar)
+        composeBar.setBackgroundColor(theme.bar)
         topDivider.setBackgroundColor(theme.border)
         bottomDivider.setBackgroundColor(theme.border)
 
@@ -1101,26 +1197,38 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             et.setTextColor(theme.fg)
             et.setHintTextColor(theme.muted)
             et.background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
+                cornerRadius = controlRadius
                 setColor(theme.bg)
                 setStroke(dp(1), theme.border)
             }
         }
         searchCountTv.setTextColor(theme.muted)
 
-        // Style action pills in topBar, searchBar & composeBar
+        // Style action pills & Keyrook vector icon pills across topBar, searchBar & composeBar
         for (bar in listOf(topBar, searchBar, composeBar)) {
             for (i in 0 until bar.childCount) {
-                val v = bar.getChildAt(i) as? TextView ?: continue
-                if (v.tag == "action_accent" || v.tag == "action_pill") {
-                    val isAcc = v.tag == "action_accent"
-                    v.setTextColor(if (isAcc) Color.WHITE else theme.fg)
-                    v.background = GradientDrawable().apply {
-                        cornerRadius = dp(8).toFloat()
-                        if (isAcc) {
-                            setColor(accent)
-                        } else {
-                            setColor(theme.bg)
+                val child = bar.getChildAt(i)
+                when (child.tag) {
+                    "action_accent", "action_pill" -> {
+                        val tv = child as? TextView ?: continue
+                        val isAcc = child.tag == "action_accent"
+                        tv.setTextColor(if (isAcc) accentFg else theme.fg)
+                        tv.background = GradientDrawable().apply {
+                            cornerRadius = controlRadius
+                            if (isAcc) {
+                                setColor(accent)
+                            } else {
+                                setColor(theme.surface)
+                                setStroke(dp(1), theme.border)
+                            }
+                        }
+                    }
+                    "action_icon" -> {
+                        val iv = child as? ImageView ?: continue
+                        iv.setColorFilter(theme.fg)
+                        iv.background = GradientDrawable().apply {
+                            cornerRadius = controlRadius
+                            setColor(theme.surface)
                             setStroke(dp(1), theme.border)
                         }
                     }
@@ -1128,14 +1236,24 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             }
         }
 
+        // Style accessible 48dp Jump-to-Bottom overlay pill with >= 3:1 WCAG non-text contrast
+        val scrollRoleColor = KeyrookTokens.actionText(theme.isLight)
+        scrollBottomPill.background = GradientDrawable().apply {
+            cornerRadius = controlRadius
+            setColor(theme.surface)
+            setStroke(dp(1), scrollRoleColor)
+        }
+        scrollBottomIcon.setColorFilter(scrollRoleColor)
+        scrollBottomText.setTextColor(theme.fg)
+
         terminalView.applyStyle(theme, settings.accentHex, settings.fontSizeSp, settings.cursorStyle)
         quickKeysBar.applyTheme(theme, settings.accentHex)
         rebuildTabsUi()
 
         @Suppress("DEPRECATION")
-        window.statusBarColor = theme.surface
+        window.statusBarColor = theme.bar
         @Suppress("DEPRECATION")
-        window.navigationBarColor = theme.surface
+        window.navigationBarColor = theme.bar
         val ic = WindowCompat.getInsetsController(window, window.decorView)
         ic.isAppearanceLightStatusBars = theme.isLight
         ic.isAppearanceLightNavigationBars = theme.isLight
@@ -1183,7 +1301,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     t.connected = false
                 }
                 rebuildTabsUi()
-                Toast.makeText(this, "Terminal engine restarted: ${event.reason}. Press Enter to reconnect.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.core_restarted_toast), Toast.LENGTH_LONG).show()
             }
             is CoreEvent.Error -> {
                 if (event.sessionId.isNotEmpty()) {
@@ -1251,7 +1369,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 ) {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("SSH Public Key", k.publicKey))
-                    Toast.makeText(this, "Generated Ed25519 key & copied public key!", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, getString(R.string.key_generated_toast, name, k.keyType), Toast.LENGTH_LONG).show()
                     openKeysDialog()
                 }
             }
