@@ -83,6 +83,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private var serviceBound = false
     private val tabs = mutableListOf<TerminalTab>()
     private var activeTabId: String? = null
+    private var pendingRestoreTabId: String? = null
 
     private data class PendingAuthAttempt(
         val profile: SshHostProfile,
@@ -124,7 +125,17 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                             )
                         )
                     }
-                    selectTab(tabs.first().id)
+                    val restoredId = pendingRestoreTabId?.takeIf { id -> tabs.any { it.id == id } }
+                    val hadMissingRestoreTab = pendingRestoreTabId != null && restoredId == null
+                    pendingRestoreTabId = null
+                    selectTab(restoredId ?: tabs.first().id)
+                    if (hadMissingRestoreTab && composeInput.text?.isNotEmpty() == true) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Previous session ended — check active tab before sending draft",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     // Request fresh frames from the surviving service sessions.
                     val cols = terminalView.currentCols()
                     val rows = terminalView.currentRows()
@@ -158,6 +169,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         applyThemeEverywhere()
 
         if (savedInstanceState != null) {
+            pendingRestoreTabId = savedInstanceState.getString(STATE_ACTIVE_TAB_ID)
             val draft = savedInstanceState.getString(STATE_COMPOSE_DRAFT).orEmpty()
             if (draft.isNotEmpty()) {
                 composeInput.setText(draft)
@@ -168,6 +180,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             if (savedInstanceState.getBoolean(STATE_COMPOSE_OPEN, false)) {
                 composeBar.visibility = View.VISIBLE
                 quickKeysBar.setComposeOpenState(true)
+                composeInput.requestFocus()
             }
         }
 
@@ -181,6 +194,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        activeTabId?.let { outState.putString(STATE_ACTIVE_TAB_ID, it) }
         if (::composeBar.isInitialized && ::composeInput.isInitialized) {
             outState.putBoolean(STATE_COMPOSE_OPEN, composeBar.visibility == View.VISIBLE)
             outState.putString(STATE_COMPOSE_DRAFT, composeInput.text?.toString().orEmpty())
@@ -988,15 +1002,35 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         }
         val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFC)
             .replace("\r\n", "\n")
+            .replace("\r", "\n")
         val bp = tab.lastFrame?.modes?.bracketedPaste == true
+        val dispatchDraft: (String) -> Unit = { payload ->
+            val currentEngine = service?.engine
+            if (!tab.connected || currentEngine == null) {
+                Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
+            } else {
+                currentEngine.sendInputText(tab.id, payload) { ok ->
+                    if (ok) {
+                        if (composeInput.text?.toString() == raw) {
+                            composeInput.setText("")
+                        }
+                    } else {
+                        Toast.makeText(this, "Send failed — draft preserved", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
         if (bp) {
             // Always wrap with bracketed paste when supported so tabs & newlines are
             // delivered literally without Readline completion or premature execution.
-            val safe = normalized.replace("\u001b[201~", "")
+            // Strip any nested end-of-paste markers iteratively so nothing can break out.
+            var safe = normalized
+            while (safe.contains("\u001b[201~")) {
+                safe = safe.replace("\u001b[201~", "")
+            }
             val wrapped = "\u001b[200~$safe\u001b[201~"
             val payload = if (execute) "$wrapped\r" else wrapped
-            engine.sendInputText(tab.id, payload)
-            composeInput.setText("")
+            dispatchDraft(payload)
             return
         }
         if (!execute && normalized.contains('\n')) {
@@ -1004,22 +1038,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 .setTitle("Paste multiline text?")
                 .setMessage("This shell does not have bracketed paste enabled. Newlines may execute commands immediately.")
                 .setPositiveButton("Paste lines") { _, _ ->
-                    val currentEngine = service?.engine
-                    if (!tab.connected || currentEngine == null) {
-                        Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
-                    } else {
-                        currentEngine.sendInputText(tab.id, normalized.replace("\n", "\r"))
-                        composeInput.setText("")
-                    }
+                    dispatchDraft(normalized.replace("\n", "\r"))
                 }
                 .setNeutralButton("Join as 1 line") { _, _ ->
-                    val currentEngine = service?.engine
-                    if (!tab.connected || currentEngine == null) {
-                        Toast.makeText(this, "Session disconnected — draft preserved", Toast.LENGTH_SHORT).show()
-                    } else {
-                        currentEngine.sendInputText(tab.id, normalized.replace('\n', ' '))
-                        composeInput.setText("")
-                    }
+                    dispatchDraft(normalized.replace('\n', ' '))
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -1027,8 +1049,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         }
         val body = normalized.replace("\n", "\r")
         val payload = if (execute) "$body\r" else body
-        engine.sendInputText(tab.id, payload)
-        composeInput.setText("")
+        dispatchDraft(payload)
     }
 
     private fun showTerminalContextMenu(rowText: String, detectedUrl: String?) {
@@ -1288,6 +1309,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     companion object {
+        private const val STATE_ACTIVE_TAB_ID = "active_tab_id"
         private const val STATE_COMPOSE_OPEN = "compose_open"
         private const val STATE_COMPOSE_DRAFT = "compose_draft"
         private const val STATE_COMPOSE_SEL_START = "compose_sel_start"

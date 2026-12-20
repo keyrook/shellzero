@@ -190,18 +190,35 @@ class CoreEngine(private val context: Context) {
         }
     }
 
-    fun send(payload: JSONObject, isInput: Boolean = false) {
-        if (!ensureStarted()) return
-        val handle = activeHandle ?: return
-        sendToHandle(handle, payload, isInput = isInput)
+    fun send(
+        payload: JSONObject,
+        isInput: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
+        if (!ensureStarted()) {
+            onComplete?.let { mainHandler.post { it(false) } }
+            return
+        }
+        val handle = activeHandle
+        if (handle == null) {
+            onComplete?.let { mainHandler.post { it(false) } }
+            return
+        }
+        sendToHandle(handle, payload, isInput = isInput, onComplete = onComplete)
     }
 
-    private fun sendToHandle(handle: CoreHandle, payload: JSONObject, isInput: Boolean = false) {
+    private fun sendToHandle(
+        handle: CoreHandle,
+        payload: JSONObject,
+        isInput: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null,
+    ) {
         val bytes = payload.toString().toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_OUTBOUND_FRAME_BYTES) {
             Log.e(TAG, "Refusing oversized outbound frame (${bytes.size} bytes)")
             dispatch(CoreEvent.Error(payload.optString("id"), "Input too large to send in a single frame"))
             bytes.fill(0)
+            onComplete?.let { mainHandler.post { it(false) } }
             return
         }
         // Control messages (open_*, close, resize, keygen, export_log) are NEVER dropped.
@@ -209,9 +226,11 @@ class CoreEngine(private val context: Context) {
         if (isInput && pendingInputCount.incrementAndGet() > MAX_PENDING_INPUT_FRAMES) {
             pendingInputCount.decrementAndGet()
             bytes.fill(0)
+            onComplete?.let { mainHandler.post { it(false) } }
             return
         }
         writeExecutor.execute {
+            var ok = false
             try {
                 if (stopped || activeHandle?.gen != handle.gen || !handle.process.isAlive) {
                     return@execute
@@ -220,12 +239,14 @@ class CoreEngine(private val context: Context) {
                 handle.outStream.write(hdr)
                 handle.outStream.write(bytes)
                 handle.outStream.flush()
+                ok = true
             } catch (t: Throwable) {
                 Log.e(TAG, "Write frame failed: ${t.message}")
                 invalidateHandle(handle, "Core pipe write failed: ${t.message}")
             } finally {
                 if (isInput) pendingInputCount.decrementAndGet()
                 bytes.fill(0)
+                onComplete?.let { cb -> mainHandler.post { cb(ok) } }
             }
         }
     }
@@ -345,8 +366,12 @@ class CoreEngine(private val context: Context) {
         }
     }
 
-    fun sendInputText(sessionId: String, text: String) {
-        if (text.isEmpty()) return
+    fun sendInputText(sessionId: String, text: String, onComplete: ((Boolean) -> Unit)? = null) {
+        if (text.isEmpty()) {
+            onComplete?.invoke(true)
+            return
+        }
+        val allOk = java.util.concurrent.atomic.AtomicBoolean(true)
         // Split large pastes on safe UTF-16 boundaries so frames never approach the 4 MiB limit.
         var off = 0
         val n = text.length
@@ -359,12 +384,21 @@ class CoreEngine(private val context: Context) {
                 end = minOf(off + 2, n)
             }
             val chunk = text.substring(off, end)
+            val isLast = end >= n
             send(
                 JSONObject()
                     .put("type", "input")
                     .put("id", sessionId)
                     .put("text", chunk),
                 isInput = true,
+                onComplete = if (onComplete != null) {
+                    { ok ->
+                        if (!ok) allOk.set(false)
+                        if (isLast) onComplete(allOk.get())
+                    }
+                } else {
+                    null
+                },
             )
             off = end
         }

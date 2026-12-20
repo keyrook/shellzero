@@ -183,5 +183,18 @@ class ProtocolTest {
         assertEquals(1, emojiMap.logicalToVisual[1]) // '😀' head at visual 1
         assertEquals(2, emojiMap.logicalToVisual[2]) // '😀' tail at visual 2
         assertEquals(3, emojiMap.logicalToVisual[0]) // 'א' at visual 3
+
+        // Supplementary European digits inside RTL ("א𝟙𝟚ב"): 𝟙 stays to the LEFT of 𝟚 (level 2)!
+        val rtlWithSuppDigits = arrayOf(
+            CompactCell("א", 0, 0, 0, 0, 0),  // logical 0
+            CompactCell("𝟙", 0, 0, 0, 0, 0),  // logical 1 (U+1D7D9 EN)
+            CompactCell("𝟚", 0, 0, 0, 0, 0),  // logical 2 (U+1D7DA EN)
+            CompactCell("ב", 0, 0, 0, 0, 0),  // logical 3
+        )
+        val digitMap = TerminalView.computeRowBiDiMap(rtlWithSuppDigits)!!
+        assertEquals(0, digitMap.logicalToVisual[3]) // 'ב' at visual 0
+        assertEquals(1, digitMap.logicalToVisual[1]) // '𝟙' at visual 1 (left of '𝟚'!)
+        assertEquals(2, digitMap.logicalToVisual[2]) // '𝟚' at visual 2
+        assertEquals(3, digitMap.logicalToVisual[0]) // 'א' at visual 3
     }
 }

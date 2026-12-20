@@ -919,10 +919,16 @@ class TerminalView @JvmOverloads constructor(
             if (composingText.isEmpty()) return false
             val a = min(start, end).coerceIn(0, composingText.length)
             val b = max(start, end).coerceIn(0, composingText.length)
-            composingStart = a
-            composingEnd = b
+            if (a == b) {
+                // Android InputConnection contract: empty region ends composition and leaves cursor in place.
+                composingStart = -1
+                composingEnd = -1
+            } else {
+                composingStart = a
+                composingEnd = b
+            }
             invalidate()
-            notifyImeSelection()
+            // Per Android contract, setComposingRegion must NOT trigger updateSelection().
             return true
         }
 
@@ -1018,14 +1024,16 @@ class TerminalView @JvmOverloads constructor(
             if (beforeLength <= 0 && afterLength <= 0) return true
             if (composingText.isNotEmpty()) {
                 val cur = composingCursor.coerceIn(0, composingText.length)
-                var delStart = max(0, cur - max(0, beforeLength))
+                val safeBefore = beforeLength.coerceAtLeast(0).coerceAtMost(cur)
+                val safeAfter = afterLength.coerceAtLeast(0).coerceAtMost(composingText.length - cur)
+                var delStart = cur - safeBefore
                 if (delStart > 0 && delStart < composingText.length &&
                     Character.isLowSurrogate(composingText[delStart]) &&
                     Character.isHighSurrogate(composingText[delStart - 1])
                 ) {
                     delStart--
                 }
-                var delEnd = min(composingText.length, cur + max(0, afterLength))
+                var delEnd = cur + safeAfter
                 if (delEnd > 0 && delEnd < composingText.length &&
                     Character.isLowSurrogate(composingText[delEnd]) &&
                     Character.isHighSurrogate(composingText[delEnd - 1])
@@ -1053,14 +1061,17 @@ class TerminalView @JvmOverloads constructor(
             if (beforeLength <= 0 && afterLength <= 0) return true
             if (composingText.isNotEmpty()) {
                 val cur = composingCursor.coerceIn(0, composingText.length)
-                var delStart = cur
-                var remBefore = max(0, beforeLength)
+                val midSurrogate = cur > 0 && cur < composingText.length &&
+                    Character.isLowSurrogate(composingText[cur]) &&
+                    Character.isHighSurrogate(composingText[cur - 1])
+                var delStart = if (midSurrogate && beforeLength > 0) cur - 1 else cur
+                var remBefore = max(0, beforeLength) - (if (midSurrogate && beforeLength > 0) 1 else 0)
                 while (delStart > 0 && remBefore > 0) {
                     delStart = composingText.offsetByCodePoints(delStart, -1)
                     remBefore--
                 }
-                var delEnd = cur
-                var remAfter = max(0, afterLength)
+                var delEnd = if (midSurrogate && afterLength > 0) cur + 1 else cur
+                var remAfter = max(0, afterLength) - (if (midSurrogate && afterLength > 0) 1 else 0)
                 while (delEnd < composingText.length && remAfter > 0) {
                     delEnd = composingText.offsetByCodePoints(delEnd, 1)
                     remAfter--
@@ -1178,6 +1189,8 @@ class TerminalView @JvmOverloads constructor(
                             Character.DIRECTIONALITY_RIGHT_TO_LEFT -> '\u05D0'
                             Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> '\u0627'
                             Character.DIRECTIONALITY_LEFT_TO_RIGHT -> 'A'
+                            Character.DIRECTIONALITY_EUROPEAN_NUMBER -> '0'
+                            Character.DIRECTIONALITY_ARABIC_NUMBER -> '\u0660'
                             else -> '\uFFFC' // UAX #9 ON (Other Neutral) — keeps emoji neutral in א😀ב
                         }
                     }

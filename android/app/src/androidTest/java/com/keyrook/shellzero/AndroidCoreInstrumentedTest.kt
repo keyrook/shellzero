@@ -286,12 +286,18 @@ class AndroidCoreInstrumentedTest {
             // After commit, setComposingRegion on empty buffer must return false.
             assertFalse(ic.setComposingRegion(0, 1))
 
-            // 3b. Cursor placement at 0 (start of replacement) + forward deleteSurroundingText(0, afterLength)
-            ic.setComposingText("ab", 0)
-            assertEquals("", ic.getTextBeforeCursor(8, 0).toString())
-            assertEquals("ab", ic.getTextAfterCursor(8, 0).toString())
-            ic.deleteSurroundingText(0, 1)
-            assertEquals("b", ic.getTextAfterCursor(8, 0).toString())
+            // 3b. Empty setComposingRegion(0, 0) clears span without moving cursor; Int.MAX_VALUE forward delete never overflows
+            ic.setComposingText("abc", 1)
+            assertTrue(ic.setComposingRegion(0, 0))
+            ic.commitText("X", 1)
+
+            ic.setComposingText("w", 1)
+            assertTrue(ic.setComposingRegion(1, 1))
+            ic.setComposingText("xyz", 0)
+            assertEquals("w", ic.getTextBeforeCursor(8, 0).toString())
+            assertEquals("xyz", ic.getTextAfterCursor(8, 0).toString())
+            ic.deleteSurroundingText(0, Int.MAX_VALUE)
+            assertEquals("", ic.getTextAfterCursor(8, 0).toString())
             ic.finishComposingText()
 
             // 4. Korean Hangul progressive jamo composition + finishComposingText (no duplicate emission!)
@@ -311,7 +317,7 @@ class AndroidCoreInstrumentedTest {
         }
 
         assertEquals(
-            listOf("你好", "に本ご", "b", "한", "مرحبا नमस्ते 👨‍👩‍👧‍👦 Tiếng"),
+            listOf("你好", "に本ご", "abcX", "w", "한", "مرحبا नमस्ते 👨‍👩‍👧‍👦 Tiếng"),
             emitted
         )
     }
