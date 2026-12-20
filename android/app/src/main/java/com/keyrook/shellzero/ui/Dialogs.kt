@@ -257,6 +257,7 @@ object Dialogs {
         accentHex: String,
         vault: VaultStore,
         onGenerateEd25519: (name: String) -> Unit,
+        onImportPem: (name: String, pem: String) -> Unit,
     ) {
         val accent = parseColor(accentHex, theme.cursor)
         val keys = vault.loadKeys().toMutableList()
@@ -339,7 +340,7 @@ object Dialogs {
             })
             addView(pillButton(ctx, theme, accent, "Import Private Key (PEM)", filled = false) {
                 dlg.dismiss()
-                showImportPemDialog(ctx, theme, accent, vault)
+                showImportPemDialog(ctx, theme, accent, onImportPem)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -353,7 +354,12 @@ object Dialogs {
         dlg.show()
     }
 
-    private fun showImportPemDialog(ctx: Context, theme: TerminalTheme, accent: Int, vault: VaultStore) {
+    private fun showImportPemDialog(
+        ctx: Context,
+        theme: TerminalTheme,
+        accent: Int,
+        onImportPem: (name: String, pem: String) -> Unit,
+    ) {
         val root = container(ctx, theme)
         root.addView(titleText(ctx, theme, "Import OpenSSH Private Key"))
         val nameEt = input(ctx, theme, "Key name (e.g. prod-key)")
@@ -379,20 +385,10 @@ object Dialogs {
                     Toast.makeText(ctx, "Paste a valid PEM private key", Toast.LENGTH_SHORT).show()
                     return@pillButton
                 }
-                val keys = vault.loadKeys().toMutableList()
-                keys.add(
-                    0,
-                    StoredSshKey(
-                        name = nameEt.text.toString().trim().ifEmpty { "imported-key" },
-                        keyType = "PEM",
-                        fingerprint = "Imported private key",
-                        publicKey = "",
-                        encryptedPrivatePem = vault.encryptSecret(pem),
-                    )
-                )
-                vault.saveKeys(keys)
-                Toast.makeText(ctx, "Encrypted and saved to Android Keystore", Toast.LENGTH_SHORT).show()
+                val name = nameEt.text.toString().trim().ifEmpty { "imported-key" }
+                pemEt.setText("")
                 dlg.dismiss()
+                onImportPem(name, pem)
             })
         }
         root.addView(btns)
@@ -405,14 +401,41 @@ object Dialogs {
         theme: TerminalTheme,
         accentHex: String,
         prompt: HostKeyPrompt,
-        onTrust: () -> Unit,
+        onTrust: (replaceExisting: Boolean) -> Unit,
+        onCancel: () -> Unit = {},
     ) {
-        val accent = parseColor(accentHex, theme.cursor)
+        val isChanged = prompt.status == "changed"
+        val dangerRed = Color.parseColor("#DD4839")
+        val accent = if (isChanged) dangerRed else parseColor(accentHex, theme.cursor)
         val root = container(ctx, theme)
-        root.addView(titleText(ctx, theme, "Verify SSH Host Key (TOFU)"))
-        root.addView(mutedText(ctx, theme, "First connection to ${prompt.host}. Confirm the server's fingerprint before trusting:"))
+
+        if (isChanged) {
+            root.addView(titleText(ctx, theme, "WARNING: SSH Host Key Changed").apply {
+                setTextColor(dangerRed)
+            })
+            root.addView(
+                mutedText(
+                    ctx,
+                    theme,
+                    "The server ${prompt.host} presented a DIFFERENT host key than previously saved. " +
+                        "This could indicate a man-in-the-middle attack or an intentional server reinstall. " +
+                        "Only replace the saved key if you verified the new fingerprint out-of-band."
+                )
+            )
+        } else {
+            root.addView(titleText(ctx, theme, "Verify SSH Host Key (TOFU)"))
+            root.addView(mutedText(ctx, theme, "First connection to ${prompt.host}. Confirm the server's fingerprint before trusting:"))
+        }
+
+        val details = buildString {
+            append("Host: ${prompt.host}\n")
+            if (isChanged && prompt.expectedKey.isNotBlank()) {
+                append("Saved key: ${prompt.expectedKey}\n")
+            }
+            append("Server key (${prompt.keyType}):\n${prompt.fingerprint}")
+        }
         root.addView(TextView(ctx).apply {
-            text = "Host: ${prompt.host}\nType: ${prompt.keyType}\n${prompt.fingerprint}"
+            text = details
             setTextColor(theme.fg)
             textSize = 12f
             typeface = Typeface.MONOSPACE
@@ -427,18 +450,32 @@ object Dialogs {
             }
         })
         lateinit var dlg: AlertDialog
+        var resolved = false
         val btns = row(ctx).apply {
             gravity = Gravity.END
-            addView(pillButton(ctx, theme, accent, "Cancel", filled = false) { dlg.dismiss() }.apply {
+            addView(pillButton(ctx, theme, accent, "Cancel", filled = false) {
+                resolved = true
+                dlg.dismiss()
+                onCancel()
+            }.apply {
                 (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8)
             })
-            addView(pillButton(ctx, theme, Color.parseColor("#2E9D57"), "Trust & Save", filled = true) {
+            val confirmLabel = if (isChanged) "Replace Saved Key" else "Trust & Save"
+            val confirmColor = if (isChanged) dangerRed else Color.parseColor("#2E9D57")
+            addView(pillButton(ctx, theme, confirmColor, confirmLabel, filled = true) {
+                resolved = true
                 dlg.dismiss()
-                onTrust()
+                onTrust(isChanged)
             })
         }
         root.addView(btns)
         dlg = buildDialog(ctx, theme, root)
+        dlg.setOnCancelListener {
+            if (!resolved) {
+                resolved = true
+                onCancel()
+            }
+        }
         dlg.show()
     }
 
@@ -548,6 +585,7 @@ object Dialogs {
         ctx: Context,
         current: AppSettings,
         onSettingsChanged: (AppSettings) -> Unit,
+        onToggleBiometricLock: (enable: Boolean, onResult: (Boolean) -> Unit) -> Unit,
         onExportLog: () -> Unit,
     ) {
         var s = current
@@ -588,7 +626,7 @@ object Dialogs {
                         s = s.copy(themeId = t.id)
                         onSettingsChanged(s)
                         dlg.dismiss()
-                        showSettingsDialog(ctx, s, onSettingsChanged, onExportLog)
+                        showSettingsDialog(ctx, s, onSettingsChanged, onToggleBiometricLock, onExportLog)
                     }
                 }
                 r.addView(chip)
@@ -616,7 +654,7 @@ object Dialogs {
                     s = s.copy(accentHex = hex)
                     onSettingsChanged(s)
                     dlg.dismiss()
-                    showSettingsDialog(ctx, s, onSettingsChanged, onExportLog)
+                    showSettingsDialog(ctx, s, onSettingsChanged, onToggleBiometricLock, onExportLog)
                 }
             }
             accentRow.addView(swatch)
@@ -657,7 +695,7 @@ object Dialogs {
                     s = s.copy(cursorStyle = style)
                     onSettingsChanged(s)
                     dlg.dismiss()
-                    showSettingsDialog(ctx, s, onSettingsChanged, onExportLog)
+                    showSettingsDialog(ctx, s, onSettingsChanged, onToggleBiometricLock, onExportLog)
                 }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) }
             )
         }
@@ -674,16 +712,41 @@ object Dialogs {
             }
         }
         val bioCb = CheckBox(ctx).apply {
-            text = "Require Fingerprint / Face unlock before using saved SSH keys"
+            text = "Require strong Biometric unlock for saved SSH keys (Keystore enforced)"
             setTextColor(theme.fg)
             isChecked = s.biometricKeyLock
+            setOnCheckedChangeListener { buttonView, checked ->
+                onToggleBiometricLock(checked) { accepted ->
+                    if (accepted) {
+                        s = s.copy(biometricKeyLock = checked)
+                        onSettingsChanged(s)
+                    } else {
+                        buttonView.setOnCheckedChangeListener(null)
+                        buttonView.isChecked = !checked
+                        buttonView.setOnCheckedChangeListener { _, next ->
+                            onToggleBiometricLock(next) { ok ->
+                                if (ok) {
+                                    s = s.copy(biometricKeyLock = next)
+                                    onSettingsChanged(s)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val osc52Cb = CheckBox(ctx).apply {
+            text = "Allow active remote terminal to write clipboard (OSC 52)"
+            setTextColor(theme.fg)
+            isChecked = s.allowOsc52Clipboard
             setOnCheckedChangeListener { _, checked ->
-                s = s.copy(biometricKeyLock = checked)
+                s = s.copy(allowOsc52Clipboard = checked)
                 onSettingsChanged(s)
             }
         }
         root.addView(rawCb)
         root.addView(bioCb)
+        root.addView(osc52Cb)
 
         // 6. Export Log & About
         val foot = row(ctx).apply {

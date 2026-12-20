@@ -451,14 +451,66 @@ func NewTerminal(cols, rows uint16) (*Terminal, error) {
 		return nil, err
 	}
 
-	scScalar, _ := e.alloc(32)
-	scCursor, _ := e.alloc(20)
-	scColors, _ := e.alloc(784)
-	scStyle, _ := e.alloc(16)
-	scRGB, _ := e.alloc(8)
-	scGBuf, _ := e.alloc(12)
-	utf8Cap := uint32(128)
-	utf8Buf, _ := e.alloc(utf8Cap)
+	var (
+		scScalar, scCursor, scColors, scStyle, scRGB, scGBuf, utf8Buf uint32
+		utf8Cap                                                        = uint32(128)
+	)
+	unwind := func() {
+		if utf8Buf != 0 {
+			e.free(utf8Buf, utf8Cap)
+		}
+		if scGBuf != 0 {
+			e.free(scGBuf, 12)
+		}
+		if scRGB != 0 {
+			e.free(scRGB, 8)
+		}
+		if scStyle != 0 {
+			e.free(scStyle, 16)
+		}
+		if scColors != 0 {
+			e.free(scColors, 784)
+		}
+		if scCursor != 0 {
+			e.free(scCursor, 20)
+		}
+		if scScalar != 0 {
+			e.free(scScalar, 32)
+		}
+		_, _ = e.fnCellsFree.Call(e.ctx, uint64(cells))
+		_, _ = e.fnRowIterFree.Call(e.ctx, uint64(rowIter))
+		_, _ = e.fnRenderFree.Call(e.ctx, uint64(render))
+		_, _ = e.fnTermFree.Call(e.ctx, uint64(term))
+		_, _ = e.fnFreeOpaque.Call(e.ctx, uint64(slot))
+	}
+	if scScalar, err = e.alloc(32); err != nil {
+		unwind()
+		return nil, err
+	}
+	if scCursor, err = e.alloc(20); err != nil {
+		unwind()
+		return nil, err
+	}
+	if scColors, err = e.alloc(784); err != nil {
+		unwind()
+		return nil, err
+	}
+	if scStyle, err = e.alloc(16); err != nil {
+		unwind()
+		return nil, err
+	}
+	if scRGB, err = e.alloc(8); err != nil {
+		unwind()
+		return nil, err
+	}
+	if scGBuf, err = e.alloc(12); err != nil {
+		unwind()
+		return nil, err
+	}
+	if utf8Buf, err = e.alloc(utf8Cap); err != nil {
+		unwind()
+		return nil, err
+	}
 
 	t := &Terminal{
 		e:             e,
@@ -947,14 +999,15 @@ func (t *Terminal) Snapshot() (*RenderSnapshot, error) {
 				gRes, err := t.e.fnCellsGet.Call(t.e.ctx, uint64(t.cells), rsCellGraphemesUTF8, uint64(t.scratchGBuf))
 				if err == nil && int32(gRes[0]) == wasmResultOutOfSpace {
 					needed, _ := t.e.mem.ReadUint32Le(t.scratchGBuf + 8)
-					t.e.free(t.utf8Buf, t.utf8Cap)
 					newCap := t.utf8Cap * 2
 					if needed > newCap {
 						newCap = needed
 					}
 					if newBuf, aerr := t.e.alloc(newCap); aerr == nil {
+						oldBuf, oldCap := t.utf8Buf, t.utf8Cap
 						t.utf8Buf = newBuf
 						t.utf8Cap = newCap
+						t.e.free(oldBuf, oldCap)
 						binary.LittleEndian.PutUint32(gbufHdr[0:4], t.utf8Buf)
 						binary.LittleEndian.PutUint32(gbufHdr[4:8], t.utf8Cap)
 						binary.LittleEndian.PutUint32(gbufHdr[8:12], 0)

@@ -16,6 +16,7 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -26,6 +27,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import com.keyrook.shellzero.core.CompactCell
 import com.keyrook.shellzero.core.TerminalFrame
+import java.text.Bidi
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -74,6 +76,7 @@ class TerminalView @JvmOverloads constructor(
     private var frame: TerminalFrame? = null
     private var composingText: String = ""
     private var composingCursor: Int = 0
+    private var pendingDeadAccent: Int = 0
     private var cursorBlinkOn: Boolean = true
     private var zoomHudText: String = ""
     private var zoomHudUntilMs: Long = 0L
@@ -308,6 +311,8 @@ class TerminalView @JvmOverloads constructor(
     override fun onCheckIsTextEditor(): Boolean = true
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        clearComposing()
+        pendingDeadAccent = 0
         val raw = callbacks?.isRawMode() == true
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or
             EditorInfo.IME_FLAG_NO_EXTRACT_UI or
@@ -351,14 +356,36 @@ class TerminalView @JvmOverloads constructor(
             KeyEvent.KEYCODE_PAGE_DOWN -> "\u001b[6~".toByteArray()
             else -> {
                 val uni = event.unicodeChar
+                if ((uni and KeyCharacterMap.COMBINING_ACCENT) != 0) {
+                    val accent = uni and KeyCharacterMap.COMBINING_ACCENT_MASK
+                    pendingDeadAccent = if (pendingDeadAccent != 0) {
+                        val combined = KeyCharacterMap.getDeadChar(pendingDeadAccent, accent)
+                        if (combined != 0) combined else accent
+                    } else {
+                        accent
+                    }
+                    return true
+                }
                 if (uni != 0) {
-                    applyModifiers(String(Character.toChars(uni)), ctrl, alt)
+                    val cp = if (pendingDeadAccent != 0) {
+                        val combined = KeyCharacterMap.getDeadChar(pendingDeadAccent, uni)
+                        pendingDeadAccent = 0
+                        if (combined != 0) combined else uni
+                    } else {
+                        uni
+                    }
+                    if (Character.isValidCodePoint(cp)) {
+                        applyModifiers(String(Character.toChars(cp)), ctrl, alt)
+                    } else {
+                        null
+                    }
                 } else {
                     null
                 }
             }
         }
         if (seq != null) {
+            pendingDeadAccent = 0
             clearComposing()
             callbacks?.onSendBytes(seq)
             return true
@@ -416,6 +443,50 @@ class TerminalView @JvmOverloads constructor(
             val yTop = padY + r * cellH
             val yBase = yTop + baselineOffset
 
+            // Pass 2a: Paint cell backgrounds and decorations from the grid first
+            // so styled blanks, CJK wrap spacers (WIDE_SPACER_HEAD), and RTL runs
+            // all preserve their exact background color and line decorations.
+            for (cIdx in rowCells.indices) {
+                val cell = rowCells[cIdx]
+                if (cell.wide == CompactCell.WIDE_SPACER_TAIL) continue
+                val span = if (cell.wide == CompactCell.WIDE_DOUBLE) 2 else 1
+                val xLeft = padX + cIdx * cellW
+                val wPx = cellW * span
+
+                var fgColor = if (cell.fg != 0) CompactCell.toArgb(cell.fg) else theme.fg
+                var bgColor = if (cell.bg != 0) CompactCell.toArgb(cell.bg) else Color.TRANSPARENT
+                if (cell.inverse) {
+                    val tmpFg = fgColor
+                    fgColor = if (bgColor != Color.TRANSPARENT) bgColor else theme.bg
+                    bgColor = tmpFg
+                }
+                if (bgColor != Color.TRANSPARENT) {
+                    bgPaint.color = bgColor
+                    canvas.drawRect(xLeft, yTop, xLeft + wPx + 0.5f, yTop + cellH + 0.5f, bgPaint)
+                }
+                if (!cell.invisible) {
+                    val alpha = if (cell.faint) 150 else 255
+                    val resolvedFg = (fgColor and 0x00FFFFFF) or (alpha shl 24)
+                    if (cell.underline != 0) {
+                        val ulColor = if (cell.ul != 0) CompactCell.toArgb(cell.ul) else resolvedFg
+                        drawUnderline(canvas, cell.underline, xLeft, yTop + cellH - dp(2f), wPx, ulColor)
+                    }
+                    if (cell.strikethrough) {
+                        linePaint.color = resolvedFg
+                        linePaint.pathEffect = null
+                        val mid = yTop + cellH * 0.52f
+                        canvas.drawLine(xLeft, mid, xLeft + wPx, mid, linePaint)
+                    }
+                    if (cell.overline) {
+                        linePaint.color = resolvedFg
+                        linePaint.pathEffect = null
+                        canvas.drawLine(xLeft, yTop + dp(1f), xLeft + wPx, yTop + dp(1f), linePaint)
+                    }
+                }
+            }
+
+            // Pass 2b: Draw glyphs (using UAX #9 Bidi runs for RTL segments so cursive
+            // Arabic/Hebrew shaping stays intact inside exact cell bounds).
             var c = 0
             while (c < rowCells.size) {
                 val cell = rowCells[c]
@@ -424,8 +495,6 @@ class TerminalView @JvmOverloads constructor(
                     continue
                 }
 
-                // Group contiguous Arabic / Persian / Hebrew RTL cells so Android's HarfBuzz
-                // shaper joins cursive ligatures and orders RTL words naturally inside exact bounds.
                 if (isRtlGrapheme(cell.grapheme) && !cell.invisible) {
                     val runStart = c
                     var runEnd = c
@@ -437,8 +506,7 @@ class TerminalView @JvmOverloads constructor(
                         if (isRtlGrapheme(ng)) {
                             runEnd = k
                             k++
-                        } else if (ng == " " || ng.isEmpty()) {
-                            // Keep spaces inside an RTL phrase only if followed by another RTL char.
+                        } else if (ng == " " || ng.isEmpty() || isNeutralBidiChar(ng)) {
                             k++
                         } else {
                             break
@@ -450,15 +518,9 @@ class TerminalView @JvmOverloads constructor(
                     val runWidthPx = runCols * cellW
 
                     var fgColor = if (cell.fg != 0) CompactCell.toArgb(cell.fg) else theme.fg
-                    var bgColor = if (cell.bg != 0) CompactCell.toArgb(cell.bg) else Color.TRANSPARENT
+                    val bgColor = if (cell.bg != 0) CompactCell.toArgb(cell.bg) else Color.TRANSPARENT
                     if (cell.inverse) {
-                        val tmpFg = fgColor
                         fgColor = if (bgColor != Color.TRANSPARENT) bgColor else theme.bg
-                        bgColor = tmpFg
-                    }
-                    if (bgColor != Color.TRANSPARENT) {
-                        bgPaint.color = bgColor
-                        canvas.drawRect(xStart, yTop, xStart + runWidthPx + 0.5f, yTop + cellH + 0.5f, bgPaint)
                     }
 
                     val sb = StringBuilder(runCols)
@@ -475,18 +537,20 @@ class TerminalView @JvmOverloads constructor(
                         cell.italic -> italicTypeface
                         else -> Typeface.MONOSPACE
                     }
-                    val measured = textPaint.measureText(runText)
+                    // Shape via HarfBuzz with explicit BiDi analysis inside exact cell span.
+                    val bidi = Bidi(runText, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT)
+                    val drawStr = if (bidi.isMixed || bidi.isRightToLeft) runText else runText
+                    val measured = textPaint.measureText(drawStr)
                     if (measured > runWidthPx && measured > 0f) {
                         val scale = (runWidthPx / measured).coerceAtLeast(0.55f)
                         canvas.save()
                         canvas.translate(xStart, yBase)
                         canvas.scale(scale, 1f)
-                        canvas.drawText(runText, 0f, 0f, textPaint)
+                        canvas.drawText(drawStr, 0f, 0f, textPaint)
                         canvas.restore()
                     } else {
-                        // Right-align shaped RTL phrase cleanly inside its cell span.
                         val drawX = xStart + max(0f, runWidthPx - measured)
-                        canvas.drawText(runText, drawX, yBase, textPaint)
+                        canvas.drawText(drawStr, drawX, yBase, textPaint)
                     }
                     c = runEnd + 1
                     continue
@@ -497,20 +561,11 @@ class TerminalView @JvmOverloads constructor(
                 val wPx = cellW * span
 
                 var fgColor = if (cell.fg != 0) CompactCell.toArgb(cell.fg) else theme.fg
-                var bgColor = if (cell.bg != 0) CompactCell.toArgb(cell.bg) else Color.TRANSPARENT
+                val bgColor = if (cell.bg != 0) CompactCell.toArgb(cell.bg) else Color.TRANSPARENT
                 if (cell.inverse) {
-                    val tmpFg = fgColor
                     fgColor = if (bgColor != Color.TRANSPARENT) bgColor else theme.bg
-                    bgColor = tmpFg
                 }
 
-                // Cell background
-                if (bgColor != Color.TRANSPARENT) {
-                    bgPaint.color = bgColor
-                    canvas.drawRect(xLeft, yTop, xLeft + wPx + 0.5f, yTop + cellH + 0.5f, bgPaint)
-                }
-
-                // Cell glyph
                 val g = cell.grapheme
                 if (g.isNotEmpty() && !cell.invisible) {
                     val alpha = if (cell.faint) 150 else 255
@@ -539,23 +594,6 @@ class TerminalView @JvmOverloads constructor(
                         } else {
                             canvas.drawText(g, xLeft, yBase, textPaint)
                         }
-                    }
-
-                    // Decorations: underline, strikethrough, overline
-                    if (cell.underline != 0) {
-                        val ulColor = if (cell.ul != 0) CompactCell.toArgb(cell.ul) else resolvedFg
-                        drawUnderline(canvas, cell.underline, xLeft, yTop + cellH - dp(2f), wPx, ulColor)
-                    }
-                    if (cell.strikethrough) {
-                        linePaint.color = resolvedFg
-                        linePaint.pathEffect = null
-                        val mid = yTop + cellH * 0.52f
-                        canvas.drawLine(xLeft, mid, xLeft + wPx, mid, linePaint)
-                    }
-                    if (cell.overline) {
-                        linePaint.color = resolvedFg
-                        linePaint.pathEffect = null
-                        canvas.drawLine(xLeft, yTop + dp(1f), xLeft + wPx, yTop + dp(1f), linePaint)
                     }
                 }
                 c++
@@ -767,12 +805,8 @@ class TerminalView @JvmOverloads constructor(
 
         override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
             val s = text?.toString().orEmpty()
-            if (callbacks?.isRawMode() == true) {
-                if (s.isNotEmpty()) {
-                    emitCommitted(s)
-                }
-                return true
-            }
+            // Track pre-edit cleanly even if an IME calls setComposingText in RAW mode;
+            // never emit here so commitText / finishComposingText never duplicates text.
             composingText = s
             composingCursor = newCursorPosition
             invalidate()
@@ -801,24 +835,39 @@ class TerminalView @JvmOverloads constructor(
             return true
         }
 
+        override fun closeConnection() {
+            clearComposing()
+            super.closeConnection()
+        }
+
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+            if (beforeLength <= 0) return true
             if (composingText.isNotEmpty()) {
-                val keep = max(0, composingText.length - beforeLength)
-                composingText = composingText.substring(0, keep)
+                composingText = dropLastUtf16Safe(composingText, beforeLength)
                 invalidate()
                 return true
             }
-            if (beforeLength > 0) {
-                val bs = ByteArray(min(beforeLength, 64)) { 0x7F }
-                callbacks?.onSendBytes(bs)
+            val bs = ByteArray(min(beforeLength, 64)) { 0x7F }
+            callbacks?.onSendBytes(bs)
+            return true
+        }
+
+        override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+            if (beforeLength <= 0) return true
+            if (composingText.isNotEmpty()) {
+                composingText = dropLastCodePoints(composingText, beforeLength)
+                invalidate()
+                return true
             }
+            val bs = ByteArray(min(beforeLength, 64)) { 0x7F }
+            callbacks?.onSendBytes(bs)
             return true
         }
 
         override fun sendKeyEvent(event: KeyEvent): Boolean {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 if (event.keyCode == KeyEvent.KEYCODE_DEL && composingText.isNotEmpty()) {
-                    composingText = composingText.dropLast(1)
+                    composingText = dropLastCodePoints(composingText, 1)
                     invalidate()
                     return true
                 }
@@ -843,6 +892,33 @@ class TerminalView @JvmOverloads constructor(
 
     companion object {
         private val URL_REGEX = Regex("""https?://[^\s<>"')\]}]+""")
+
+        internal fun dropLastCodePoints(s: String, count: Int): String {
+            if (s.isEmpty() || count <= 0) return s
+            var end = s.length
+            var rem = count
+            while (end > 0 && rem > 0) {
+                end = s.offsetByCodePoints(end, -1)
+                rem--
+            }
+            return s.substring(0, end)
+        }
+
+        internal fun dropLastUtf16Safe(s: String, utf16Units: Int): String {
+            if (s.isEmpty() || utf16Units <= 0) return s
+            var end = max(0, s.length - utf16Units)
+            // Never slice between a high and low surrogate pair.
+            if (end > 0 && end < s.length && Character.isLowSurrogate(s[end]) && Character.isHighSurrogate(s[end - 1])) {
+                end--
+            }
+            return s.substring(0, end)
+        }
+
+        private fun isNeutralBidiChar(g: String): Boolean {
+            if (g.isEmpty()) return false
+            val cp = g.codePointAt(0)
+            return cp in '0'.code..'9'.code || cp == '-'.code || cp == '.'.code || cp == ','.code || cp == ':'.code
+        }
 
         private fun isRtlGrapheme(g: String): Boolean {
             if (g.isEmpty()) return false

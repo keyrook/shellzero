@@ -9,10 +9,15 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.EOFException
 import java.io.File
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Manages ShellZero's bundled Go + libghostty-vt native core binary
@@ -25,22 +30,34 @@ class CoreEngine(private val context: Context) {
         fun onCoreEvent(event: CoreEvent)
     }
 
+    private data class CoreHandle(
+        val gen: Long,
+        val process: Process,
+        val outStream: BufferedOutputStream,
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val genCounter = AtomicLong(0L)
+    private val pendingInputCount = AtomicInteger(0)
+    private val sessionAttemptGen = ConcurrentHashMap<String, Long>()
     private val writeExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "shellzero-core-writer").apply { isDaemon = true }
+    }
+    private val dnsExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "shellzero-dns").apply { isDaemon = true }
     }
     private val listeners = CopyOnWriteArrayList<Listener>()
 
     @Volatile
-    private var process: Process? = null
-    @Volatile
-    private var outStream: BufferedOutputStream? = null
+    private var activeHandle: CoreHandle? = null
+
     @Volatile
     private var stopped = false
 
     val homeDir: File = File(context.filesDir, "home").apply { mkdirs() }
     val sshDir: File = File(homeDir, ".ssh").apply { mkdirs() }
     val knownHostsFile: File = File(sshDir, "known_hosts")
+    val exportsDir: File = File(context.cacheDir, "exports").apply { mkdirs() }
 
     fun addListener(listener: Listener) {
         listeners.addIfAbsent(listener)
@@ -52,8 +69,8 @@ class CoreEngine(private val context: Context) {
 
     @Synchronized
     fun ensureStarted(): Boolean {
-        val current = process
-        if (current != null && current.isAlive) return true
+        val current = activeHandle
+        if (current != null && current.process.isAlive) return true
         stopped = false
 
         val bin = File(context.applicationInfo.nativeLibraryDir, "libshellzero_core.so")
@@ -74,18 +91,22 @@ class CoreEngine(private val context: Context) {
                 put("SHELLZERO_WASM_INTERPRETER", "1")
             }
             val p = pb.start()
-            process = p
-            outStream = BufferedOutputStream(p.outputStream, 16 * 1024)
+            val handle = CoreHandle(
+                gen = genCounter.incrementAndGet(),
+                process = p,
+                outStream = BufferedOutputStream(p.outputStream, 16 * 1024),
+            )
+            activeHandle = handle
 
-            Thread({ readLoop(p) }, "shellzero-core-reader").apply {
+            Thread({ readLoop(handle) }, "shellzero-core-reader-${handle.gen}").apply {
                 isDaemon = true
                 start()
             }
-            Thread({ stderrLoop(p) }, "shellzero-core-stderr").apply {
+            Thread({ stderrLoop(p) }, "shellzero-core-stderr-${handle.gen}").apply {
                 isDaemon = true
                 start()
             }
-            send(JSONObject().put("type", "hello"))
+            sendToHandle(handle, JSONObject().put("type", "hello"))
             return true
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to start shellzero core", t)
@@ -94,14 +115,15 @@ class CoreEngine(private val context: Context) {
         }
     }
 
-    private fun readLoop(p: Process) {
-        val input = BufferedInputStream(p.inputStream, 32 * 1024)
+    private fun readLoop(handle: CoreHandle) {
+        val input = BufferedInputStream(handle.process.inputStream, 32 * 1024)
         val hdr = ByteArray(4)
+        var deathReason: String? = null
         try {
-            while (!stopped) {
+            while (!stopped && activeHandle?.gen == handle.gen) {
                 readFully(input, hdr, 4)
                 val len = ByteBuffer.wrap(hdr).order(ByteOrder.LITTLE_ENDIAN).int
-                if (len <= 0 || len > 4 * 1024 * 1024) {
+                if (len <= 0 || len > MAX_FRAME_BYTES) {
                     throw IllegalStateException("Invalid frame length $len")
                 }
                 val payload = ByteArray(len)
@@ -113,11 +135,32 @@ class CoreEngine(private val context: Context) {
                 }
             }
         } catch (_: EOFException) {
-            // Core exited cleanly
-        } catch (t: Throwable) {
-            if (!stopped) {
-                Log.w(TAG, "Core readLoop ended: ${t.message}")
+            if (!stopped && activeHandle?.gen == handle.gen) {
+                deathReason = "Core process exited unexpectedly"
             }
+        } catch (t: Throwable) {
+            if (!stopped && activeHandle?.gen == handle.gen) {
+                Log.w(TAG, "Core readLoop ended: ${t.message}")
+                deathReason = t.message ?: "Core stream interrupted"
+            }
+        } finally {
+            if (deathReason != null) {
+                invalidateHandle(handle, deathReason)
+            }
+        }
+    }
+
+    private fun invalidateHandle(handle: CoreHandle, reason: String) {
+        var matched = false
+        synchronized(this) {
+            if (activeHandle?.gen == handle.gen) {
+                activeHandle = null
+                matched = true
+            }
+        }
+        destroyProcessAsync(handle)
+        if (matched && !stopped) {
+            dispatch(CoreEvent.CoreDied(reason))
         }
     }
 
@@ -147,18 +190,42 @@ class CoreEngine(private val context: Context) {
         }
     }
 
-    fun send(payload: JSONObject) {
+    fun send(payload: JSONObject, isInput: Boolean = false) {
         if (!ensureStarted()) return
+        val handle = activeHandle ?: return
+        sendToHandle(handle, payload, isInput = isInput)
+    }
+
+    private fun sendToHandle(handle: CoreHandle, payload: JSONObject, isInput: Boolean = false) {
         val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_OUTBOUND_FRAME_BYTES) {
+            Log.e(TAG, "Refusing oversized outbound frame (${bytes.size} bytes)")
+            dispatch(CoreEvent.Error(payload.optString("id"), "Input too large to send in a single frame"))
+            bytes.fill(0)
+            return
+        }
+        // Control messages (open_*, close, resize, keygen, export_log) are NEVER dropped.
+        // Only cap extreme input floods so a stalled peer cannot exhaust heap.
+        if (isInput && pendingInputCount.incrementAndGet() > MAX_PENDING_INPUT_FRAMES) {
+            pendingInputCount.decrementAndGet()
+            bytes.fill(0)
+            return
+        }
         writeExecutor.execute {
-            val os = outStream ?: return@execute
             try {
+                if (stopped || activeHandle?.gen != handle.gen || !handle.process.isAlive) {
+                    return@execute
+                }
                 val hdr = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(bytes.size).array()
-                os.write(hdr)
-                os.write(bytes)
-                os.flush()
+                handle.outStream.write(hdr)
+                handle.outStream.write(bytes)
+                handle.outStream.flush()
             } catch (t: Throwable) {
                 Log.e(TAG, "Write frame failed: ${t.message}")
+                invalidateHandle(handle, "Core pipe write failed: ${t.message}")
+            } finally {
+                if (isInput) pendingInputCount.decrementAndGet()
+                bytes.fill(0)
             }
         }
     }
@@ -185,6 +252,12 @@ class CoreEngine(private val context: Context) {
         )
     }
 
+    /**
+     * Resolves the first-hop hostname via Android's system DNS (since pure-Go Linux
+     * binaries lack /etc/resolv.conf on stock Android), while preserving the exact
+     * logical hostname for known_hosts verification and leaving proxied target DNS
+     * resolution to the bastion.
+     */
     fun openSsh(
         sessionId: String,
         host: String,
@@ -194,48 +267,107 @@ class CoreEngine(private val context: Context) {
         privateKeyPem: String = "",
         keyPassphrase: String = "",
         proxyJump: String = "",
+        jumpPassword: String = "",
+        jumpPrivateKeyPem: String = "",
+        trustHost: String = "",
         trustFingerprint: String = "",
+        replaceHostKey: Boolean = false,
         saveHostKey: Boolean = true,
         cols: Int,
         rows: Int,
     ) {
-        send(
-            JSONObject()
+        val attemptGen = genCounter.incrementAndGet()
+        sessionAttemptGen[sessionId] = attemptGen
+        dnsExecutor.execute {
+            if (sessionAttemptGen[sessionId] != attemptGen) return@execute
+            val trimmedHost = host.trim()
+            val trimmedJump = proxyJump.trim()
+            var dialHost = ""
+            var jumpDialHost = ""
+
+            try {
+                if (trimmedJump.isNotEmpty()) {
+                    val jumpHostOnly = extractHostFromJump(trimmedJump)
+                    if (jumpHostOnly.isNotEmpty() && !isIpLiteral(jumpHostOnly)) {
+                        jumpDialHost = InetAddress.getByName(jumpHostOnly).hostAddress.orEmpty()
+                    }
+                } else if (trimmedHost.isNotEmpty() && !isIpLiteral(trimmedHost)) {
+                    dialHost = InetAddress.getByName(trimmedHost).hostAddress.orEmpty()
+                }
+            } catch (t: Throwable) {
+                if (sessionAttemptGen[sessionId] != attemptGen) return@execute
+                val targetName = if (trimmedJump.isNotEmpty()) extractHostFromJump(trimmedJump) else trimmedHost
+                dispatch(CoreEvent.Error(sessionId, "DNS lookup failed for $targetName: ${t.message}"))
+                return@execute
+            }
+
+            if (sessionAttemptGen[sessionId] != attemptGen) return@execute
+
+            val obj = JSONObject()
                 .put("type", "open_ssh")
                 .put("id", sessionId)
-                .put("host", host)
+                .put("host", trimmedHost)
+                .put("dial_host", dialHost)
                 .put("port", port)
                 .put("user", user)
                 .put("password", password)
                 .put("private_key_pem", privateKeyPem)
                 .put("key_passphrase", keyPassphrase)
-                .put("proxy_jump", proxyJump)
+                .put("proxy_jump", trimmedJump)
+                .put("jump_dial_host", jumpDialHost)
+                .put("jump_password", jumpPassword)
+                .put("jump_private_key_pem", jumpPrivateKeyPem)
+                .put("trust_host", trustHost)
                 .put("trust_fingerprint", trustFingerprint)
+                .put("replace_host_key", replaceHostKey)
                 .put("save_host_key", saveHostKey)
                 .put("known_hosts_path", knownHostsFile.absolutePath)
                 .put("cols", cols)
                 .put("rows", rows)
-        )
+            send(obj)
+        }
     }
 
     fun sendInputBytes(sessionId: String, bytes: ByteArray) {
         if (bytes.isEmpty()) return
-        send(
-            JSONObject()
-                .put("type", "input")
-                .put("id", sessionId)
-                .put("data", Protocol.encodeBase64(bytes))
-        )
+        var off = 0
+        while (off < bytes.size) {
+            val end = minOf(off + INPUT_CHUNK_BYTES, bytes.size)
+            val slice = if (off == 0 && end == bytes.size) bytes else bytes.copyOfRange(off, end)
+            send(
+                JSONObject()
+                    .put("type", "input")
+                    .put("id", sessionId)
+                    .put("data", Protocol.encodeBase64(slice)),
+                isInput = true,
+            )
+            off = end
+        }
     }
 
     fun sendInputText(sessionId: String, text: String) {
         if (text.isEmpty()) return
-        send(
-            JSONObject()
-                .put("type", "input")
-                .put("id", sessionId)
-                .put("text", text)
-        )
+        // Split large pastes on safe UTF-16 boundaries so frames never approach the 4 MiB limit.
+        var off = 0
+        val n = text.length
+        while (off < n) {
+            var end = minOf(off + INPUT_CHUNK_CHARS, n)
+            if (end < n && Character.isHighSurrogate(text[end - 1])) {
+                end--
+            }
+            if (end <= off) {
+                end = minOf(off + 2, n)
+            }
+            val chunk = text.substring(off, end)
+            send(
+                JSONObject()
+                    .put("type", "input")
+                    .put("id", sessionId)
+                    .put("text", chunk),
+                isInput = true,
+            )
+            off = end
+        }
     }
 
     fun resize(sessionId: String, cols: Int, rows: Int, cellW: Int, cellH: Int) {
@@ -271,7 +403,14 @@ class CoreEngine(private val context: Context) {
     }
 
     fun exportLog(sessionId: String) {
-        send(JSONObject().put("type", "export_log").put("id", sessionId))
+        exportsDir.mkdirs()
+        val outFile = File(exportsDir, "shellzero-log-${System.currentTimeMillis()}.txt")
+        send(
+            JSONObject()
+                .put("type", "export_log")
+                .put("id", sessionId)
+                .put("export_path", outFile.absolutePath)
+        )
     }
 
     fun generateEd25519Key(requestId: String, comment: String = "shellzero@android") {
@@ -284,22 +423,80 @@ class CoreEngine(private val context: Context) {
     }
 
     fun closeSession(sessionId: String) {
+        // Invalidate any pending DNS lookup for this session before sending close.
+        sessionAttemptGen[sessionId] = genCounter.incrementAndGet()
         send(JSONObject().put("type", "close").put("id", sessionId))
     }
 
-    @Synchronized
     fun shutdown() {
-        stopped = true
-        try {
-            outStream?.close()
-        } catch (_: Throwable) {
+        val toClose: CoreHandle?
+        synchronized(this) {
+            stopped = true
+            toClose = activeHandle
+            activeHandle = null
         }
-        outStream = null
-        process?.destroy()
-        process = null
+        if (toClose != null) {
+            destroyProcessAsync(toClose)
+        }
+    }
+
+    private fun destroyProcessAsync(handle: CoreHandle) {
+        Thread({
+            try {
+                handle.process.destroy()
+            } catch (_: Throwable) {
+            }
+            try {
+                handle.outStream.close()
+            } catch (_: Throwable) {
+            }
+            try {
+                if (!handle.process.waitFor(400, TimeUnit.MILLISECONDS)) {
+                    handle.process.destroyForcibly()
+                }
+            } catch (_: Throwable) {
+                try {
+                    handle.process.destroyForcibly()
+                } catch (_: Throwable) {
+                }
+            }
+        }, "shellzero-core-teardown-${handle.gen}").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     companion object {
         private const val TAG = "ShellZeroCore"
+        private const val MAX_FRAME_BYTES = 4 * 1024 * 1024
+        private const val MAX_OUTBOUND_FRAME_BYTES = 2 * 1024 * 1024
+        private const val MAX_PENDING_INPUT_FRAMES = 512
+        private const val INPUT_CHUNK_BYTES = 48 * 1024
+        private const val INPUT_CHUNK_CHARS = 32 * 1024
+
+        internal fun extractHostFromJump(spec: String): String {
+            var s = spec.trim()
+            val at = s.lastIndexOf('@')
+            if (at >= 0) s = s.substring(at + 1)
+            if (s.startsWith("[")) {
+                val close = s.indexOf(']')
+                if (close > 1) return s.substring(1, close)
+            }
+            val colon = s.lastIndexOf(':')
+            if (colon > 0 && s.indexOf(':') == colon) {
+                return s.substring(0, colon)
+            }
+            return s
+        }
+
+        internal fun isIpLiteral(host: String): Boolean {
+            if (host.contains(':')) return true // IPv6 literal
+            val parts = host.split('.')
+            if (parts.size != 4) return false
+            return parts.all { p ->
+                val v = p.toIntOrNull()
+                v != null && v in 0..255
+            }
+        }
     }
 }

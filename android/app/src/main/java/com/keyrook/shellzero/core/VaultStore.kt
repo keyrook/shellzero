@@ -1,6 +1,7 @@
 package com.keyrook.shellzero.core
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -31,6 +32,7 @@ data class StoredSshKey(
     val fingerprint: String,
     val publicKey: String,
     val encryptedPrivatePem: String, // Base64(IV || AES-GCM ciphertext) via Android Keystore
+    val bioProtected: Boolean = false,
 )
 
 data class CommandSnippet(
@@ -47,6 +49,7 @@ data class AppSettings(
     val cursorStyle: String = "block", // block | bar | underline
     val defaultRawMode: Boolean = false,
     val biometricKeyLock: Boolean = false,
+    val allowOsc52Clipboard: Boolean = false,
 )
 
 /**
@@ -57,44 +60,84 @@ class VaultStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("shellzero_vault_v1", Context.MODE_PRIVATE)
 
-    private fun getOrCreateMasterKey(): SecretKey {
+    private fun getOrCreateMasterKey(requireBiometric: Boolean = false): SecretKey {
+        val alias = if (requireBiometric) KEY_ALIAS_BIO else KEY_ALIAS
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = ks.getKey(KEY_ALIAS, null) as? SecretKey
+        val existing = ks.getKey(alias, null) as? SecretKey
         if (existing != null) return existing
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
+        val builder = KeyGenParameterSpec.Builder(
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .build()
-        gen.init(spec)
+        if (requireBiometric) {
+            builder.setUserAuthenticationRequired(true)
+            builder.setInvalidatedByBiometricEnrollment(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+            } else {
+                @Suppress("DEPRECATION")
+                builder.setUserAuthenticationValidityDurationSeconds(-1)
+            }
+        }
+        gen.init(builder.build())
         return gen.generateKey()
     }
 
-    fun encryptSecret(plaintext: String): String {
+    fun createEncryptCipher(requireBiometric: Boolean): Cipher {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
-        val iv = cipher.iv
-        val ct = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
-        val combined = ByteArray(1 + iv.size + ct.size)
-        combined[0] = iv.size.toByte()
-        System.arraycopy(iv, 0, combined, 1, iv.size)
-        System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
-        return Base64.encodeToString(combined, Base64.NO_WRAP)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey(requireBiometric))
+        return cipher
     }
 
-    fun decryptSecret(blob: String): String {
+    fun createDecryptCipher(blob: String, requireBiometric: Boolean): Cipher {
         val raw = Base64.decode(blob, Base64.NO_WRAP)
+        require(raw.size >= 1 + 12 + 16) { "Corrupted encrypted key blob" }
         val ivLen = raw[0].toInt() and 0xFF
+        require(ivLen in 12..16 && raw.size > 1 + ivLen + 16) { "Invalid GCM IV length" }
         val iv = raw.copyOfRange(1, 1 + ivLen)
-        val ct = raw.copyOfRange(1 + ivLen, raw.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(128, iv))
-        return String(cipher.doFinal(ct), Charsets.UTF_8)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(requireBiometric), GCMParameterSpec(128, iv))
+        return cipher
     }
+
+    fun encryptSecretWithCipher(plaintext: String, cipher: Cipher): String {
+        val plainBytes = plaintext.toByteArray(Charsets.UTF_8)
+        return try {
+            val iv = cipher.iv
+            val ct = cipher.doFinal(plainBytes)
+            val combined = ByteArray(1 + iv.size + ct.size)
+            combined[0] = iv.size.toByte()
+            System.arraycopy(iv, 0, combined, 1, iv.size)
+            System.arraycopy(ct, 0, combined, 1 + iv.size, ct.size)
+            Base64.encodeToString(combined, Base64.NO_WRAP)
+        } finally {
+            plainBytes.fill(0)
+        }
+    }
+
+    fun decryptSecretWithCipher(blob: String, cipher: Cipher): String {
+        val raw = Base64.decode(blob, Base64.NO_WRAP)
+        require(raw.size >= 1 + 12 + 16) { "Corrupted encrypted key blob" }
+        val ivLen = raw[0].toInt() and 0xFF
+        require(ivLen in 12..16 && raw.size > 1 + ivLen + 16) { "Invalid GCM IV length" }
+        val ct = raw.copyOfRange(1 + ivLen, raw.size)
+        val plain = cipher.doFinal(ct)
+        return try {
+            String(plain, Charsets.UTF_8)
+        } finally {
+            plain.fill(0)
+        }
+    }
+
+    fun encryptSecret(plaintext: String): String =
+        encryptSecretWithCipher(plaintext, createEncryptCipher(requireBiometric = false))
+
+    fun decryptSecret(blob: String): String =
+        decryptSecretWithCipher(blob, createDecryptCipher(blob, requireBiometric = false))
 
     // --- Settings ---
     fun loadSettings(): AppSettings {
@@ -108,6 +151,7 @@ class VaultStore(context: Context) {
                 cursorStyle = j.optString("cursorStyle", "block"),
                 defaultRawMode = j.optBoolean("defaultRawMode", false),
                 biometricKeyLock = j.optBoolean("biometricKeyLock", false),
+                allowOsc52Clipboard = j.optBoolean("allowOsc52Clipboard", false),
             )
         } catch (_: Throwable) {
             AppSettings()
@@ -122,6 +166,7 @@ class VaultStore(context: Context) {
             .put("cursorStyle", s.cursorStyle)
             .put("defaultRawMode", s.defaultRawMode)
             .put("biometricKeyLock", s.biometricKeyLock)
+            .put("allowOsc52Clipboard", s.allowOsc52Clipboard)
         prefs.edit().putString(K_SETTINGS, j.toString()).apply()
     }
 
@@ -180,6 +225,7 @@ class VaultStore(context: Context) {
                     fingerprint = j.optString("fingerprint"),
                     publicKey = j.optString("publicKey"),
                     encryptedPrivatePem = j.optString("encryptedPrivatePem"),
+                    bioProtected = j.optBoolean("bioProtected", false),
                 )
             }
         } catch (_: Throwable) {
@@ -198,6 +244,7 @@ class VaultStore(context: Context) {
                     .put("fingerprint", k.fingerprint)
                     .put("publicKey", k.publicKey)
                     .put("encryptedPrivatePem", k.encryptedPrivatePem)
+                    .put("bioProtected", k.bioProtected)
             )
         }
         prefs.edit().putString(K_KEYS, arr.toString()).apply()
@@ -251,6 +298,7 @@ class VaultStore(context: Context) {
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "shellzero_ssh_vault_aes256_v1"
+        private const val KEY_ALIAS_BIO = "shellzero_ssh_vault_bio_aes256_v1"
         private const val K_SETTINGS = "settings"
         private const val K_HOSTS = "ssh_hosts"
         private const val K_KEYS = "ssh_keys"

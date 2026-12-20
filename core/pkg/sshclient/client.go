@@ -26,6 +26,7 @@ import (
 // Options configures an SSH2 terminal connection.
 type Options struct {
 	Host              string
+	DialHost          string // Optional pre-resolved IP/host for TCP dialing (preserves Host for known_hosts)
 	Port              int
 	User              string
 	Password          string
@@ -62,6 +63,27 @@ func FingerprintSHA256(pub ssh.PublicKey) string {
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
 }
 
+// knownHostsMu serializes known_hosts reads and atomic replacements across
+// concurrent SSH connection attempts in the same process.
+var knownHostsMu sync.Mutex
+
+// LoadKnownHosts parses knownHostsPath under knownHostsMu. If the file does
+// not exist, it returns (nil, nil). Any parse or read error is surfaced.
+func LoadKnownHosts(knownHostsPath string) (ssh.HostKeyCallback, error) {
+	if knownHostsPath == "" {
+		return nil, nil
+	}
+	knownHostsMu.Lock()
+	defer knownHostsMu.Unlock()
+	if _, err := os.Stat(knownHostsPath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return knownhosts.New(knownHostsPath)
+}
+
 // AppendKnownHost persists a verified host key into an OpenSSH known_hosts file
 // (creating parent directory 0700 and file 0600 if needed) without duplicating
 // an identical existing entry.
@@ -69,6 +91,9 @@ func AppendKnownHost(knownHostsPath, hostname string, key ssh.PublicKey) error {
 	if knownHostsPath == "" || hostname == "" || key == nil {
 		return errors.New("sshclient: invalid known_hosts arguments")
 	}
+	knownHostsMu.Lock()
+	defer knownHostsMu.Unlock()
+
 	dir := filepath.Dir(knownHostsPath)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("sshclient: create ssh dir: %w", err)
@@ -88,6 +113,120 @@ func AppendKnownHost(knownHostsPath, hostname string, key ssh.PublicKey) error {
 	defer f.Close()
 	_, err = fmt.Fprintln(f, line)
 	return err
+}
+
+func lineMatchesHost(rawLine, hostname string, probeKey ssh.PublicKey) bool {
+	tmp, err := os.CreateTemp("", ".kh-match-*")
+	if err != nil {
+		return false
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	_, _ = tmp.WriteString(rawLine + "\n")
+	_ = tmp.Close()
+	cb, err := knownhosts.New(name)
+	if err != nil {
+		return false
+	}
+	dummyAddr := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 22}
+	err = cb(hostname, dummyAddr, probeKey)
+	if err == nil {
+		return true
+	}
+	var ke *knownhosts.KeyError
+	return errors.As(err, &ke) && len(ke.Want) > 0
+}
+
+// ReplaceKnownHost atomically replaces any existing entries matching hostname
+// (including plain, hashed |1|, and wildcard patterns) in knownHostsPath with
+// key, preserving all other hosts and @revoked markers.
+func ReplaceKnownHost(knownHostsPath, hostname string, key ssh.PublicKey) error {
+	if knownHostsPath == "" || hostname == "" || key == nil {
+		return errors.New("sshclient: invalid known_hosts arguments")
+	}
+	knownHostsMu.Lock()
+	defer knownHostsMu.Unlock()
+
+	dir := filepath.Dir(knownHostsPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("sshclient: create ssh dir: %w", err)
+	}
+	norm := knownhosts.Normalize(hostname)
+	newLine := knownhosts.Line([]string{norm}, key)
+
+	var kept []string
+	if existing, err := os.ReadFile(knownHostsPath); err == nil {
+		for _, rawLine := range strings.Split(string(existing), "\n") {
+			trimmed := strings.TrimSpace(rawLine)
+			if trimmed == "" {
+				continue
+			}
+			// Keep comments and markers (e.g. @revoked) untouched.
+			if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "@") {
+				kept = append(kept, rawLine)
+				continue
+			}
+			fields := strings.Fields(trimmed)
+			if len(fields) < 3 {
+				kept = append(kept, rawLine)
+				continue
+			}
+			hostsField := fields[0]
+			var remHosts []string
+			for _, h := range strings.Split(hostsField, ",") {
+				if knownhosts.Normalize(h) == norm {
+					continue
+				}
+				remHosts = append(remHosts, h)
+			}
+			if len(remHosts) == 0 {
+				continue
+			}
+			candidate := rawLine
+			if len(remHosts) != len(strings.Split(hostsField, ",")) {
+				candidate = strings.Join(remHosts, ",") + " " + strings.Join(fields[1:], " ")
+			}
+			// Also strip hashed (|1|...) or wildcard entries that match this hostname.
+			if lineMatchesHost(candidate, hostname, key) {
+				continue
+			}
+			kept = append(kept, candidate)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("sshclient: read known_hosts: %w", err)
+	}
+	kept = append(kept, newLine)
+
+	tmp, err := os.CreateTemp(dir, ".known_hosts.tmp.*")
+	if err != nil {
+		return fmt.Errorf("sshclient: create temp known_hosts: %w", err)
+	}
+	tmpName := tmp.Name()
+	content := strings.Join(kept, "\n") + "\n"
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("sshclient: chmod known_hosts: %w", err)
+	}
+	if _, err := tmp.WriteString(content); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("sshclient: write known_hosts: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("sshclient: sync known_hosts: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("sshclient: close known_hosts: %w", err)
+	}
+	if err := os.Rename(tmpName, knownHostsPath); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("sshclient: rename known_hosts: %w", err)
+	}
+	return nil
 }
 
 func buildClientConfig(opts Options) (*ssh.ClientConfig, net.Conn, error) {
@@ -168,35 +307,56 @@ func dialSSHClient(ctx context.Context, opts Options, via *ssh.Client) (*ssh.Cli
 	if port <= 0 {
 		port = 22
 	}
-	addr := net.JoinHostPort(opts.Host, fmt.Sprintf("%d", port))
+	logicalAddr := net.JoinHostPort(opts.Host, fmt.Sprintf("%d", port))
+	dialTarget := logicalAddr
+	if via == nil && strings.TrimSpace(opts.DialHost) != "" {
+		dialTarget = net.JoinHostPort(strings.TrimSpace(opts.DialHost), fmt.Sprintf("%d", port))
+	}
 
 	var rawConn net.Conn
 	if via != nil {
-		rawConn, err = via.Dial("tcp", addr)
+		rawConn, err = via.DialContext(ctx, "tcp", logicalAddr)
 		if err != nil {
 			if agentConn != nil {
 				_ = agentConn.Close()
 			}
-			return nil, nil, fmt.Errorf("sshclient: proxy dial %s: %w", addr, err)
+			return nil, nil, fmt.Errorf("sshclient: proxy dial %s: %w", logicalAddr, err)
 		}
 	} else {
 		dialer := &net.Dialer{Timeout: cfg.Timeout}
-		rawConn, err = dialer.DialContext(ctx, "tcp", addr)
+		rawConn, err = dialer.DialContext(ctx, "tcp", dialTarget)
 		if err != nil {
 			if agentConn != nil {
 				_ = agentConn.Close()
 			}
-			return nil, nil, fmt.Errorf("sshclient: dial %s: %w", addr, err)
+			return nil, nil, fmt.Errorf("sshclient: dial %s: %w", logicalAddr, err)
 		}
 	}
 
-	c, chans, reqs, err := ssh.NewClientConn(rawConn, addr, cfg)
+	// Enforce context cancellation across the entire SSH handshake, not only TCP dial.
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = rawConn.Close()
+	})
+	c, chans, reqs, err := ssh.NewClientConn(rawConn, logicalAddr, cfg)
+	if !stopCancel() {
+		// Context already fired while handshake was completing.
+		if c != nil {
+			_ = c.Close()
+		}
+		_ = rawConn.Close()
+		if agentConn != nil {
+			_ = agentConn.Close()
+		}
+		if ctx.Err() != nil {
+			return nil, nil, fmt.Errorf("sshclient: handshake %s: %w", logicalAddr, ctx.Err())
+		}
+	}
 	if err != nil {
 		_ = rawConn.Close()
 		if agentConn != nil {
 			_ = agentConn.Close()
 		}
-		return nil, nil, fmt.Errorf("sshclient: handshake %s: %w", addr, err)
+		return nil, nil, fmt.Errorf("sshclient: handshake %s: %w", logicalAddr, err)
 	}
 	return ssh.NewClient(c, chans, reqs), agentConn, nil
 }
@@ -237,8 +397,15 @@ func Connect(ctx context.Context, opts Options) (*Client, error) {
 		return nil, err
 	}
 
-	sess, err := sshClient.NewSession()
-	if err != nil {
+	// Enforce context cancellation across session / PTY / shell setup as well.
+	stopSetupCancel := context.AfterFunc(ctx, func() {
+		_ = sshClient.Close()
+		if jumpClient != nil {
+			_ = jumpClient.Close()
+		}
+	})
+	cleanupAll := func() {
+		stopSetupCancel()
 		_ = sshClient.Close()
 		if jumpClient != nil {
 			_ = jumpClient.Close()
@@ -246,6 +413,11 @@ func Connect(ctx context.Context, opts Options) (*Client, error) {
 		if agentConn != nil {
 			_ = agentConn.Close()
 		}
+	}
+
+	sess, err := sshClient.NewSession()
+	if err != nil {
+		cleanupAll()
 		return nil, fmt.Errorf("sshclient: new session: %w", err)
 	}
 
@@ -264,51 +436,32 @@ func Connect(ctx context.Context, opts Options) (*Client, error) {
 	}
 	if err := sess.RequestPty(opts.Term, int(opts.Rows), int(opts.Cols), modes); err != nil {
 		_ = sess.Close()
-		_ = sshClient.Close()
-		if jumpClient != nil {
-			_ = jumpClient.Close()
-		}
-		if agentConn != nil {
-			_ = agentConn.Close()
-		}
+		cleanupAll()
 		return nil, fmt.Errorf("sshclient: request pty: %w", err)
 	}
 
 	stdin, err := sess.StdinPipe()
 	if err != nil {
 		_ = sess.Close()
-		_ = sshClient.Close()
-		if jumpClient != nil {
-			_ = jumpClient.Close()
-		}
-		if agentConn != nil {
-			_ = agentConn.Close()
-		}
+		cleanupAll()
 		return nil, fmt.Errorf("sshclient: stdin pipe: %w", err)
 	}
 	stdout, err := sess.StdoutPipe()
 	if err != nil {
 		_ = sess.Close()
-		_ = sshClient.Close()
-		if jumpClient != nil {
-			_ = jumpClient.Close()
-		}
-		if agentConn != nil {
-			_ = agentConn.Close()
-		}
+		cleanupAll()
 		return nil, fmt.Errorf("sshclient: stdout pipe: %w", err)
 	}
 
 	if err := sess.Shell(); err != nil {
 		_ = sess.Close()
-		_ = sshClient.Close()
-		if jumpClient != nil {
-			_ = jumpClient.Close()
-		}
-		if agentConn != nil {
-			_ = agentConn.Close()
-		}
+		cleanupAll()
 		return nil, fmt.Errorf("sshclient: start shell: %w", err)
+	}
+	if !stopSetupCancel() {
+		_ = sess.Close()
+		cleanupAll()
+		return nil, fmt.Errorf("sshclient: setup cancelled: %w", ctx.Err())
 	}
 
 	cl := &Client{
@@ -366,6 +519,9 @@ func (c *Client) Resize(cols, rows uint16) error {
 }
 
 // Close shuts down the SSH session, jump connection, and agent connection cleanly.
+// Closing the underlying SSH transport first immediately unblocks any stalled
+// Write/Read without waiting on SSH EOF/channel-close round trips or racing on
+// channel sentEOF state.
 func (c *Client) Close() error {
 	c.closeMu.Lock()
 	if c.closed {
@@ -376,8 +532,6 @@ func (c *Client) Close() error {
 	close(c.stopKeep)
 	c.closeMu.Unlock()
 
-	_ = c.stdin.Close()
-	_ = c.session.Close()
 	err := c.conn.Close()
 	if c.jumpConn != nil {
 		_ = c.jumpConn.Close()
@@ -385,5 +539,6 @@ func (c *Client) Close() error {
 	if c.agentConn != nil {
 		_ = c.agentConn.Close()
 	}
+	_ = c.session.Close()
 	return err
 }

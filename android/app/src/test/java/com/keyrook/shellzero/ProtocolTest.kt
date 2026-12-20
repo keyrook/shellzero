@@ -1,8 +1,10 @@
 package com.keyrook.shellzero
 
 import com.keyrook.shellzero.core.CompactCell
+import com.keyrook.shellzero.core.CoreEngine
 import com.keyrook.shellzero.core.CoreEvent
 import com.keyrook.shellzero.core.Protocol
+import com.keyrook.shellzero.ui.TerminalView
 import com.keyrook.shellzero.ui.Themes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,5 +69,59 @@ class ProtocolTest {
         assertEquals("keyrook-night", Themes.byId("keyrook-night").id)
         assertTrue(Themes.byId("keyrook-paper").isLight)
         assertFalse(Themes.byId("tokyo-night").isLight)
+    }
+
+    @Test
+    fun searchResultPreservesIndexZero() {
+        val json = """{"type":"search_result","id":"t1","search_total":4,"search_index":0}"""
+        val ev = Protocol.parseEvent(json) as CoreEvent.SearchResult
+        assertEquals("t1", ev.sessionId)
+        assertEquals(4, ev.total)
+        assertEquals(0, ev.selectedIndex)
+    }
+
+    @Test
+    fun hostKeyPromptParsesUnknownAndChangedStatus() {
+        val changedJson = """
+            {
+              "type": "hostkey_prompt",
+              "id": "ssh-1",
+              "host": "prod.example.com:22",
+              "fingerprint": "SHA256:newKeyFp",
+              "key_type": "ssh-ed25519",
+              "hostkey_status": "changed",
+              "expected_key": "ssh-ed25519 SHA256:oldKeyFp"
+            }
+        """.trimIndent()
+        val ev = Protocol.parseEvent(changedJson) as CoreEvent.HostKeyRequired
+        assertEquals("changed", ev.prompt.status)
+        assertEquals("ssh-ed25519 SHA256:oldKeyFp", ev.prompt.expectedKey)
+        assertEquals("SHA256:newKeyFp", ev.prompt.fingerprint)
+    }
+
+    @Test
+    fun logExportedParsesFilePath() {
+        val json = """{"type":"log_exported","id":"t1","export_path":"/cache/exports/log.txt","export_bytes":2048000}"""
+        val ev = Protocol.parseEvent(json) as CoreEvent.LogExported
+        assertEquals("/cache/exports/log.txt", ev.exportPath)
+        assertEquals(2048000, ev.exportBytes)
+    }
+
+    @Test
+    fun jumpHostExtractionAndIpLiteralChecks() {
+        assertEquals("bastion.example.com", CoreEngine.extractHostFromJump("ops@bastion.example.com:2222"))
+        assertEquals("2001:db8::1", CoreEngine.extractHostFromJump("ops@[2001:db8::1]:22"))
+        assertTrue(CoreEngine.isIpLiteral("192.168.1.10"))
+        assertTrue(CoreEngine.isIpLiteral("2001:db8::1"))
+        assertFalse(CoreEngine.isIpLiteral("prod.example.com"))
+    }
+
+    @Test
+    fun unicodeSafeDeletionNeverSplitsSurrogatePairs() {
+        val text = "a🚀b" // 'a' (1) + '🚀' (2 UTF-16 units) + 'b' (1)
+        assertEquals("a🚀", TerminalView.dropLastCodePoints(text, 1))
+        assertEquals("a", TerminalView.dropLastCodePoints(text, 2))
+        // Slicing 2 UTF-16 units from "a🚀b" lands inside '🚀'; safe helper backs up cleanly to "a".
+        assertEquals("a", TerminalView.dropLastUtf16Safe(text, 2))
     }
 }

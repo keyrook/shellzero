@@ -73,6 +73,8 @@ data class HostKeyPrompt(
     val host: String,
     val fingerprint: String,
     val keyType: String,
+    val status: String = "unknown", // "unknown" (TOFU) | "changed" (MITM warning)
+    val expectedKey: String = "",
 )
 
 data class GeneratedKeyResult(
@@ -93,7 +95,8 @@ sealed class CoreEvent {
     data class KeyGenerated(val key: GeneratedKeyResult) : CoreEvent()
     data class Osc52Copy(val sessionId: String, val text: String) : CoreEvent()
     data class SearchResult(val sessionId: String, val total: Int, val selectedIndex: Int) : CoreEvent()
-    data class LogExported(val sessionId: String, val text: String) : CoreEvent()
+    data class LogExported(val sessionId: String, val text: String, val exportPath: String = "", val exportBytes: Int = 0) : CoreEvent()
+    data class CoreDied(val reason: String) : CoreEvent()
 }
 
 object Protocol {
@@ -127,6 +130,8 @@ object Protocol {
                     host = obj.optString("host"),
                     fingerprint = obj.optString("fingerprint"),
                     keyType = obj.optString("key_type"),
+                    status = obj.optString("hostkey_status", "unknown"),
+                    expectedKey = obj.optString("expected_key", ""),
                 )
             )
             "keygen_ok" -> CoreEvent.KeyGenerated(
@@ -150,6 +155,8 @@ object Protocol {
             "log_exported" -> CoreEvent.LogExported(
                 sessionId = obj.optString("id"),
                 text = obj.optString("text"),
+                exportPath = obj.optString("export_path"),
+                exportBytes = obj.optInt("export_bytes", 0),
             )
             else -> null
         }

@@ -32,3 +32,24 @@ jobs:
 
       - name: Cross-build shellzero-host for macOS, Linux, and Windows
         run: ./scripts/build-hosts.sh
+
+  android:
+    name: Native Android App (Go 16 KB ELF + Kotlin + JUnit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: core/go.sum
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build Android Go core (16 KB ELF aligned) + Kotlin debug APK + JUnit tests
+        run: ./scripts/build-android.sh debug

@@ -270,19 +270,37 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 	}
 
 	knownHostsPath := expandHome("~/.ssh/known_hosts")
-	knownHostsCB := loadKnownHostsCallback()
+	knownHostsCB, khErr := sshclient.LoadKnownHosts(knownHostsPath)
+	if khErr != nil {
+		r.send(Outgoing{Type: "error", ID: msg.ID, Message: fmt.Sprintf("known_hosts is unreadable or malformed (%s): %v", knownHostsPath, khErr)})
+		return
+	}
 	hostKeyCB := func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		fp := sshclient.FingerprintSHA256(key)
-		if msg.TrustFingerprint != "" && fp == msg.TrustFingerprint {
-			if msg.SaveHostKey {
-				_ = sshclient.AppendKnownHost(knownHostsPath, hostname, key)
-			}
-			return nil
-		}
 		if knownHostsCB != nil {
-			if err := knownHostsCB(hostname, remote, key); err == nil {
+			err := knownHostsCB(hostname, remote, key)
+			if err == nil {
 				return nil
 			}
+			var revokedErr *knownhosts.RevokedError
+			if errors.As(err, &revokedErr) {
+				return fmt.Errorf("host key for %s (%s) is REVOKED in known_hosts; refusing connection", hostname, fp)
+			}
+			var keyErr *knownhosts.KeyError
+			if errors.As(err, &keyErr) && len(keyErr.Want) > 0 {
+				return fmt.Errorf("WARNING: host key for %s has CHANGED (got %s %s); remove the old entry from %s if this change was expected", hostname, key.Type(), fp, knownHostsPath)
+			}
+			if !errors.As(err, &keyErr) {
+				return fmt.Errorf("host key verification failed for %s: %w", hostname, err)
+			}
+		}
+		if msg.TrustFingerprint != "" && fp == msg.TrustFingerprint {
+			if msg.SaveHostKey {
+				if err := sshclient.AppendKnownHost(knownHostsPath, hostname, key); err != nil {
+					return fmt.Errorf("failed to save known_hosts: %w", err)
+				}
+			}
+			return nil
 		}
 		return &hostKeyPromptErr{
 			host:        hostname,

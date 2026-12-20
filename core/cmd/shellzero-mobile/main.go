@@ -44,32 +44,40 @@ const (
 )
 
 type Incoming struct {
-	Type             string `json:"type"`
-	ID               string `json:"id,omitempty"`
-	Cols             uint16 `json:"cols,omitempty"`
-	Rows             uint16 `json:"rows,omitempty"`
-	CellW            uint32 `json:"cell_w,omitempty"`
-	CellH            uint32 `json:"cell_h,omitempty"`
-	Shell            string `json:"shell,omitempty"`
-	Home             string `json:"home,omitempty"`
-	TmpDir           string `json:"tmpdir,omitempty"`
-	Data             string `json:"data,omitempty"` // base64 bytes
-	Text             string `json:"text,omitempty"` // UTF-8 NFC text for direct IME commit
-	Host             string `json:"host,omitempty"`
-	Port             int    `json:"port,omitempty"`
-	User             string `json:"user,omitempty"`
-	Password         string `json:"password,omitempty"`
-	PrivateKeyPEM    string `json:"private_key_pem,omitempty"`
-	KeyPassphrase    string `json:"key_passphrase,omitempty"`
-	ProxyJump        string `json:"proxy_jump,omitempty"`
-	TrustFingerprint string `json:"trust_fingerprint,omitempty"`
-	SaveHostKey      bool   `json:"save_host_key,omitempty"`
-	KnownHostsPath   string `json:"known_hosts_path,omitempty"`
-	ScrollTag        string `json:"scroll_tag,omitempty"` // "top", "bottom", "delta"
-	Delta            int32  `json:"delta,omitempty"`
-	Action           string `json:"action,omitempty"` // search: "start"|"next"|"prev"|"clear"
-	Query            string `json:"query,omitempty"`
-	Comment          string `json:"comment,omitempty"`
+	Type              string `json:"type"`
+	ID                string `json:"id,omitempty"`
+	Cols              uint16 `json:"cols,omitempty"`
+	Rows              uint16 `json:"rows,omitempty"`
+	CellW             uint32 `json:"cell_w,omitempty"`
+	CellH             uint32 `json:"cell_h,omitempty"`
+	Shell             string `json:"shell,omitempty"`
+	Home              string `json:"home,omitempty"`
+	TmpDir            string `json:"tmpdir,omitempty"`
+	Data              string `json:"data,omitempty"` // base64 bytes
+	Text              string `json:"text,omitempty"` // UTF-8 NFC text for direct IME commit
+	Host              string `json:"host,omitempty"`
+	DialHost          string `json:"dial_host,omitempty"` // Pre-resolved IP from Android system DNS
+	Port              int    `json:"port,omitempty"`
+	User              string `json:"user,omitempty"`
+	Password          string `json:"password,omitempty"`
+	PrivateKeyPEM     string `json:"private_key_pem,omitempty"`
+	KeyPassphrase     string `json:"key_passphrase,omitempty"`
+	ProxyJump         string `json:"proxy_jump,omitempty"`
+	JumpDialHost      string `json:"jump_dial_host,omitempty"` // Pre-resolved bastion IP
+	JumpPassword      string `json:"jump_password,omitempty"`
+	JumpPrivateKeyPEM string `json:"jump_private_key_pem,omitempty"`
+	JumpKeyPassphrase string `json:"jump_key_passphrase,omitempty"`
+	TrustHost         string `json:"trust_host,omitempty"`
+	TrustFingerprint  string `json:"trust_fingerprint,omitempty"`
+	ReplaceHostKey    bool   `json:"replace_host_key,omitempty"`
+	SaveHostKey       bool   `json:"save_host_key,omitempty"`
+	KnownHostsPath    string `json:"known_hosts_path,omitempty"`
+	ScrollTag         string `json:"scroll_tag,omitempty"` // "top", "bottom", "delta"
+	Delta             int32  `json:"delta,omitempty"`
+	Action            string `json:"action,omitempty"` // search: "start"|"next"|"prev"|"clear"
+	Query             string `json:"query,omitempty"`
+	Comment           string `json:"comment,omitempty"`
+	ExportPath        string `json:"export_path,omitempty"`
 }
 
 // CompactCell is a space-efficient cell payload for native Kotlin/Swift canvas drawing.
@@ -119,9 +127,13 @@ type Outgoing struct {
 	Host          string          `json:"host,omitempty"`
 	Fingerprint   string          `json:"fingerprint,omitempty"`
 	KeyType       string          `json:"key_type,omitempty"`
+	HostKeyStatus string          `json:"hostkey_status,omitempty"` // "unknown" | "changed"
+	ExpectedKey   string          `json:"expected_key,omitempty"`
 	PrivatePEM    string          `json:"private_pem,omitempty"`
 	PublicKey     string          `json:"public_key,omitempty"`
 	Text          string          `json:"text,omitempty"`
+	ExportPath    string          `json:"export_path,omitempty"`
+	ExportBytes   int             `json:"export_bytes,omitempty"`
 	Cols          uint16          `json:"cols,omitempty"`
 	Rows          uint16          `json:"rows,omitempty"`
 	Cursor        *FrameCursor    `json:"cursor,omitempty"`
@@ -130,7 +142,7 @@ type Outgoing struct {
 	Title         string          `json:"title,omitempty"`
 	Grid          [][]CompactCell `json:"grid,omitempty"`
 	SearchTotal   int             `json:"search_total,omitempty"`
-	SearchIndex   int             `json:"search_index,omitempty"`
+	SearchIndex   *int            `json:"search_index,omitempty"`
 }
 
 type liveTransport interface {
@@ -140,12 +152,14 @@ type liveTransport interface {
 
 type mobileSession struct {
 	id         string
+	gen        uint64
 	kind       string
 	label      string
 	term       *vt.Terminal
 	transport  liveTransport
 	playground *playgroundShell
 	sendFn     func(Outgoing)
+	onEOF      func(id string, gen uint64, reason string)
 
 	mu         sync.Mutex
 	dirty      bool
@@ -153,10 +167,20 @@ type mobileSession struct {
 	osc52Carry string
 	lastTitle  string
 	dirtyCh    chan struct{}
+	writeCh    chan []byte
 	stopCh     chan struct{}
 }
 
-func newMobileSession(id, kind, label string, cols, rows uint16, tr liveTransport, pg *playgroundShell, sendFn func(Outgoing)) (*mobileSession, error) {
+func newMobileSession(
+	id string,
+	gen uint64,
+	kind, label string,
+	cols, rows uint16,
+	tr liveTransport,
+	pg *playgroundShell,
+	sendFn func(Outgoing),
+	onEOF func(id string, gen uint64, reason string),
+) (*mobileSession, error) {
 	if cols < 2 {
 		cols = 48
 	}
@@ -169,20 +193,46 @@ func newMobileSession(id, kind, label string, cols, rows uint16, tr liveTranspor
 	}
 	s := &mobileSession{
 		id:         id,
+		gen:        gen,
 		kind:       kind,
 		label:      label,
 		term:       term,
 		transport:  tr,
 		playground: pg,
 		sendFn:     sendFn,
+		onEOF:      onEOF,
 		dirtyCh:    make(chan struct{}, 1),
+		writeCh:    make(chan []byte, 256),
 		stopCh:     make(chan struct{}),
 	}
+	return s, nil
+}
+
+// startLoops begins background rendering, non-blocking transport writes, and
+// transport reads. Must be called ONLY after the session is registered and
+// "opened" has been emitted so "closed" can never race ahead of "opened".
+func (s *mobileSession) startLoops() {
 	go s.renderLoop()
-	if tr != nil {
+	if s.transport != nil {
+		go s.writeLoop()
 		go s.readLoop()
 	}
-	return s, nil
+}
+
+func (s *mobileSession) writeLoop() {
+	for {
+		select {
+		case <-s.stopCh:
+			return
+		case data := <-s.writeCh:
+			if len(data) == 0 {
+				continue
+			}
+			if _, err := s.transport.Write(data); err != nil {
+				return
+			}
+		}
+	}
 }
 
 func (s *mobileSession) markDirty() {
@@ -222,6 +272,19 @@ func (s *mobileSession) feedBytes(raw []byte) {
 
 var csiQueryRe = regexp.MustCompile(`\x1b\[(\?(\d+)\$p|>0?c|0?c|5n|6n)`)
 
+func (s *mobileSession) enqueueTransportWrite(data []byte) {
+	if len(data) == 0 || s.transport == nil {
+		return
+	}
+	cp := append([]byte(nil), data...)
+	select {
+	case <-s.stopCh:
+	case s.writeCh <- cp:
+	default:
+		// Bounded queue full (stalled peer); never block the daemon command loop.
+	}
+}
+
 func (s *mobileSession) scanQueriesAndOSC52(raw []byte) {
 	hasEsc := false
 	for _, b := range raw {
@@ -247,14 +310,14 @@ func (s *mobileSession) scanQueriesAndOSC52(raw []byte) {
 			switch {
 			case seq == "6n":
 				if cx, cy, _, err := s.term.Cursor(); err == nil {
-					_, _ = s.transport.Write([]byte(fmt.Sprintf("\x1b[%d;%dR", cy+1, cx+1)))
+					s.enqueueTransportWrite([]byte(fmt.Sprintf("\x1b[%d;%dR", cy+1, cx+1)))
 				}
 			case seq == "5n":
-				_, _ = s.transport.Write([]byte("\x1b[0n"))
+				s.enqueueTransportWrite([]byte("\x1b[0n"))
 			case seq == "c" || seq == "0c":
-				_, _ = s.transport.Write([]byte("\x1b[?62;22c"))
+				s.enqueueTransportWrite([]byte("\x1b[?62;22c"))
 			case seq == ">c" || seq == ">0c":
-				_, _ = s.transport.Write([]byte("\x1b[>1;110;0c"))
+				s.enqueueTransportWrite([]byte("\x1b[>1;110;0c"))
 			case m[2] != "":
 				num, _ := strconv.Atoi(m[2])
 				supported := num == int(vt.ModeGraphemeCluster) ||
@@ -268,14 +331,14 @@ func (s *mobileSession) scanQueriesAndOSC52(raw []byte) {
 					num == int(vt.ModeMouseAny) ||
 					num == int(vt.ModeMouseSGR)
 				if !supported {
-					_, _ = s.transport.Write([]byte(fmt.Sprintf("\x1b[?%d;0$y", num)))
+					s.enqueueTransportWrite([]byte(fmt.Sprintf("\x1b[?%d;0$y", num)))
 				} else {
 					on, _ := s.term.Mode(uint16(num), false)
 					st := 2
 					if on {
 						st = 1
 					}
-					_, _ = s.transport.Write([]byte(fmt.Sprintf("\x1b[?%d;%d$y", num, st)))
+					s.enqueueTransportWrite([]byte(fmt.Sprintf("\x1b[?%d;%d$y", num, st)))
 				}
 			}
 		}
@@ -336,8 +399,18 @@ func (s *mobileSession) readLoop() {
 			if !errors.Is(err, io.EOF) {
 				reason = err.Error()
 			}
-			s.emitFrame()
-			s.sendFn(Outgoing{Type: "closed", ID: s.id, Reason: reason})
+			s.mu.Lock()
+			alreadyClosed := s.closed
+			s.mu.Unlock()
+			if !alreadyClosed {
+				s.emitFrame()
+				if s.onEOF != nil {
+					s.onEOF(s.id, s.gen, reason)
+				} else {
+					s.sendFn(Outgoing{Type: "closed", ID: s.id, Reason: reason})
+					s.close()
+				}
+			}
 			return
 		}
 	}
@@ -471,9 +544,7 @@ func (s *mobileSession) writeInput(data []byte) {
 		s.playground.handleInput(data, s.feedBytes)
 		return
 	}
-	if s.transport != nil {
-		_, _ = s.transport.Write(data)
-	}
+	s.enqueueTransportWrite(data)
 }
 
 func (s *mobileSession) resize(cols, rows uint16, cellW, cellH uint32) {
@@ -488,7 +559,9 @@ func (s *mobileSession) resize(cols, rows uint16, cellW, cellH uint32) {
 	}
 	_ = s.term.Resize(cols, rows, cellW, cellH)
 	if s.transport != nil {
-		_ = s.transport.Resize(cols, rows)
+		go func(tr liveTransport, c, r uint16) {
+			_ = tr.Resize(c, r)
+		}(s.transport, cols, rows)
 	}
 	s.emitFrame()
 }
@@ -655,16 +728,39 @@ func (p *playgroundShell) exec(cmd string, emit func([]byte)) {
 	}
 }
 
+type inFlightAttempt struct {
+	gen    uint64
+	cancel context.CancelFunc
+}
+
 type daemon struct {
 	writeMu  sync.Mutex
 	mu       sync.Mutex
+	nextGen  uint64
 	sessions map[string]*mobileSession
+	inFlight map[string]inFlightAttempt
+}
+
+func newDaemon() *daemon {
+	return &daemon{
+		sessions: make(map[string]*mobileSession),
+		inFlight: make(map[string]inFlightAttempt),
+	}
 }
 
 func (d *daemon) send(msg Outgoing) {
 	payload, err := json.Marshal(msg)
-	if err != nil || len(payload) > maxFrameBytes {
+	if err != nil {
 		return
+	}
+	if len(payload) > maxFrameBytes {
+		// Never drop silently; inform the UI when an outbound payload exceeds the frame cap.
+		fallback, _ := json.Marshal(Outgoing{
+			Type:    "error",
+			ID:      msg.ID,
+			Message: fmt.Sprintf("response too large (%d bytes)", len(payload)),
+		})
+		payload = fallback
 	}
 	var hdr [4]byte
 	binary.LittleEndian.PutUint32(hdr[:], uint32(len(payload)))
@@ -680,24 +776,115 @@ func (d *daemon) get(id string) *mobileSession {
 	return d.sessions[id]
 }
 
+// beginAttempt cancels any prior in-flight open and closes any existing session
+// for id, then registers a new generation-tagged attempt before spawning work.
+func (d *daemon) beginAttempt(id string, timeout time.Duration) (uint64, context.Context, context.CancelFunc) {
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if timeout > 0 {
+		ctx, cancel = context.WithTimeout(context.Background(), timeout)
+	} else {
+		ctx, cancel = context.WithCancel(context.Background())
+	}
+
+	d.mu.Lock()
+	d.nextGen++
+	gen := d.nextGen
+	prevInFlight, hasPrev := d.inFlight[id]
+	d.inFlight[id] = inFlightAttempt{gen: gen, cancel: cancel}
+	prevSess := d.sessions[id]
+	delete(d.sessions, id)
+	d.mu.Unlock()
+
+	if hasPrev && prevInFlight.cancel != nil {
+		prevInFlight.cancel()
+	}
+	if prevSess != nil {
+		prevSess.close()
+	}
+	return gen, ctx, cancel
+}
+
+// finishAttempt clears the in-flight entry if this generation still owns it.
+func (d *daemon) finishAttempt(id string, gen uint64) {
+	d.mu.Lock()
+	if cur, ok := d.inFlight[id]; ok && cur.gen == gen {
+		delete(d.inFlight, id)
+	}
+	d.mu.Unlock()
+}
+
+// commitSession installs s and emits "opened" atomically under d.mu so a
+// concurrent closeSession can never interleave and leave "opened" after "closed".
+func (d *daemon) commitSession(id string, gen uint64, s *mobileSession, kind, label string) bool {
+	d.mu.Lock()
+	cur, ok := d.inFlight[id]
+	if !ok || cur.gen != gen {
+		d.mu.Unlock()
+		go s.close()
+		return false
+	}
+	delete(d.inFlight, id)
+	d.sessions[id] = s
+	d.send(Outgoing{Type: "opened", ID: id, Kind: kind, Label: label})
+	d.mu.Unlock()
+	return true
+}
+
+func (d *daemon) onSessionEOF(id string, gen uint64, reason string) {
+	d.mu.Lock()
+	cur := d.sessions[id]
+	if cur != nil && cur.gen == gen {
+		delete(d.sessions, id)
+		d.send(Outgoing{Type: "closed", ID: id, Reason: reason})
+	} else {
+		cur = nil
+	}
+	d.mu.Unlock()
+
+	if cur != nil {
+		go cur.close()
+	}
+}
+
 func (d *daemon) closeSession(id string) {
 	d.mu.Lock()
+	att, hasAtt := d.inFlight[id]
+	if hasAtt {
+		delete(d.inFlight, id)
+	}
 	s := d.sessions[id]
 	delete(d.sessions, id)
 	d.mu.Unlock()
+
+	if hasAtt && att.cancel != nil {
+		att.cancel()
+	}
 	if s != nil {
-		s.close()
+		// Tear down asynchronously so a slow transport can never stall the daemon command loop.
+		go s.close()
 	}
 }
 
 func (d *daemon) closeAll() {
 	d.mu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(d.inFlight))
+	for k, att := range d.inFlight {
+		if att.cancel != nil {
+			cancels = append(cancels, att.cancel)
+		}
+		delete(d.inFlight, k)
+	}
 	all := make([]*mobileSession, 0, len(d.sessions))
 	for k, s := range d.sessions {
 		all = append(all, s)
 		delete(d.sessions, k)
 	}
 	d.mu.Unlock()
+
+	for _, c := range cancels {
+		c()
+	}
 	for _, s := range all {
 		s.close()
 	}
@@ -714,13 +901,32 @@ func (d *daemon) handle(msg Incoming) {
 		})
 
 	case "open_local":
-		go d.handleOpenLocal(msg)
+		if msg.ID == "" {
+			return
+		}
+		gen, ctx, cancel := d.beginAttempt(msg.ID, 15*time.Second)
+		go func() {
+			defer cancel()
+			d.handleOpenLocal(msg, gen, ctx)
+		}()
 
 	case "open_playground":
-		d.handleOpenPlayground(msg)
+		if msg.ID == "" {
+			return
+		}
+		gen, _, cancel := d.beginAttempt(msg.ID, 0)
+		d.handleOpenPlayground(msg, gen)
+		cancel()
 
 	case "open_ssh":
-		go d.handleOpenSSH(msg)
+		if msg.ID == "" {
+			return
+		}
+		gen, ctx, cancel := d.beginAttempt(msg.ID, 25*time.Second)
+		go func() {
+			defer cancel()
+			d.handleOpenSSH(msg, gen, ctx)
+		}()
 
 	case "input":
 		s := d.get(msg.ID)
@@ -769,7 +975,8 @@ func (d *daemon) handle(msg Incoming) {
 				s.term.SearchClear()
 				st = vt.SearchStats{SelectedIndex: -1}
 			}
-			d.send(Outgoing{Type: "search_result", ID: msg.ID, SearchTotal: st.Total, SearchIndex: st.SelectedIndex})
+			sel := st.SelectedIndex
+			d.send(Outgoing{Type: "search_result", ID: msg.ID, SearchTotal: st.Total, SearchIndex: &sel})
 			s.emitFrame()
 		}
 
@@ -780,7 +987,24 @@ func (d *daemon) handle(msg Incoming) {
 				d.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
 				return
 			}
-			d.send(Outgoing{Type: "log_exported", ID: msg.ID, Text: txt})
+			if msg.ExportPath != "" {
+				if err := os.MkdirAll(filepath.Dir(msg.ExportPath), 0o700); err != nil {
+					d.send(Outgoing{Type: "error", ID: msg.ID, Message: fmt.Sprintf("export mkdir failed: %v", err)})
+					return
+				}
+				if err := os.WriteFile(msg.ExportPath, []byte(txt), 0o600); err != nil {
+					d.send(Outgoing{Type: "error", ID: msg.ID, Message: fmt.Sprintf("export write failed: %v", err)})
+					return
+				}
+				d.send(Outgoing{
+					Type:        "log_exported",
+					ID:          msg.ID,
+					ExportPath:  msg.ExportPath,
+					ExportBytes: len(txt),
+				})
+				return
+			}
+			d.send(Outgoing{Type: "log_exported", ID: msg.ID, Text: txt, ExportBytes: len(txt)})
 		}
 
 	case "keygen_ed25519":
@@ -807,31 +1031,29 @@ func (d *daemon) handle(msg Incoming) {
 	}
 }
 
-func (d *daemon) handleOpenPlayground(msg Incoming) {
+func (d *daemon) handleOpenPlayground(msg Incoming, gen uint64) {
 	if msg.ID == "" {
 		return
 	}
-	d.closeSession(msg.ID)
-	var pg *playgroundShell
-	s, err := newMobileSession(msg.ID, "playground", "playground", msg.Cols, msg.Rows, nil, nil, d.send)
+	s, err := newMobileSession(msg.ID, gen, "playground", "playground", msg.Cols, msg.Rows, nil, nil, d.send, d.onSessionEOF)
 	if err != nil {
+		d.finishAttempt(msg.ID, gen)
 		d.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
 		return
 	}
-	pg = newPlaygroundShell(s.feedBytes)
+	pg := newPlaygroundShell(s.feedBytes)
 	s.playground = pg
-	d.mu.Lock()
-	d.sessions[msg.ID] = s
-	d.mu.Unlock()
-	d.send(Outgoing{Type: "opened", ID: msg.ID, Kind: "playground", Label: "playground"})
+	if !d.commitSession(msg.ID, gen, s, "playground", "playground") {
+		return
+	}
 	s.emitFrame()
+	s.startLoops()
 }
 
-func (d *daemon) handleOpenLocal(msg Incoming) {
+func (d *daemon) handleOpenLocal(msg Incoming, gen uint64, ctx context.Context) {
 	if msg.ID == "" {
 		return
 	}
-	d.closeSession(msg.ID)
 	homeDir := msg.Home
 	if homeDir == "" {
 		homeDir = os.Getenv("HOME")
@@ -852,6 +1074,10 @@ func (d *daemon) handleOpenLocal(msg Incoming) {
 	}
 	extraEnv = append(extraEnv, "PS1=shellzero $ ")
 
+	if ctx.Err() != nil {
+		d.finishAttempt(msg.ID, gen)
+		return
+	}
 	p, err := localpty.Start(localpty.Options{
 		Shell: msg.Shell,
 		Dir:   homeDir,
@@ -860,9 +1086,13 @@ func (d *daemon) handleOpenLocal(msg Incoming) {
 		Env:   extraEnv,
 	})
 	if err != nil {
+		if ctx.Err() != nil {
+			d.finishAttempt(msg.ID, gen)
+			return
+		}
 		// Graceful fallback to built-in Playground if device SELinux denies /dev/ptmx.
-		d.handleOpenPlayground(msg)
-		if s := d.get(msg.ID); s != nil {
+		d.handleOpenPlayground(msg, gen)
+		if s := d.get(msg.ID); s != nil && s.gen == gen {
 			s.feedBytes([]byte("\r\n\x1b[33mNote: local PTY unavailable on this device (" + err.Error() + "). Running Offline Playground; tap SSH to connect to any server.\x1b[0m\r\n"))
 			if s.playground != nil {
 				s.playground.prompt(s.feedBytes)
@@ -871,34 +1101,36 @@ func (d *daemon) handleOpenLocal(msg Incoming) {
 		return
 	}
 	label := filepath.Base(p.Shell())
-	s, err := newMobileSession(msg.ID, "local", label, msg.Cols, msg.Rows, p, nil, d.send)
+	s, err := newMobileSession(msg.ID, gen, "local", label, msg.Cols, msg.Rows, p, nil, d.send, d.onSessionEOF)
 	if err != nil {
 		_ = p.Close()
+		d.finishAttempt(msg.ID, gen)
 		d.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
 		return
 	}
-	d.mu.Lock()
-	d.sessions[msg.ID] = s
-	d.mu.Unlock()
-	d.send(Outgoing{Type: "opened", ID: msg.ID, Kind: "local", Label: label})
+	if !d.commitSession(msg.ID, gen, s, "local", label) {
+		return
+	}
 	s.emitFrame()
+	s.startLoops()
 }
 
 type hostKeyPromptErr struct {
 	host        string
 	fingerprint string
 	keyType     string
+	status      string // "unknown" | "changed"
+	expectedKey string
 }
 
 func (e *hostKeyPromptErr) Error() string {
-	return fmt.Sprintf("verify host key %s (%s)", e.fingerprint, e.keyType)
+	return fmt.Sprintf("verify host key %s (%s, %s)", e.fingerprint, e.keyType, e.status)
 }
 
-func (d *daemon) handleOpenSSH(msg Incoming) {
+func (d *daemon) handleOpenSSH(msg Incoming, gen uint64, ctx context.Context) {
 	if msg.ID == "" {
 		return
 	}
-	d.closeSession(msg.ID)
 
 	host := strings.TrimSpace(msg.Host)
 	port := msg.Port
@@ -907,6 +1139,7 @@ func (d *daemon) handleOpenSSH(msg Incoming) {
 	}
 	user := strings.TrimSpace(msg.User)
 	if host == "" || user == "" {
+		d.finishAttempt(msg.ID, gen)
 		d.send(Outgoing{Type: "error", ID: msg.ID, Message: "host and username are required"})
 		return
 	}
@@ -917,30 +1150,90 @@ func (d *daemon) handleOpenSSH(msg Incoming) {
 			knownPath = filepath.Join(h, ".ssh", "known_hosts")
 		}
 	}
-	var knownCB ssh.HostKeyCallback
-	if knownPath != "" {
-		if cb, err := knownhosts.New(knownPath); err == nil {
-			knownCB = cb
+	knownCB, khErr := sshclient.LoadKnownHosts(knownPath)
+	if khErr != nil {
+		d.finishAttempt(msg.ID, gen)
+		d.send(Outgoing{Type: "error", ID: msg.ID, Message: fmt.Sprintf("known_hosts is unreadable or malformed (%s): %v", knownPath, khErr)})
+		return
+	}
+
+	matchesTrust := func(hostname, fp string) bool {
+		if msg.TrustFingerprint == "" || fp != msg.TrustFingerprint {
+			return false
 		}
+		if msg.TrustHost != "" && knownhosts.Normalize(msg.TrustHost) != knownhosts.Normalize(hostname) {
+			return false
+		}
+		return true
 	}
 
 	hostKeyCB := func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 		fp := sshclient.FingerprintSHA256(key)
-		if msg.TrustFingerprint != "" && fp == msg.TrustFingerprint {
+
+		if knownCB != nil {
+			err := knownCB(hostname, remote, key)
+			if err == nil {
+				return nil
+			}
+			var revokedErr *knownhosts.RevokedError
+			if errors.As(err, &revokedErr) {
+				return fmt.Errorf("host key for %s (%s) is REVOKED in known_hosts; refusing connection", hostname, fp)
+			}
+			var keyErr *knownhosts.KeyError
+			if errors.As(err, &keyErr) && len(keyErr.Want) > 0 {
+				expected := make([]string, 0, len(keyErr.Want))
+				for _, w := range keyErr.Want {
+					expected = append(expected, fmt.Sprintf("%s %s", w.Key.Type(), sshclient.FingerprintSHA256(w.Key)))
+				}
+				expectedStr := strings.Join(expected, ", ")
+				if msg.ReplaceHostKey && matchesTrust(hostname, fp) {
+					if msg.SaveHostKey && knownPath != "" {
+						if saveErr := sshclient.ReplaceKnownHost(knownPath, hostname, key); saveErr != nil {
+							return fmt.Errorf("failed to update known_hosts: %w", saveErr)
+						}
+					}
+					return nil
+				}
+				return &hostKeyPromptErr{
+					host:        hostname,
+					fingerprint: fp,
+					keyType:     key.Type(),
+					status:      "changed",
+					expectedKey: expectedStr,
+				}
+			}
+			if !errors.As(err, &keyErr) {
+				return fmt.Errorf("host key verification failed for %s: %w", hostname, err)
+			}
+		}
+
+		// Unknown host (first-use TOFU): only allow when explicitly approved for this host & fingerprint.
+		if !msg.ReplaceHostKey && matchesTrust(hostname, fp) {
 			if msg.SaveHostKey && knownPath != "" {
-				_ = sshclient.AppendKnownHost(knownPath, hostname, key)
+				if saveErr := sshclient.AppendKnownHost(knownPath, hostname, key); saveErr != nil {
+					return fmt.Errorf("failed to save known_hosts: %w", saveErr)
+				}
 			}
 			return nil
 		}
-		if knownCB != nil {
-			if err := knownCB(hostname, remote, key); err == nil {
-				return nil
-			}
+		return &hostKeyPromptErr{
+			host:        hostname,
+			fingerprint: fp,
+			keyType:     key.Type(),
+			status:      "unknown",
 		}
-		return &hostKeyPromptErr{host: hostname, fingerprint: fp, keyType: key.Type()}
 	}
 
-	var jumpOpts *sshclient.Options
+	privPEM := []byte(msg.PrivateKeyPEM)
+	passphrase := []byte(msg.KeyPassphrase)
+	defer clear(privPEM)
+	defer clear(passphrase)
+
+	var (
+		jumpOpts       *sshclient.Options
+		jumpPrivPEM    []byte
+		jumpPassphrase []byte
+	)
 	if pj := strings.TrimSpace(msg.ProxyJump); pj != "" {
 		jUser := user
 		jHost := pj
@@ -955,27 +1248,47 @@ func (d *daemon) handleOpenSSH(msg Incoming) {
 				jPort = pn
 			}
 		}
+		// Never forward the target host's password to the bastion!
+		// Bastion may use its own credentials or public-key auth (which never discloses private keys).
+		if msg.JumpPrivateKeyPEM != "" {
+			jumpPrivPEM = []byte(msg.JumpPrivateKeyPEM)
+			jumpPassphrase = []byte(msg.JumpKeyPassphrase)
+		} else if len(privPEM) > 0 {
+			jumpPrivPEM = append([]byte(nil), privPEM...)
+			jumpPassphrase = append([]byte(nil), passphrase...)
+		}
+		defer clear(jumpPrivPEM)
+		defer clear(jumpPassphrase)
+
+		if len(jumpPrivPEM) == 0 && msg.JumpPassword == "" {
+			d.finishAttempt(msg.ID, gen)
+			d.send(Outgoing{
+				Type:    "error",
+				ID:      msg.ID,
+				Message: "ProxyJump requires an SSH key or dedicated jump-host credentials (target passwords are never sent to bastions).",
+			})
+			return
+		}
 		jumpOpts = &sshclient.Options{
 			Host:            jHost,
+			DialHost:        strings.TrimSpace(msg.JumpDialHost),
 			Port:            jPort,
 			User:            jUser,
-			Password:        msg.Password,
-			PrivateKeyPEM:   []byte(msg.PrivateKeyPEM),
-			KeyPassphrase:   []byte(msg.KeyPassphrase),
+			Password:        msg.JumpPassword,
+			PrivateKeyPEM:   jumpPrivPEM,
+			KeyPassphrase:   jumpPassphrase,
 			HostKeyCallback: hostKeyCB,
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
 	client, err := sshclient.Connect(ctx, sshclient.Options{
 		Host:              host,
+		DialHost:          strings.TrimSpace(msg.DialHost),
 		Port:              port,
 		User:              user,
 		Password:          msg.Password,
-		PrivateKeyPEM:     []byte(msg.PrivateKeyPEM),
-		KeyPassphrase:     []byte(msg.KeyPassphrase),
+		PrivateKeyPEM:     privPEM,
+		KeyPassphrase:     passphrase,
 		ProxyJump:         jumpOpts,
 		HostKeyCallback:   hostKeyCB,
 		Cols:              msg.Cols,
@@ -983,14 +1296,20 @@ func (d *daemon) handleOpenSSH(msg Incoming) {
 		KeepAliveInterval: 15 * time.Second,
 	})
 	if err != nil {
+		d.finishAttempt(msg.ID, gen)
+		if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			return
+		}
 		var pe *hostKeyPromptErr
 		if errors.As(err, &pe) {
 			d.send(Outgoing{
-				Type:        "hostkey_prompt",
-				ID:          msg.ID,
-				Host:        pe.host,
-				Fingerprint: pe.fingerprint,
-				KeyType:     pe.keyType,
+				Type:          "hostkey_prompt",
+				ID:            msg.ID,
+				Host:          pe.host,
+				Fingerprint:   pe.fingerprint,
+				KeyType:       pe.keyType,
+				HostKeyStatus: pe.status,
+				ExpectedKey:   pe.expectedKey,
 			})
 			return
 		}
@@ -999,17 +1318,18 @@ func (d *daemon) handleOpenSSH(msg Incoming) {
 	}
 
 	label := fmt.Sprintf("%s@%s", user, host)
-	s, err := newMobileSession(msg.ID, "ssh", label, msg.Cols, msg.Rows, client, nil, d.send)
+	s, err := newMobileSession(msg.ID, gen, "ssh", label, msg.Cols, msg.Rows, client, nil, d.send, d.onSessionEOF)
 	if err != nil {
 		_ = client.Close()
+		d.finishAttempt(msg.ID, gen)
 		d.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
 		return
 	}
-	d.mu.Lock()
-	d.sessions[msg.ID] = s
-	d.mu.Unlock()
-	d.send(Outgoing{Type: "opened", ID: msg.ID, Kind: "ssh", Label: label})
+	if !d.commitSession(msg.ID, gen, s, "ssh", label) {
+		return
+	}
 	s.emitFrame()
+	s.startLoops()
 }
 
 func readFrame(r io.Reader) (Incoming, error) {
@@ -1032,7 +1352,7 @@ func readFrame(r io.Reader) (Incoming, error) {
 }
 
 func main() {
-	d := &daemon{sessions: make(map[string]*mobileSession)}
+	d := newDaemon()
 	defer d.closeAll()
 	for {
 		msg, err := readFrame(os.Stdin)

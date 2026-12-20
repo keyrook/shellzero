@@ -28,6 +28,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -44,6 +45,7 @@ import com.keyrook.shellzero.ui.QuickKeysBar
 import com.keyrook.shellzero.ui.TerminalTheme
 import com.keyrook.shellzero.ui.TerminalView
 import com.keyrook.shellzero.ui.Themes
+import java.io.File
 import java.util.UUID
 
 data class TerminalTab(
@@ -78,23 +80,63 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private val tabs = mutableListOf<TerminalTab>()
     private var activeTabId: String? = null
 
+    private data class PendingAuthAttempt(
+        val profile: SshHostProfile,
+        val password: String,
+        val createdAtMs: Long = System.currentTimeMillis(),
+    )
+
     private val pendingKeygenNames = mutableMapOf<String, String>()
-    private val pendingSshReconnect = mutableMapOf<String, Pair<SshHostProfile, String>>()
+    // Short-lived attempt state ONLY while connecting / confirming a host key.
+    // Always cleared on Opened, Error, CoreDied, host-key cancel, or tab close.
+    private val pendingAuthAttempts = mutableMapOf<String, PendingAuthAttempt>()
 
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val svc = (binder as ShellZeroService.LocalBinder).getService()
             service = svc
+            svc.onDisconnectAllListener = {
+                runOnUiThread {
+                    pendingAuthAttempts.clear()
+                    for (t in tabs) {
+                        t.connected = false
+                    }
+                    rebuildTabsUi()
+                }
+            }
             svc.engine.addListener(this@MainActivity)
             svc.engine.ensureStarted()
             if (tabs.isEmpty()) {
-                openLocalTab()
+                val existingLive = svc.liveSessionList()
+                if (existingLive.isNotEmpty()) {
+                    for (info in existingLive) {
+                        tabs.add(
+                            TerminalTab(
+                                id = info.id,
+                                label = info.label,
+                                kind = info.kind,
+                                connected = true,
+                                rawMode = settings.defaultRawMode,
+                            )
+                        )
+                    }
+                    selectTab(tabs.first().id)
+                    // Request fresh frames from the surviving service sessions.
+                    val cols = terminalView.currentCols()
+                    val rows = terminalView.currentRows()
+                    for (t in tabs) {
+                        svc.engine.resize(t.id, cols, rows, 0, 0)
+                    }
+                } else {
+                    openLocalTab()
+                }
             } else {
                 activeTab()?.lastFrame?.let { terminalView.updateFrame(it) }
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            service?.onDisconnectAllListener = null
             service?.engine?.removeListener(this@MainActivity)
             service = null
         }
@@ -111,17 +153,17 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         buildLayout()
         applyThemeEverywhere()
 
+        // Start & bind normally; ShellZeroService promotes itself to foreground ONLY
+        // when at least one live shell/SSH transport is actually open.
         val svcIntent = Intent(this, ShellZeroService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(svcIntent)
-        } else {
-            startService(svcIntent)
-        }
+        startService(svcIntent)
         bindService(svcIntent, serviceConn, Context.BIND_AUTO_CREATE)
         serviceBound = true
     }
 
     override fun onDestroy() {
+        pendingAuthAttempts.clear()
+        service?.onDisconnectAllListener = null
         service?.engine?.removeListener(this)
         if (serviceBound) {
             unbindService(serviceConn)
@@ -429,7 +471,6 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         tabs.add(tab)
         selectTab(tab.id)
         service?.engine?.openLocal(tab.id, terminalView.currentCols(), terminalView.currentRows())
-        service?.updateSessionCount(tabs.size)
     }
 
     private fun openPlaygroundTab() {
@@ -437,25 +478,19 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         tabs.add(tab)
         selectTab(tab.id)
         service?.engine?.openPlayground(tab.id, terminalView.currentCols(), terminalView.currentRows())
-        service?.updateSessionCount(tabs.size)
     }
 
-    private fun openSshTab(profile: SshHostProfile, password: String, trustFingerprint: String = "") {
-        val launch: () -> Unit = launch@{
-            var privatePem = ""
-            if (profile.keyId.isNotEmpty()) {
-                val key = vault.loadKeys().firstOrNull { it.id == profile.keyId }
-                if (key != null) {
-                    privatePem = try {
-                        vault.decryptSecret(key.encryptedPrivatePem)
-                    } catch (t: Throwable) {
-                        Toast.makeText(this, "Key decryption failed: ${t.message}", Toast.LENGTH_LONG).show()
-                        return@launch
-                    }
-                }
-            }
-
-            val existing = tabs.firstOrNull { it.sshProfile?.id == profile.id && !it.connected }
+    private fun openSshTab(
+        profile: SshHostProfile,
+        password: String,
+        trustHost: String = "",
+        trustFingerprint: String = "",
+        replaceHostKey: Boolean = false,
+        reuseSessionId: String? = null,
+    ) {
+        val launchWithPem: (String) -> Unit = launch@{ privatePem ->
+            val existing = reuseSessionId?.let { rid -> tabs.firstOrNull { it.id == rid } }
+                ?: tabs.firstOrNull { it.sshProfile?.id == profile.id && !it.connected }
             val tab = existing ?: TerminalTab(
                 label = profile.label.ifBlank { "${profile.user}@${profile.host}" },
                 kind = "ssh",
@@ -464,7 +499,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             ).also { tabs.add(it) }
 
             tab.connected = true
-            pendingSshReconnect[tab.id] = profile to password
+            pendingAuthAttempts[tab.id] = PendingAuthAttempt(profile = profile, password = password)
             selectTab(tab.id)
             service?.engine?.openSsh(
                 sessionId = tab.id,
@@ -474,37 +509,82 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 password = password,
                 privateKeyPem = privatePem,
                 proxyJump = profile.proxyJump,
+                trustHost = trustHost,
                 trustFingerprint = trustFingerprint,
+                replaceHostKey = replaceHostKey,
                 saveHostKey = true,
                 cols = terminalView.currentCols(),
                 rows = terminalView.currentRows(),
             )
-            service?.updateSessionCount(tabs.size)
         }
 
-        if (settings.biometricKeyLock && profile.keyId.isNotEmpty() && trustFingerprint.isEmpty()) {
-            authenticateBiometric("Unlock SSH key for ${profile.label}", launch)
+        if (profile.keyId.isEmpty()) {
+            launchWithPem("")
+            return
+        }
+
+        val key = vault.loadKeys().firstOrNull { it.id == profile.keyId }
+        if (key == null) {
+            Toast.makeText(this, "Selected SSH key was not found in vault", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val requireBio = key.bioProtected || settings.biometricKeyLock
+        if (requireBio) {
+            decryptKeyWithBiometric(key, "Unlock SSH key for ${profile.label}") { pem ->
+                launchWithPem(pem)
+            }
         } else {
-            launch()
+            val pem = try {
+                vault.decryptSecret(key.encryptedPrivatePem)
+            } catch (t: Throwable) {
+                Toast.makeText(this, "Key decryption failed: ${t.message}", Toast.LENGTH_LONG).show()
+                return
+            }
+            launchWithPem(pem)
         }
     }
 
-    private fun authenticateBiometric(subtitle: String, onSuccess: () -> Unit) {
+    private fun canUseStrongBiometric(): Boolean {
         val bm = BiometricManager.from(this)
-        val can = bm.canAuthenticate(
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        )
-        if (can != BiometricManager.BIOMETRIC_SUCCESS) {
-            onSuccess()
+        return bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun decryptKeyWithBiometric(
+        key: StoredSshKey,
+        subtitle: String,
+        onDecrypted: (String) -> Unit,
+    ) {
+        // Fail closed: never bypass biometric authentication if unavailable.
+        if (!canUseStrongBiometric()) {
+            Toast.makeText(
+                this,
+                "Biometric lock is enabled, but strong biometric authentication is unavailable on this device.",
+                Toast.LENGTH_LONG
+            ).show()
             return
         }
+
+        val cipher = try {
+            vault.createDecryptCipher(key.encryptedPrivatePem, requireBiometric = key.bioProtected)
+        } catch (t: Throwable) {
+            Toast.makeText(this, "Keystore key unavailable (biometrics may have changed): ${t.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+
         val prompt = BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onSuccess()
+                    val authCipher = result.cryptoObject?.cipher ?: cipher
+                    try {
+                        val pem = vault.decryptSecretWithCipher(key.encryptedPrivatePem, authCipher)
+                        onDecrypted(pem)
+                    } catch (t: Throwable) {
+                        Toast.makeText(this@MainActivity, "Key decryption failed: ${t.message}", Toast.LENGTH_LONG).show()
+                    }
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     Toast.makeText(this@MainActivity, errString, Toast.LENGTH_SHORT).show()
@@ -514,21 +594,160 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle("ShellZero SSH Vault")
             .setSubtitle(subtitle)
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButtonText("Cancel")
             .build()
-        prompt.authenticate(info)
+        prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+    }
+
+    private fun encryptAndSaveKey(
+        name: String,
+        keyType: String,
+        fingerprint: String,
+        publicKey: String,
+        privatePem: String,
+        onSaved: () -> Unit,
+    ) {
+        val storeWith: (String, Boolean) -> Unit = { encryptedBlob, bioProtected ->
+            val list = vault.loadKeys().toMutableList()
+            list.add(
+                0,
+                StoredSshKey(
+                    name = name,
+                    keyType = keyType,
+                    fingerprint = fingerprint,
+                    publicKey = publicKey,
+                    encryptedPrivatePem = encryptedBlob,
+                    bioProtected = bioProtected,
+                )
+            )
+            vault.saveKeys(list)
+            onSaved()
+        }
+
+        if (!settings.biometricKeyLock) {
+            try {
+                storeWith(vault.encryptSecret(privatePem), false)
+            } catch (t: Throwable) {
+                Toast.makeText(this, "Failed to encrypt key: ${t.message}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+
+        if (!canUseStrongBiometric()) {
+            Toast.makeText(this, "Strong biometric authentication is required to save keys while Biometric Lock is enabled.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val cipher = try {
+            vault.createEncryptCipher(requireBiometric = true)
+        } catch (t: Throwable) {
+            Toast.makeText(this, "Keystore biometric key initialization failed: ${t.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    val authCipher = result.cryptoObject?.cipher ?: cipher
+                    try {
+                        val blob = vault.encryptSecretWithCipher(privatePem, authCipher)
+                        storeWith(blob, true)
+                    } catch (t: Throwable) {
+                        Toast.makeText(this@MainActivity, "Failed to seal key: ${t.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    Toast.makeText(this@MainActivity, errString, Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Protect SSH Key")
+            .setSubtitle("Authenticate to seal '$name' in Android Keystore")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButtonText("Cancel")
+            .build()
+        prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+    }
+
+    private fun migrateUnprotectedKeysToBiometric(onResult: (Boolean) -> Unit) {
+        val allKeys = vault.loadKeys().toMutableList()
+        val toMigrateIndices = allKeys.indices.filter { !allKeys[it].bioProtected }
+        if (toMigrateIndices.isEmpty()) {
+            onResult(true)
+            return
+        }
+
+        fun migrateNext(pos: Int) {
+            if (pos >= toMigrateIndices.size) {
+                vault.saveKeys(allKeys)
+                Toast.makeText(
+                    this,
+                    "Sealed ${toMigrateIndices.size} existing SSH key(s) under Keystore Biometric Lock.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                onResult(true)
+                return
+            }
+            val idx = toMigrateIndices[pos]
+            val key = allKeys[idx]
+            val plainPem = try {
+                vault.decryptSecret(key.encryptedPrivatePem)
+            } catch (t: Throwable) {
+                Toast.makeText(this, "Could not migrate key '${key.name}': ${t.message}", Toast.LENGTH_LONG).show()
+                onResult(false)
+                return
+            }
+            val cipher = try {
+                vault.createEncryptCipher(requireBiometric = true)
+            } catch (t: Throwable) {
+                Toast.makeText(this, "Biometric Keystore unavailable: ${t.message}", Toast.LENGTH_LONG).show()
+                onResult(false)
+                return
+            }
+            val prompt = BiometricPrompt(
+                this,
+                ContextCompat.getMainExecutor(this),
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        val authCipher = result.cryptoObject?.cipher ?: cipher
+                        try {
+                            val newBlob = vault.encryptSecretWithCipher(plainPem, authCipher)
+                            allKeys[idx] = key.copy(encryptedPrivatePem = newBlob, bioProtected = true)
+                            migrateNext(pos + 1)
+                        } catch (t: Throwable) {
+                            Toast.makeText(this@MainActivity, "Failed to re-seal '${key.name}': ${t.message}", Toast.LENGTH_LONG).show()
+                            onResult(false)
+                        }
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        Toast.makeText(this@MainActivity, "Biometric migration cancelled: $errString", Toast.LENGTH_SHORT).show()
+                        onResult(false)
+                    }
+                }
+            )
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Enable Biometric Key Lock")
+                .setSubtitle("Re-seal '${key.name}' (${pos + 1}/${toMigrateIndices.size}) in Android Keystore")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButtonText("Cancel")
+                .build()
+            prompt.authenticate(info, BiometricPrompt.CryptoObject(cipher))
+        }
+
+        migrateNext(0)
     }
 
     private fun reconnectTab(tab: TerminalTab) {
         when (tab.kind) {
             "ssh" -> {
-                val saved = pendingSshReconnect[tab.id]
-                if (saved != null) {
-                    openSshTab(saved.first, saved.second)
+                val prof = tab.sshProfile
+                if (prof != null && prof.keyId.isNotEmpty()) {
+                    openSshTab(prof, "")
                 } else {
+                    // Never retain plaintext passwords in RAM across sessions; prompt cleanly.
                     openSshDialog()
                 }
             }
@@ -558,7 +777,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
     private fun closeTab(id: String) {
         service?.engine?.closeSession(id)
-        pendingSshReconnect.remove(id)
+        service?.notifySessionClosedByUi(id)
+        pendingAuthAttempts.remove(id)
         val idx = tabs.indexOfFirst { it.id == id }
         if (idx >= 0) tabs.removeAt(idx)
         if (tabs.isEmpty()) {
@@ -567,7 +787,6 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             val next = tabs[idx.coerceAtMost(tabs.lastIndex)]
             selectTab(next.id)
         }
-        service?.updateSessionCount(tabs.size)
     }
 
     private fun activeTab(): TerminalTab? = tabs.firstOrNull { it.id == activeTabId }
@@ -593,6 +812,18 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 val reqId = UUID.randomUUID().toString()
                 pendingKeygenNames[reqId] = name
                 service?.engine?.generateEd25519Key(reqId, "$name@shellzero")
+            },
+            onImportPem = { name, pem ->
+                encryptAndSaveKey(
+                    name = name,
+                    keyType = "PEM",
+                    fingerprint = "Imported private key",
+                    publicKey = "",
+                    privatePem = pem,
+                ) {
+                    Toast.makeText(this, "Encrypted and saved to Android Keystore", Toast.LENGTH_SHORT).show()
+                    openKeysDialog()
+                }
             }
         )
     }
@@ -620,6 +851,20 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 theme = Themes.byId(updated.themeId)
                 vault.saveSettings(updated)
                 applyThemeEverywhere()
+            },
+            onToggleBiometricLock = { enable, onResult ->
+                if (!enable) {
+                    onResult(true)
+                } else if (!canUseStrongBiometric()) {
+                    Toast.makeText(
+                        this,
+                        "Enroll a strong biometric (fingerprint or face) in Android Settings first.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    onResult(false)
+                } else {
+                    migrateUnprotectedKeysToBiometric(onResult)
+                }
             },
             onExportLog = {
                 activeTabId?.let { service?.engine?.exportLog(it) }
@@ -737,6 +982,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 // Core booted with official libghostty-vt
             }
             is CoreEvent.Opened -> {
+                // Auth succeeded — immediately drop any short-lived plaintext password.
+                pendingAuthAttempts.remove(event.sessionId)
                 val t = tabs.firstOrNull { it.id == event.sessionId }
                 if (t != null) {
                     t.kind = event.kind
@@ -758,51 +1005,97 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 }
             }
             is CoreEvent.Closed -> {
+                pendingAuthAttempts.remove(event.sessionId)
                 val t = tabs.firstOrNull { it.id == event.sessionId } ?: return
                 t.connected = false
                 rebuildTabsUi()
                 Toast.makeText(this, "Session ended (${event.reason}). Press Enter to reconnect.", Toast.LENGTH_SHORT).show()
             }
+            is CoreEvent.CoreDied -> {
+                pendingAuthAttempts.clear()
+                for (t in tabs) {
+                    t.connected = false
+                }
+                rebuildTabsUi()
+                Toast.makeText(this, "Terminal engine restarted: ${event.reason}. Press Enter to reconnect.", Toast.LENGTH_LONG).show()
+            }
             is CoreEvent.Error -> {
+                if (event.sessionId.isNotEmpty()) {
+                    pendingAuthAttempts.remove(event.sessionId)
+                    val t = tabs.firstOrNull { it.id == event.sessionId }
+                    if (t != null) {
+                        t.connected = false
+                        rebuildTabsUi()
+                    }
+                }
                 Toast.makeText(this, event.message, Toast.LENGTH_LONG).show()
             }
             is CoreEvent.HostKeyRequired -> {
                 val prompt = event.prompt
-                val saved = pendingSshReconnect[prompt.sessionId] ?: return
+                val attempt = pendingAuthAttempts[prompt.sessionId] ?: return
+                if (System.currentTimeMillis() - attempt.createdAtMs > 60_000L) {
+                    pendingAuthAttempts.remove(prompt.sessionId)
+                    Toast.makeText(this, "Connection attempt expired; please reconnect.", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val existingTab = tabs.firstOrNull { it.id == prompt.sessionId }
+                if (existingTab != null) {
+                    existingTab.connected = false
+                    rebuildTabsUi()
+                }
                 Dialogs.showHostKeyVerificationDialog(
                     ctx = this,
                     theme = theme,
                     accentHex = settings.accentHex,
                     prompt = prompt,
-                    onTrust = {
-                        openSshTab(saved.first, saved.second, trustFingerprint = prompt.fingerprint)
+                    onTrust = { replaceExisting ->
+                        val fresh = pendingAuthAttempts.remove(prompt.sessionId) ?: return@showHostKeyVerificationDialog
+                        if (System.currentTimeMillis() - fresh.createdAtMs > 60_000L) {
+                            Toast.makeText(this, "Connection attempt expired; please reconnect.", Toast.LENGTH_SHORT).show()
+                            return@showHostKeyVerificationDialog
+                        }
+                        openSshTab(
+                            profile = fresh.profile,
+                            password = fresh.password,
+                            trustHost = prompt.host,
+                            trustFingerprint = prompt.fingerprint,
+                            replaceHostKey = replaceExisting,
+                            reuseSessionId = prompt.sessionId,
+                        )
+                    },
+                    onCancel = {
+                        pendingAuthAttempts.remove(prompt.sessionId)
+                        val t = tabs.firstOrNull { it.id == prompt.sessionId }
+                        if (t != null) {
+                            t.connected = false
+                            rebuildTabsUi()
+                        }
                     }
                 )
             }
             is CoreEvent.KeyGenerated -> {
                 val k = event.key
                 val name = pendingKeygenNames.remove(k.requestId) ?: "shellzero-ed25519"
-                val list = vault.loadKeys().toMutableList()
-                list.add(
-                    0,
-                    StoredSshKey(
-                        name = name,
-                        keyType = k.keyType,
-                        fingerprint = k.fingerprint,
-                        publicKey = k.publicKey,
-                        encryptedPrivatePem = vault.encryptSecret(k.privatePem),
-                    )
-                )
-                vault.saveKeys(list)
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("SSH Public Key", k.publicKey))
-                Toast.makeText(this, "Generated Ed25519 key & copied public key!", Toast.LENGTH_LONG).show()
-                openKeysDialog()
+                encryptAndSaveKey(
+                    name = name,
+                    keyType = k.keyType,
+                    fingerprint = k.fingerprint,
+                    publicKey = k.publicKey,
+                    privatePem = k.privatePem,
+                ) {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("SSH Public Key", k.publicKey))
+                    Toast.makeText(this, "Generated Ed25519 key & copied public key!", Toast.LENGTH_LONG).show()
+                    openKeysDialog()
+                }
             }
             is CoreEvent.Osc52Copy -> {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("ShellZero OSC 52", event.text))
-                Toast.makeText(this, "Copied from remote terminal (OSC 52)", Toast.LENGTH_SHORT).show()
+                // Only honor OSC 52 when explicitly opted-in, from the active foreground tab.
+                if (settings.allowOsc52Clipboard && event.sessionId == activeTabId && hasWindowFocus()) {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("ShellZero OSC 52", event.text))
+                    Toast.makeText(this, "Copied from remote terminal (OSC 52)", Toast.LENGTH_SHORT).show()
+                }
             }
             is CoreEvent.SearchResult -> {
                 if (event.sessionId == activeTabId) {
@@ -814,12 +1107,28 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 }
             }
             is CoreEvent.LogExported -> {
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "ShellZero Session Log")
-                    putExtra(Intent.EXTRA_TEXT, event.text)
+                if (event.exportPath.isNotEmpty()) {
+                    val file = File(event.exportPath)
+                    if (!file.exists()) {
+                        Toast.makeText(this, "Export file not found", Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "ShellZero Session Log")
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(share, getString(R.string.export_log)))
+                } else {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "ShellZero Session Log")
+                        putExtra(Intent.EXTRA_TEXT, event.text)
+                    }
+                    startActivity(Intent.createChooser(share, getString(R.string.export_log)))
                 }
-                startActivity(Intent.createChooser(share, getString(R.string.export_log)))
             }
         }
     }
