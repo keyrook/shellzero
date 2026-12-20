@@ -321,4 +321,29 @@ class AndroidCoreInstrumentedTest {
             emitted
         )
     }
+
+    @Test
+    fun keyrookBottomSheetSpansFullScreenWidth() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var sheetWidth = 0
+            var screenWidth = 0
+            scenario.onActivity { activity ->
+                screenWidth = activity.resources.displayMetrics.widthPixels
+                com.keyrook.shellzero.ui.Dialogs.showSettingsDialog(
+                    ctx = activity,
+                    current = com.keyrook.shellzero.core.AppSettings(),
+                    onSettingsChanged = {},
+                    onToggleBiometricLock = { _, cb -> cb(true) },
+                    onExportLog = {},
+                )
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                // Check active dialogs registered for this activity
+                sheetWidth = com.keyrook.shellzero.ui.Dialogs.maxShowingWidthForTest(activity)
+                com.keyrook.shellzero.ui.Dialogs.dismissAllFor(activity)
+            }
+            assertTrue("Expected full-width bottom sheet ($sheetWidth vs $screenWidth)", sheetWidth >= (screenWidth * 0.9f).toInt())
+        }
+    }
 }

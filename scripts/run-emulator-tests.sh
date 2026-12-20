@@ -30,9 +30,16 @@ sleep 2
 adb exec-out screencap -p > "${OUT_DIR}/02-terminal-commands.png"
 
 # Open Appearance & Settings Keyrook sheet (top-right settings icon) and capture screenshot
-adb shell input tap 1030 165
+adb shell input tap 1015 180
 sleep 2
 adb exec-out screencap -p > "${OUT_DIR}/03-settings-sheet.png"
+adb shell input keyevent 4
+sleep 1
+
+# Open SSH Hosts & Quick Connect Keyrook sheet and capture screenshot
+adb shell input tap 655 180
+sleep 2
+adb exec-out screencap -p > "${OUT_DIR}/04-ssh-sheet.png"
 adb shell input keyevent 4
 sleep 1
 

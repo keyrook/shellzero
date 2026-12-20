@@ -60,6 +60,12 @@ object Dialogs {
         }
     }
 
+    internal fun maxShowingWidthForTest(ctx: Context): Int =
+        activeDialogs[ctx]
+            ?.filter { it.isShowing }
+            ?.maxOfOrNull { it.window?.decorView?.width ?: 0 }
+            ?: 0
+
     data class ActionSheetItem(
         val id: String,
         val title: String,
@@ -137,8 +143,7 @@ object Dialogs {
             body = body,
             footer = null,
         )
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     fun showConfirmDialog(
@@ -187,8 +192,7 @@ object Dialogs {
             body = body,
             footer = footer,
         )
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     fun showSshHostsDialog(
@@ -429,8 +433,7 @@ object Dialogs {
             body = body,
             footer = footer,
         )
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     private fun showPasswordPrompt(
@@ -472,8 +475,7 @@ object Dialogs {
             body = body,
             footer = footer,
         )
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     fun showSshKeysDialog(
@@ -606,8 +608,7 @@ object Dialogs {
             body = body,
             footer = footer,
         )
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     private fun showImportPemDialog(
@@ -661,8 +662,7 @@ object Dialogs {
             body = body,
             footer = footer,
         )
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     fun showHostKeyVerificationDialog(
@@ -789,8 +789,7 @@ object Dialogs {
                 onCancel()
             }
         }
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     fun showSnippetsDialog(
@@ -940,8 +939,7 @@ object Dialogs {
             body = body,
             footer = footer,
         )
-        dlg.setContentView(sheet)
-        dlg.show()
+        presentKeyrookSheet(dlg, sheet)
     }
 
     fun showSettingsDialog(
@@ -1188,23 +1186,36 @@ object Dialogs {
         }
 
         renderSettingsInPlace()
-        dlg.setContentView(rootHost)
-        dlg.show()
+        presentKeyrookSheet(dlg, rootHost)
     }
 
     // --- Unified Keyrook Sheet Chrome ---
 
     private fun createKeyrookDialog(ctx: Context): Dialog = Dialog(ctx).apply {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
-        window?.let { w ->
-            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            w.setGravity(Gravity.BOTTOM)
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
         val set = activeDialogs.getOrPut(ctx) { Collections.newSetFromMap(WeakHashMap()) }
         set.add(this)
         setOnDismissListener { activeDialogs[ctx]?.remove(this) }
+    }
+
+    private fun presentKeyrookSheet(dlg: Dialog, content: View) {
+        dlg.setContentView(
+            content,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        dlg.show()
+        dlg.window?.let { w ->
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            w.decorView.setPadding(0, 0, 0, 0)
+            w.setGravity(Gravity.BOTTOM)
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.setDimAmount(0.55f)
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
     }
 
     private fun buildSheetFrame(
@@ -1253,6 +1264,10 @@ object Dialogs {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 8), dp(ctx, 8))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
         if (showProductMark) {
             header.addView(ImageView(ctx).apply {
@@ -1302,12 +1317,19 @@ object Dialogs {
                 super.onMeasure(widthMeasureSpec, capped)
             }
         }.apply {
+            isFillViewport = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1f
             )
-            addView(body)
+            addView(
+                body,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
         }
         outScrollView?.set(0, scroll)
         card.addView(scroll)
@@ -1330,6 +1352,10 @@ object Dialogs {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setBackgroundColor(theme.bar)
             setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 14))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
 
     private fun row(ctx: Context): LinearLayout =
