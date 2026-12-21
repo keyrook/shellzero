@@ -34,31 +34,31 @@ trap cleanup EXIT
 # content-desc matches any given case-insensitive substring via uiautomator.
 find_node() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
-  adb shell cat /sdcard/ui.xml 2>/dev/null | python3 - "$@" <<'PY'
+  adb shell cat /sdcard/ui.xml 2>/dev/null | python3 -c '
 import re, sys, xml.etree.ElementTree as ET
 needles = [a.lower() for a in sys.argv[1:]]
 raw = sys.stdin.read()
-idx = raw.find('<?xml')
+idx = raw.find("<?xml")
 if idx < 0:
     sys.exit(1)
 root = ET.fromstring(raw[idx:])
 for n in needles:
-    exact = n.startswith('=')
+    exact = n.startswith("=")
     needle = n[1:] if exact else n
-    for node in root.iter('node'):
-        txt = (node.attrib.get('text') or '').lower()
-        desc = (node.attrib.get('content-desc') or '').lower()
-        hint = (node.attrib.get('hint') or '').lower()
-        bounds = node.attrib.get('bounds') or ''
+    for node in root.iter("node"):
+        txt = (node.attrib.get("text") or "").lower()
+        desc = (node.attrib.get("content-desc") or "").lower()
+        hint = (node.attrib.get("hint") or "").lower()
+        bounds = node.attrib.get("bounds") or ""
         matched = (txt == needle or desc == needle or hint == needle) if exact else (needle in txt or needle in desc or needle in hint)
         if matched:
-            m = re.match(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', bounds)
+            m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
             if m:
                 x1, y1, x2, y2 = map(int, m.groups())
                 print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}")
                 sys.exit(0)
 sys.exit(1)
-PY
+' "$@"
 }
 
 tap_node() {
