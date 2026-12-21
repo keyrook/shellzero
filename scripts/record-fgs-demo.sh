@@ -118,10 +118,12 @@ adb shell "screenrecord --size 1080x2400 --bit-rate 8000000 --time-limit 90 /sdc
 REC_PID=$!
 sleep 0.4
 
-# Phase 1: Cold launch on local shell — verify NO FGS notification
+# Phase 1: Cold launch on local shell — hide IME so full terminal shows, verify NO FGS
 T_PHASE1="$(now_ms)"
 adb shell am start -W -n com.keyrook.shellzero/.MainActivity
-sleep 1.6
+sleep 2.2
+hide_keyboard
+sleep 0.6
 adb exec-out screencap -p > "${OUT_DIR}/01-cold-launch.png"
 
 FGS_BEFORE="$(adb shell dumpsys activity services com.keyrook.shellzero | grep -i 'isForeground=true' || true)"
@@ -131,7 +133,7 @@ if [[ -n "${FGS_BEFORE}" ]]; then
 fi
 
 adb shell cmd statusbar expand-notifications
-sleep 1.8
+sleep 2.0
 adb exec-out screencap -p > "${OUT_DIR}/02-shade-no-fgs.png"
 adb shell cmd statusbar collapse
 sleep 1.4
