@@ -2,21 +2,29 @@ package com.keyrook.shellzero.core
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.net.LocalServerSocket
+import android.net.LocalSocket
 import android.os.Handler
 import android.os.Looper
+import android.os.Process as AndroidProcess
+import android.util.Base64
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
 import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -70,10 +78,27 @@ class CoreEngine(private val context: Context) {
     private val dnsExecutor = Executors.newCachedThreadPool { r ->
         Thread(r, "shellzero-dns").apply { isDaemon = true }
     }
+    private val ipcExecutor = Executors.newFixedThreadPool(4) { r ->
+        Thread(r, "shellzero-ipc").apply { isDaemon = true }
+    }
+    private val ipcConcurrency = Semaphore(8)
+    private val ipcDnsQueryCount = AtomicInteger(0)
     private val listeners = CopyOnWriteArrayList<Listener>()
 
     @Volatile
     private var activeHandle: CoreHandle? = null
+
+    @Volatile
+    private var ipcServerSocket: LocalServerSocket? = null
+
+    @Volatile
+    private var ipcSocketName: String = ""
+
+    @Volatile
+    private var ipcTokenBytes: ByteArray = ByteArray(0)
+
+    @Volatile
+    private var ipcTokenHex: String = ""
 
     @Volatile
     private var stopped = false
@@ -81,7 +106,223 @@ class CoreEngine(private val context: Context) {
     val homeDir: File = File(context.filesDir, "home").apply { mkdirs() }
     val sshDir: File = File(homeDir, ".ssh").apply { mkdirs() }
     val knownHostsFile: File = File(sshDir, "known_hosts")
+    val savedHostsIndexFile: File = File(sshDir, "shellzero_hosts.json")
     val exportsDir: File = File(context.cacheDir, "exports").apply { mkdirs() }
+
+    internal fun ipcDnsQueriesForTest(): Int = ipcDnsQueryCount.get()
+
+    /**
+     * Writes a non-secret saved host directory summary asynchronously (aliases,
+     * hostnames, ports, ProxyJump, key labels — never passwords or private keys)
+     * so CLI commands like `hosts` and `ssh --list` show live saved hosts in terminal.
+     */
+    fun syncSavedHostIndex(hosts: List<SshHostProfile>, keys: List<StoredSshKey>) {
+        val snapshotHosts = hosts.toList()
+        val keyNames = keys.associate { it.id to it.name }
+        ipcExecutor.execute {
+            val arr = JSONArray()
+            for (h in snapshotHosts) {
+                arr.put(
+                    JSONObject()
+                        .put("label", h.label)
+                        .put("user", h.user)
+                        .put("host", h.host)
+                        .put("port", h.port)
+                        .put("proxy_jump", h.proxyJump)
+                        .put("key_name", keyNames[h.keyId].orEmpty())
+                )
+            }
+            try {
+                sshDir.mkdirs()
+                val tmp = File(sshDir, "shellzero_hosts.json.tmp")
+                tmp.writeText(arr.toString(), Charsets.UTF_8)
+                tmp.setReadable(false, false)
+                tmp.setReadable(true, true)
+                tmp.setWritable(false, false)
+                tmp.setWritable(true, true)
+                if (!tmp.renameTo(savedHostsIndexFile)) {
+                    savedHostsIndexFile.writeText(arr.toString(), Charsets.UTF_8)
+                    tmp.delete()
+                }
+            } catch (t: Throwable) {
+                if (isDebuggable) Log.w(TAG, "Failed writing saved host index: ${t.message}")
+            }
+        }
+    }
+
+    @Synchronized
+    private fun ensureIpcBridgeStarted(): Pair<String, String> {
+        if (ipcServerSocket != null && ipcSocketName.isNotEmpty() && ipcTokenHex.isNotEmpty()) {
+            return ipcSocketName to ipcTokenHex
+        }
+        val rng = SecureRandom()
+        val nameRnd = ByteArray(16).also { rng.nextBytes(it) }
+        val tokRnd = ByteArray(16).also { rng.nextBytes(it) }
+        val name = "shellzero-ipc-" + nameRnd.joinToString("") { "%02x".format(it) }
+        val tokHex = tokRnd.joinToString("") { "%02x".format(it) }
+        return try {
+            val server = LocalServerSocket(name)
+            ipcServerSocket = server
+            ipcSocketName = name
+            ipcTokenHex = tokHex
+            ipcTokenBytes = tokHex.toByteArray(Charsets.UTF_8)
+            val myUid = AndroidProcess.myUid()
+            Thread({
+                while (!stopped && ipcServerSocket === server) {
+                    val client: LocalSocket = try {
+                        server.accept()
+                    } catch (_: Throwable) {
+                        break
+                    }
+                    // Strict kernel SO_PEERCRED UID check BEFORE dispatching any worker thread.
+                    val peerOk = try {
+                        client.peerCredentials.uid == myUid
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    if (!peerOk || !ipcConcurrency.tryAcquire()) {
+                        try {
+                            client.close()
+                        } catch (_: Throwable) {
+                        }
+                        continue
+                    }
+                    ipcExecutor.execute {
+                        try {
+                            handleIpcClient(client)
+                        } finally {
+                            ipcConcurrency.release()
+                        }
+                    }
+                }
+            }, "shellzero-ipc-bridge").apply {
+                isDaemon = true
+                start()
+            }
+            name to tokHex
+        } catch (t: Throwable) {
+            if (isDebuggable) Log.w(TAG, "Failed starting local IPC bridge: ${t.message}")
+            "" to ""
+        }
+    }
+
+    private fun handleIpcClient(client: LocalSocket) {
+        try {
+            client.soTimeout = 3000
+            val inp = client.inputStream
+            val baos = ByteArrayOutputStream()
+            val chunk = ByteArray(4096)
+            var foundNewline = false
+            while (baos.size() < MAX_IPC_LINE_BYTES) {
+                val n = inp.read(chunk)
+                if (n <= 0) break
+                val nlIdx = (0 until n).firstOrNull { chunk[it] == '\n'.code.toByte() }
+                if (nlIdx != null) {
+                    baos.write(chunk, 0, nlIdx)
+                    foundNewline = true
+                    break
+                }
+                baos.write(chunk, 0, n)
+            }
+            val out = client.outputStream
+            if (!foundNewline && baos.size() >= MAX_IPC_LINE_BYTES) {
+                out.write("ERR request too large\n".toByteArray(Charsets.UTF_8))
+                out.flush()
+                return
+            }
+            val line = baos.toString("UTF-8").trim()
+            val parts = line.split(' ', limit = 4)
+            if (parts.size < 4) {
+                out.write("ERR malformed request\n".toByteArray(Charsets.UTF_8))
+                out.flush()
+                return
+            }
+            val expectedToken = ipcTokenBytes
+            val suppliedToken = parts[0].toByteArray(Charsets.UTF_8)
+            if (expectedToken.isEmpty() || !MessageDigest.isEqual(expectedToken, suppliedToken)) {
+                out.write("ERR unauthorized\n".toByteArray(Charsets.UTF_8))
+                out.flush()
+                return
+            }
+            val sessionId = if (parts[1] == "-") "" else parts[1]
+            val action = parts[2]
+            val payload = parts[3]
+
+            when (action) {
+                "DNS" -> {
+                    val host = payload.trim().removePrefix("[").removeSuffix("]")
+                    if (host.isEmpty() || host.length > 255) {
+                        out.write("ERR invalid hostname\n".toByteArray(Charsets.UTF_8))
+                    } else {
+                        try {
+                            val addrs = InetAddress.getAllByName(host)
+                            ipcDnsQueryCount.incrementAndGet()
+                            val sb = StringBuilder("OK\n")
+                            for (a in addrs) {
+                                val ip = a.hostAddress
+                                if (!ip.isNullOrEmpty()) sb.append(ip).append('\n')
+                            }
+                            out.write(sb.toString().toByteArray(Charsets.UTF_8))
+                        } catch (t: Throwable) {
+                            val msg = (t.message ?: "lookup failed").replace('\n', ' ').replace('\r', ' ')
+                            out.write("ERR $msg\n".toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }
+                "SSH" -> {
+                    if (payload.length > 16 * 1024) {
+                        out.write("ERR payload too large\n".toByteArray(Charsets.UTF_8))
+                    } else {
+                        val raw = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING)
+                        val obj = JSONObject(String(raw, Charsets.UTF_8))
+                        dispatch(
+                            CoreEvent.SshRequest(
+                                SshRequestData(
+                                    sessionId = sessionId,
+                                    target = obj.optString("target", ""),
+                                    user = obj.optString("user", ""),
+                                    host = obj.optString("host", ""),
+                                    port = obj.optInt("port", 0),
+                                    proxyJump = obj.optString("proxy_jump", ""),
+                                    keyName = obj.optString("key_name", ""),
+                                    openUi = obj.optBoolean("open_ui", false),
+                                )
+                            )
+                        )
+                        out.write("OK\n".toByteArray(Charsets.UTF_8))
+                    }
+                }
+                "PBCOPY" -> {
+                    val raw = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING)
+                    if (raw.size > MAX_PBCOPY_BYTES) {
+                        out.write("ERR clipboard limit exceeded\n".toByteArray(Charsets.UTF_8))
+                    } else {
+                        dispatch(CoreEvent.LocalClipboardCopy(sessionId, String(raw, Charsets.UTF_8)))
+                        out.write("OK\n".toByteArray(Charsets.UTF_8))
+                    }
+                }
+                "OPEN" -> {
+                    val raw = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING)
+                    val urlStr = String(raw, Charsets.UTF_8).trim()
+                    val lower = urlStr.lowercase(java.util.Locale.ROOT)
+                    if (urlStr.length > 4096 || (!lower.startsWith("https://") && !lower.startsWith("http://"))) {
+                        out.write("ERR unsupported URL scheme\n".toByteArray(Charsets.UTF_8))
+                    } else {
+                        dispatch(CoreEvent.OpenUrl(sessionId, urlStr))
+                        out.write("OK\n".toByteArray(Charsets.UTF_8))
+                    }
+                }
+                else -> out.write("ERR unknown action\n".toByteArray(Charsets.UTF_8))
+            }
+            out.flush()
+        } catch (_: Throwable) {
+        } finally {
+            try {
+                client.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     fun addListener(listener: Listener) {
         listeners.addIfAbsent(listener)
@@ -103,6 +344,7 @@ class CoreEngine(private val context: Context) {
             return false
         }
         try {
+            val (ipcSock, ipcTok) = ensureIpcBridgeStarted()
             val pb = ProcessBuilder(bin.absolutePath)
             pb.directory(homeDir)
             pb.environment().apply {
@@ -113,6 +355,10 @@ class CoreEngine(private val context: Context) {
                 put("LANG", "en_US.UTF-8")
                 // W^X safe on Android 10–16 SELinux untrusted_app (no mmap PROT_EXEC).
                 put("SHELLZERO_WASM_INTERPRETER", "1")
+                if (ipcSock.isNotEmpty() && ipcTok.isNotEmpty()) {
+                    put("SHELLZERO_IPC_SOCK", ipcSock)
+                    put("SHELLZERO_IPC_TOKEN", ipcTok)
+                }
             }
             val p = pb.start()
             val handle = CoreHandle(
@@ -648,13 +894,23 @@ class CoreEngine(private val context: Context) {
 
     fun shutdown() {
         val toClose: CoreHandle?
+        val ipcSockToClose: LocalServerSocket?
         synchronized(this) {
             stopped = true
             toClose = activeHandle
             activeHandle = null
+            ipcSockToClose = ipcServerSocket
+            ipcServerSocket = null
+            ipcSocketName = ""
+            ipcTokenHex = ""
+            ipcTokenBytes = ByteArray(0)
         }
         latestFrames.clear()
         failAllPendingAcks("core stopped")
+        try {
+            ipcSockToClose?.close()
+        } catch (_: Throwable) {
+        }
         if (toClose != null) {
             destroyProcessAsync(toClose)
         }
@@ -693,6 +949,8 @@ class CoreEngine(private val context: Context) {
         private const val MAX_PENDING_INPUT_FRAMES = 512
         private const val INPUT_CHUNK_BYTES = 48 * 1024
         private const val INPUT_CHUNK_CHARS = 32 * 1024
+        private const val MAX_PBCOPY_BYTES = 128 * 1024
+        private const val MAX_IPC_LINE_BYTES = 200 * 1024
 
         internal fun extractHostFromJump(spec: String): String {
             var s = spec.trim()

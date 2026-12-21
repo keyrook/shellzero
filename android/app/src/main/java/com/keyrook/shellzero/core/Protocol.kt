@@ -107,6 +107,17 @@ data class AuthPromptData(
     val questions: List<AuthQuestion>,
 )
 
+data class SshRequestData(
+    val sessionId: String,
+    val target: String = "",
+    val user: String = "",
+    val host: String = "",
+    val port: Int = 0,
+    val proxyJump: String = "",
+    val keyName: String = "",
+    val openUi: Boolean = false,
+)
+
 sealed class CoreEvent {
     data class HelloOk(val version: String, val vtVersion: String, val defaultShell: String) : CoreEvent()
     data class Opened(val sessionId: String, val kind: String, val label: String) : CoreEvent()
@@ -116,6 +127,9 @@ sealed class CoreEvent {
     data class InputAck(val sessionId: String, val seq: Long, val ok: Boolean, val message: String = "") : CoreEvent()
     data class HostKeyRequired(val prompt: HostKeyPrompt) : CoreEvent()
     data class AuthPrompt(val prompt: AuthPromptData) : CoreEvent()
+    data class SshRequest(val request: SshRequestData) : CoreEvent()
+    data class LocalClipboardCopy(val sessionId: String, val text: String) : CoreEvent()
+    data class OpenUrl(val sessionId: String, val url: String) : CoreEvent()
     data class KeyGenerated(val key: GeneratedKeyResult) : CoreEvent()
     data class KeyInspected(val key: KeyInspectionResult) : CoreEvent()
     data class Osc52Copy(val sessionId: String, val text: String) : CoreEvent()
@@ -206,6 +220,29 @@ object Protocol {
             "osc52" -> CoreEvent.Osc52Copy(
                 sessionId = obj.optString("id"),
                 text = obj.optString("text"),
+            )
+            "ssh_request" -> {
+                val req = obj.optJSONObject("ssh_request") ?: JSONObject()
+                CoreEvent.SshRequest(
+                    SshRequestData(
+                        sessionId = obj.optString("id"),
+                        target = req.optString("target", ""),
+                        user = req.optString("user", ""),
+                        host = req.optString("host", ""),
+                        port = req.optInt("port", 0),
+                        proxyJump = req.optString("proxy_jump", ""),
+                        keyName = req.optString("key_name", ""),
+                        openUi = req.optBoolean("open_ui", false),
+                    )
+                )
+            }
+            "local_clipboard" -> CoreEvent.LocalClipboardCopy(
+                sessionId = obj.optString("id"),
+                text = obj.optString("text", ""),
+            )
+            "open_url" -> CoreEvent.OpenUrl(
+                sessionId = obj.optString("id"),
+                url = obj.optString("text", ""),
             )
             "search_result" -> CoreEvent.SearchResult(
                 sessionId = obj.optString("id"),

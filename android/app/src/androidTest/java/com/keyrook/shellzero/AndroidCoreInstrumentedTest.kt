@@ -346,4 +346,85 @@ class AndroidCoreInstrumentedTest {
             assertTrue("Expected full-width bottom sheet ($sheetWidth vs $screenWidth)", sheetWidth >= (screenWidth * 0.9f).toInt())
         }
     }
+
+    @Test
+    fun localShellExecutesCliToolboxAndEmitsSshAndClipboardEvents() {
+        val ctx = appContext()
+        val engine = CoreEngine(ctx)
+        val queue = LinkedBlockingQueue<CoreEvent>()
+        val listener = object : CoreEngine.Listener {
+            override fun onCoreEvent(event: CoreEvent) {
+                queue.offer(event)
+            }
+        }
+        engine.addListener(listener)
+        try {
+            assertTrue(engine.ensureStarted())
+            awaitEvent<CoreEvent.HelloOk>(queue) { it is CoreEvent.HelloOk }
+
+            engine.openLocal("loc-cli", 80, 24)
+            val opened = awaitEvent<CoreEvent.Opened>(queue) { it is CoreEvent.Opened && it.sessionId == "loc-cli" }
+            assertEquals("local", opened.kind)
+
+            // 1. Verify .shellzerorc loaded and native multi-call CLI (`jq` pipe) computes real result under W^X.
+            engine.sendInputText("loc-cli", "printf '{\"a\":20,\"b\":22}\\n' | jq '.a' && echo JQ_EXIT_\$?\r")
+            val jqFrame = awaitEvent<CoreEvent.Frame>(queue, 15L) {
+                it is CoreEvent.Frame &&
+                    it.frame.sessionId == "loc-cli" &&
+                    frameText(it.frame).lines().any { line -> line.trim() == "20" } &&
+                    frameText(it.frame).contains("JQ_EXIT_0")
+            }
+            assertTrue(frameText(jqFrame.frame).contains("JQ_EXIT_0"))
+
+            // 2. Verify hyphenated `ssh-keygen` alias parses and executes cleanly in Android mksh.
+            engine.sendInputText("loc-cli", "ssh-keygen -h\r")
+            val kgFrame = awaitEvent<CoreEvent.Frame>(queue, 15L) {
+                it is CoreEvent.Frame &&
+                    it.frame.sessionId == "loc-cli" &&
+                    frameText(it.frame).contains("usage: ssh-keygen")
+            }
+            assertTrue(frameText(kgFrame.frame).contains("usage: ssh-keygen"))
+
+            // 3. Verify typing `ssh -p 2222 -J ops@bastion alice@10.0.0.5` emits SshRequest over authenticated IPC.
+            engine.sendInputText("loc-cli", "ssh -p 2222 -J ops@bastion alice@10.0.0.5\r")
+            val sshReq = awaitEvent<CoreEvent.SshRequest>(queue, 15L) {
+                it is CoreEvent.SshRequest && it.request.sessionId == "loc-cli"
+            }
+            assertEquals("alice", sshReq.request.user)
+            assertEquals("10.0.0.5", sshReq.request.host)
+            assertEquals(2222, sshReq.request.port)
+            assertEquals("ops@bastion", sshReq.request.proxyJump)
+
+            // 4. Verify `pbcopy` emits LocalClipboardCopy cleanly over authenticated IPC.
+            engine.sendInputText("loc-cli", "printf 'sz-pbcopy-ok' | pbcopy\r")
+            val clipEv = awaitEvent<CoreEvent.LocalClipboardCopy>(queue, 15L) {
+                it is CoreEvent.LocalClipboardCopy && it.sessionId == "loc-cli"
+            }
+            assertEquals("sz-pbcopy-ok", clipEv.text)
+
+            // 5. Verify Android system DNS bridge actually handled `dig +short localhost` via LocalServerSocket.
+            val beforeDns = engine.ipcDnsQueriesForTest()
+            engine.sendInputText("loc-cli", "dig +short localhost && echo DIG_DONE\r")
+            val digFrame = awaitEvent<CoreEvent.Frame>(queue, 15L) {
+                it is CoreEvent.Frame &&
+                    it.frame.sessionId == "loc-cli" &&
+                    frameText(it.frame).contains("DIG_DONE")
+            }
+            val digText = frameText(digFrame.frame)
+            assertTrue("Expected 127.0.0.1 in dig output:\n$digText", digText.contains("127.0.0.1"))
+            assertTrue("Expected LocalServerSocket DNS bridge to handle query", engine.ipcDnsQueriesForTest() > beforeDns)
+
+            // 6. Verify curl HTTPS works with Android 15 system APEX Conscrypt root CAs.
+            engine.sendInputText("loc-cli", "curl -sS -m 15 -o /dev/null -w 'HTTPS_%{http_code}\\n' https://keyrook.com/shellzero/privacy/\r")
+            val httpsFrame = awaitEvent<CoreEvent.Frame>(queue, 20L) {
+                it is CoreEvent.Frame &&
+                    it.frame.sessionId == "loc-cli" &&
+                    frameText(it.frame).contains("HTTPS_200")
+            }
+            assertTrue(frameText(httpsFrame.frame).contains("HTTPS_200"))
+        } finally {
+            engine.removeListener(listener)
+            engine.shutdown()
+        }
+    }
 }

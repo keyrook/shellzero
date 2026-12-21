@@ -4,6 +4,8 @@ import com.keyrook.shellzero.core.CompactCell
 import com.keyrook.shellzero.core.CoreEngine
 import com.keyrook.shellzero.core.CoreEvent
 import com.keyrook.shellzero.core.Protocol
+import com.keyrook.shellzero.core.SshHostProfile
+import com.keyrook.shellzero.core.SshRequestData
 import com.keyrook.shellzero.ui.KeyrookTokens
 import com.keyrook.shellzero.ui.TerminalView
 import com.keyrook.shellzero.ui.Themes
@@ -314,5 +316,51 @@ class ProtocolTest {
         assertEquals("\u001b[3;3~", String(TerminalView.encodeCsiTilde(3, ctrl = false, alt = true, shift = false)))
         assertEquals("\u001bOP", String(TerminalView.encodeSs3Function('P', ctrl = false, alt = false, shift = false)))
         assertEquals("\u001b[1;2P", String(TerminalView.encodeSs3Function('P', ctrl = false, alt = false, shift = true)))
+    }
+
+    @Test
+    fun parsesCliSshRequestClipboardAndOpenUrlEventsAndResolvesSavedHosts() {
+        val sshEv = Protocol.parseEvent(
+            """{"type":"ssh_request","id":"loc-1","ssh_request":{"target":"deploy@10.0.0.5","user":"deploy","host":"10.0.0.5","port":2222,"proxy_jump":"ops@bastion","key_name":"prod-key"}}"""
+        ) as CoreEvent.SshRequest
+        assertEquals("loc-1", sshEv.request.sessionId)
+        assertEquals("deploy", sshEv.request.user)
+        assertEquals("10.0.0.5", sshEv.request.host)
+        assertEquals(2222, sshEv.request.port)
+        assertEquals("ops@bastion", sshEv.request.proxyJump)
+        assertEquals("prod-key", sshEv.request.keyName)
+
+        val clipEv = Protocol.parseEvent(
+            """{"type":"local_clipboard","id":"loc-1","text":"ssh-ed25519 AAAA"}"""
+        ) as CoreEvent.LocalClipboardCopy
+        assertEquals("loc-1", clipEv.sessionId)
+        assertEquals("ssh-ed25519 AAAA", clipEv.text)
+
+        val urlEv = Protocol.parseEvent(
+            """{"type":"open_url","id":"loc-1","text":"https://keyrook.com/shellzero/"}"""
+        ) as CoreEvent.OpenUrl
+        assertEquals("https://keyrook.com/shellzero/", urlEv.url)
+
+        val hosts = listOf(
+            SshHostProfile(id = "1", label = "prod", host = "10.0.0.5", port = 2222, user = "deploy", keyId = "k1"),
+            SshHostProfile(id = "2", label = "staging", host = "10.0.0.6", port = 22, user = "ubuntu", keyId = "k1"),
+        )
+        assertEquals(
+            "1",
+            MainActivity.resolveSavedHostMatch(SshRequestData(sessionId = "loc-1", host = "prod"), hosts)?.id
+        )
+        assertEquals(
+            "1",
+            MainActivity.resolveSavedHostMatch(SshRequestData(sessionId = "loc-1", user = "deploy", host = "10.0.0.5", port = 2222), hosts)?.id
+        )
+        assertEquals(
+            "2",
+            MainActivity.resolveSavedHostMatch(SshRequestData(sessionId = "loc-1", host = "10.0.0.6"), hosts)?.id
+        )
+        // Explicit override flags must NOT silently ignore -J / -i by matching saved host.
+        assertEquals(
+            null,
+            MainActivity.resolveSavedHostMatch(SshRequestData(sessionId = "loc-1", host = "prod", proxyJump = "ops@bastion"), hosts)
+        )
     }
 }

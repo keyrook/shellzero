@@ -49,6 +49,7 @@ import com.keyrook.shellzero.core.CoreEngine
 import com.keyrook.shellzero.core.CoreEvent
 import com.keyrook.shellzero.core.ShellZeroService
 import com.keyrook.shellzero.core.SshHostProfile
+import com.keyrook.shellzero.core.SshRequestData
 import com.keyrook.shellzero.core.StoredSshKey
 import com.keyrook.shellzero.core.TerminalFrame
 import com.keyrook.shellzero.core.VaultStore
@@ -198,6 +199,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 }
             }
             svc.engine.addListener(this@MainActivity)
+            svc.engine.syncSavedHostIndex(vault.loadHosts(), vault.loadKeys())
             svc.engine.ensureStarted()
             if (tabs.isEmpty()) {
                 val existingLive = svc.liveSessionList()
@@ -506,6 +508,47 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     } else {
                         scrollBottomPill.visibility = View.GONE
                     }
+                }
+
+                override fun onShortcutPaste() {
+                    pasteFromClipboard()
+                }
+
+                override fun onShortcutCopyScreen() {
+                    val screenText = terminalView.visibleScreenText()
+                    if (screenText.isNotEmpty()) {
+                        Dialogs.showCopyTextDialog(this@MainActivity, theme, settings.accentHex, screenText)
+                    }
+                }
+
+                override fun onShortcutSearch() {
+                    toggleSearchBar()
+                }
+
+                override fun onShortcutNewTab() {
+                    openLocalTab()
+                }
+
+                override fun onShortcutCloseTab() {
+                    activeTabId?.let { closeTab(it) }
+                }
+
+                override fun onShortcutNextTab(reverse: Boolean) {
+                    if (tabs.size < 2) return
+                    val curIdx = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
+                    val nextIdx = if (reverse) {
+                        (curIdx - 1 + tabs.size) % tabs.size
+                    } else {
+                        (curIdx + 1) % tabs.size
+                    }
+                    selectTab(tabs[nextIdx].id)
+                }
+
+                override fun onShortcutZoom(deltaSp: Float, reset: Boolean) {
+                    val next = if (reset) 12.5f else (settings.fontSizeSp + deltaSp).coerceIn(8f, 24f)
+                    settings = settings.copy(fontSizeSp = next)
+                    vault.saveSettings(settings)
+                    terminalView.setFontSizeSp(next, showHud = true)
                 }
             }
         }
@@ -952,6 +995,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 )
             )
             vault.saveKeys(list)
+            syncHostIndex()
             onSaved()
         }
 
@@ -1176,16 +1220,87 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
     private fun activeTab(): TerminalTab? = tabs.firstOrNull { it.id == activeTabId }
 
-    private fun openSshDialog() {
+    private fun syncHostIndex() {
+        service?.engine?.syncSavedHostIndex(vault.loadHosts(), vault.loadKeys())
+    }
+
+    private fun openSshDialog(prefill: Dialogs.SshPrefill? = null) {
         Dialogs.showSshHostsDialog(
             ctx = this,
             theme = theme,
             accentHex = settings.accentHex,
             vault = vault,
+            prefill = prefill,
+            onHostsChanged = { syncHostIndex() },
             onConnectProfile = { profile, pw, jumpPw ->
                 openSshTab(profile, pw, jumpPassword = jumpPw)
             },
             onManageKeys = { openKeysDialog() }
+        )
+    }
+
+    private fun handleCliSshRequest(req: SshRequestData) {
+        if (req.openUi) {
+            openSshDialog()
+            return
+        }
+        val savedHosts = vault.loadHosts()
+        val matchedHost = resolveSavedHostMatch(req, savedHosts)
+        if (matchedHost != null) {
+            val needsTargetPw = matchedHost.keyId.isEmpty()
+            val needsJumpPw = matchedHost.proxyJump.isNotBlank() &&
+                (matchedHost.jumpAuthPassword || (matchedHost.jumpKeyId.isEmpty() && matchedHost.keyId.isEmpty()))
+            if (!needsTargetPw && !needsJumpPw) {
+                openSshTab(matchedHost, "", "")
+            } else {
+                Dialogs.showPasswordPrompt(
+                    ctx = this,
+                    theme = theme,
+                    accentHex = settings.accentHex,
+                    target = "${matchedHost.user}@${matchedHost.host}",
+                    showTargetPassword = needsTargetPw,
+                    showJumpPassword = needsJumpPw,
+                ) { pw, jumpPw ->
+                    openSshTab(matchedHost, pw, jumpPassword = jumpPw)
+                }
+            }
+            return
+        }
+
+        // If the user explicitly supplied `-i <saved_key_name>` with user@host, connect directly.
+        if (req.user.isNotBlank() && req.host.isNotBlank() && req.keyName.isNotBlank()) {
+            val keyBase = req.keyName.substringAfterLast('/').removeSuffix(".pub")
+            val matchedKey = vault.loadKeys().firstOrNull {
+                it.name.equals(req.keyName, ignoreCase = true) || it.name.equals(keyBase, ignoreCase = true)
+            }
+            if (matchedKey != null) {
+                val port = if (req.port in 1..65535) req.port else 22
+                val profile = SshHostProfile(
+                    label = "${req.user}@${req.host}",
+                    host = req.host,
+                    port = port,
+                    user = req.user,
+                    keyId = matchedKey.id,
+                    proxyJump = req.proxyJump,
+                    colorHex = settings.accentHex.ifBlank { "#3465CE" },
+                )
+                openSshTab(profile, "", "")
+                return
+            }
+        }
+
+        val targetStr = when {
+            req.user.isNotBlank() && req.host.isNotBlank() -> "${req.user}@${req.host}"
+            req.host.isNotBlank() -> req.host
+            else -> req.target
+        }
+        openSshDialog(
+            Dialogs.SshPrefill(
+                target = targetStr,
+                port = if (req.port in 1..65535) req.port else 22,
+                proxyJump = req.proxyJump,
+                keyName = req.keyName,
+            )
         )
     }
 
@@ -1221,6 +1336,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                         service?.registerSshProfile(t.id, cleaned)
                     }
                 }
+                syncHostIndex()
             },
         )
     }
@@ -1748,9 +1864,37 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             is CoreEvent.Osc52Copy -> {
                 // Only honor OSC 52 when explicitly opted-in, from the active foreground tab.
                 if (settings.allowOsc52Clipboard && event.sessionId == activeTabId && hasWindowFocus()) {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("ShellZero OSC 52", event.text))
-                    Toast.makeText(this, getString(R.string.osc52_copied), Toast.LENGTH_SHORT).show()
+                    try {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("ShellZero OSC 52", event.text))
+                        Toast.makeText(this, getString(R.string.osc52_copied), Toast.LENGTH_SHORT).show()
+                    } catch (t: Throwable) {
+                        Log.w("ShellZero", "Clipboard copy failed", t)
+                    }
+                }
+            }
+            is CoreEvent.SshRequest -> {
+                if (event.request.sessionId.isEmpty() || event.request.sessionId == activeTabId) {
+                    handleCliSshRequest(event.request)
+                }
+            }
+            is CoreEvent.LocalClipboardCopy -> {
+                if ((event.sessionId.isEmpty() || event.sessionId == activeTabId) && hasWindowFocus()) {
+                    try {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("ShellZero pbcopy", event.text))
+                        Toast.makeText(this, getString(R.string.osc52_copied), Toast.LENGTH_SHORT).show()
+                    } catch (t: Throwable) {
+                        Log.w("ShellZero", "Local clipboard copy failed", t)
+                    }
+                }
+            }
+            is CoreEvent.OpenUrl -> {
+                if ((event.sessionId.isEmpty() || event.sessionId == activeTabId) && hasWindowFocus()) {
+                    val lower = event.url.lowercase(Locale.ROOT)
+                    if (lower.startsWith("https://") || lower.startsWith("http://")) {
+                        openUrlSafely(event.url)
+                    }
                 }
             }
             is CoreEvent.SearchResult -> {
@@ -1828,5 +1972,29 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         private const val AUTH_ATTEMPT_TTL_MS = 300_000L
         private const val MAX_KEY_FILE_BYTES = 64 * 1024
         private const val PRIVACY_POLICY_URL = "https://keyrook.com/shellzero/privacy/"
+
+        internal fun resolveSavedHostMatch(req: SshRequestData, hosts: List<SshHostProfile>): SshHostProfile? {
+            if (req.openUi || req.host.isBlank() || hosts.isEmpty()) return null
+            val hasOverrideFlags = req.proxyJump.isNotBlank() || req.keyName.isNotBlank()
+            if (hasOverrideFlags) return null
+
+            // 1. Exact alias / label match when invoked as `ssh prod`
+            if (req.user.isBlank() && req.port == 0) {
+                hosts.firstOrNull { it.label.equals(req.host, ignoreCase = true) }?.let { return it }
+            }
+            // 2. Exact user@host:port match
+            val desiredPort = if (req.port in 1..65535) req.port else 22
+            if (req.user.isNotBlank()) {
+                hosts.firstOrNull {
+                    it.user == req.user && it.host.equals(req.host, ignoreCase = true) && it.port == desiredPort
+                }?.let { return it }
+            }
+            // 3. Unique hostname match when invoked as `ssh example.com`
+            if (req.user.isBlank() && req.port == 0) {
+                val byHost = hosts.filter { it.host.equals(req.host, ignoreCase = true) }
+                if (byHost.size == 1) return byHost.first()
+            }
+            return null
+        }
     }
 }

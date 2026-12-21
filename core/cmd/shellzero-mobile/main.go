@@ -10,6 +10,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -159,6 +160,7 @@ type Outgoing struct {
 	Grid          [][]CompactCell `json:"grid,omitempty"`
 	SearchTotal   int             `json:"search_total,omitempty"`
 	SearchIndex   *int            `json:"search_index,omitempty"`
+	SSHRequest    *sshCLIRequest  `json:"ssh_request,omitempty"`
 }
 
 type liveTransport interface {
@@ -651,10 +653,11 @@ type playgroundShell struct {
 	line    []rune
 	history []string
 	histIdx int
+	onSSH   func(sshCLIRequest)
 }
 
-func newPlaygroundShell(emit func([]byte)) *playgroundShell {
-	pg := &playgroundShell{}
+func newPlaygroundShell(emit func([]byte), onSSH func(sshCLIRequest)) *playgroundShell {
+	pg := &playgroundShell{onSSH: onSSH}
 	banner := "\x1b[1;38;2;41;111;242mShellZero\x1b[0m \x1b[38;2;139;148;158mv" + coreVersion +
 		" · libghostty-vt " + vt.Version() + " · Offline Playground\x1b[0m\r\n" +
 		"\x1b[38;2;139;148;158mType \x1b[38;2;230;237;243mhelp\x1b[38;2;139;148;158m, \x1b[38;2;230;237;243mdemo\x1b[38;2;139;148;158m, \x1b[38;2;230;237;243mcolors\x1b[38;2;139;148;158m, or tap \x1b[38;2;102;187;106mSSH\x1b[38;2;139;148;158m to connect to a server.\x1b[0m\r\n"
@@ -748,12 +751,55 @@ func (p *playgroundShell) exec(cmd string, emit func([]byte)) {
 	switch fields[0] {
 	case "help":
 		emit([]byte("Built-in playground commands:\r\n" +
+			"  \x1b[1mssh\x1b[0m      Connect via SSH2 (e.g. ssh user@host, ssh -p 2222 user@host, ssh --list)\r\n" +
+			"  \x1b[1mhosts\x1b[0m    List saved SSH hosts\r\n" +
+			"  \x1b[1mtools\x1b[0m    List CLI utilities available in Local Shell\r\n" +
 			"  \x1b[1mdemo\x1b[0m     Multilingual Unicode + TUI box-drawing benchmark\r\n" +
 			"  \x1b[1mcolors\x1b[0m   24-bit TrueColor gradient test\r\n" +
 			"  \x1b[1mecho\x1b[0m     Echo UTF-8 text\r\n" +
 			"  \x1b[1muname\x1b[0m    System & engine info\r\n" +
 			"  \x1b[1mdate\x1b[0m     Current local time\r\n" +
 			"  \x1b[1mclear\x1b[0m    Clear screen\r\n"))
+	case "ssh":
+		req, showHelp, err := parseSSHCommandArgs(fields[1:])
+		if showHelp {
+			emit([]byte("usage: ssh [-p port] [-l user] [-J jump_host] [-i saved_key_name] [user@]host\r\n" +
+				"       ssh <saved_host_alias> | ssh --list | ssh --ui\r\n"))
+			return
+		}
+		if err != nil {
+			emit([]byte(fmt.Sprintf("ssh: %v\r\n", err)))
+			return
+		}
+		if req.ListOnly {
+			var outBuf bytes.Buffer
+			_ = runCLIHosts(&outBuf, &outBuf)
+			emit([]byte(strings.ReplaceAll(outBuf.String(), "\n", "\r\n")))
+			return
+		}
+		if p.onSSH != nil {
+			p.onSSH(req)
+		}
+		if req.OpenUI {
+			emit([]byte("Opening ShellZero SSH Hosts...\r\n"))
+		} else {
+			dest := req.Host
+			if req.User != "" {
+				dest = req.User + "@" + req.Host
+			}
+			if req.Port > 0 && req.Port != 22 {
+				dest += ":" + strconv.Itoa(req.Port)
+			}
+			emit([]byte(fmt.Sprintf("Opening ShellZero SSH2 session for %s...\r\n", dest)))
+		}
+	case "hosts":
+		var outBuf bytes.Buffer
+		_ = runCLIHosts(&outBuf, &outBuf)
+		emit([]byte(strings.ReplaceAll(outBuf.String(), "\n", "\r\n")))
+	case "tools":
+		var outBuf bytes.Buffer
+		printToolsHelp(&outBuf)
+		emit([]byte(strings.ReplaceAll(outBuf.String(), "\n", "\r\n")))
 	case "clear":
 		emit([]byte("\x1b[2J\x1b[H"))
 	case "date":
@@ -1159,7 +1205,14 @@ func (d *daemon) handleOpenPlayground(msg Incoming, gen uint64) {
 		d.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
 		return
 	}
-	pg := newPlaygroundShell(s.feedBytes)
+	pg := newPlaygroundShell(s.feedBytes, func(req sshCLIRequest) {
+		r := req
+		d.send(Outgoing{
+			Type:       "ssh_request",
+			ID:         msg.ID,
+			SSHRequest: &r,
+		})
+	})
 	s.playground = pg
 	if !d.commitSession(msg.ID, gen, s, "playground", "playground") {
 		return
@@ -1177,14 +1230,24 @@ func (d *daemon) handleOpenLocal(msg Incoming, gen uint64, ctx context.Context) 
 		homeDir = os.Getenv("HOME")
 	}
 	var extraEnv []string
+	extraEnv = append(extraEnv, "SHELLZERO_SESSION_ID="+msg.ID)
+	if exePath, err := os.Executable(); err == nil && exePath != "" {
+		extraEnv = append(extraEnv, "SHELLZERO_BIN="+exePath)
+	}
 	if homeDir != "" {
 		_ = os.MkdirAll(homeDir, 0o700)
+		_ = os.MkdirAll(filepath.Join(homeDir, ".ssh"), 0o700)
+		_ = os.MkdirAll(filepath.Join(homeDir, "bin"), 0o755)
 		rcPath := filepath.Join(homeDir, ".shellzerorc")
-		rcContent := "# ShellZero clean Android/POSIX shell prompt\n" +
-			"PS1=$'\\x01\\r\\x01\\033[1;36m\\x01shellzero\\x01\\033[0m\\x01 $ '\n" +
-			"alias ll='ls -la'\n"
-		_ = os.WriteFile(rcPath, []byte(rcContent), 0o600)
-		extraEnv = append(extraEnv, "HOME="+homeDir, "ENV="+rcPath)
+		rcContent := buildLocalShellRC()
+		if err := writeFileAtomicMode(rcPath, []byte(rcContent), 0o600); err == nil {
+			extraEnv = append(extraEnv, "ENV="+rcPath)
+		}
+		extraEnv = append(
+			extraEnv,
+			"HOME="+homeDir,
+			"HISTSIZE=2000",
+		)
 	}
 	if msg.TmpDir != "" {
 		_ = os.MkdirAll(msg.TmpDir, 0o700)
@@ -1536,7 +1599,62 @@ func readFrame(r io.Reader) (Incoming, error) {
 	return msg, nil
 }
 
+func buildLocalShellRC() string {
+	return `# ShellZero macOS/Ubuntu-style interactive shell environment (generated on startup).
+# Put your own persistent aliases, exports, and functions in ~/.shellzerorc.local.
+export PATH="$HOME/bin:$PATH"
+export HISTSIZE=2000
+export PAGER="${PAGER:-more}"
+
+if [ -n "${KSH_VERSION:-}" ]; then
+  PS1=$'\x01\r\x01\033[1;34m\x01shellzero\x01\033[0m\x01 \x01\033[36m\x01${PWD/#"$HOME"/~}\x01\033[0m\x01 $ '
+else
+  PS1='shellzero $ '
+fi
+
+alias ll='ls -la'
+alias la='ls -A'
+alias l='ls -CF'
+alias ..='cd ..'
+alias ...='cd ../..'
+alias cls='clear'
+alias h='fc -l 1'
+
+if ! command -v clear >/dev/null 2>&1; then
+  clear() { printf '\033[2J\033[H'; }
+fi
+
+if [ -n "${SHELLZERO_BIN:-}" ] && [ -x "${SHELLZERO_BIN}" ]; then
+  ssh()       { "$SHELLZERO_BIN" --cli ssh "$@"; }
+  hosts()     { "$SHELLZERO_BIN" --cli hosts "$@"; }
+  alias ssh-keygen='"$SHELLZERO_BIN" --cli ssh-keygen'
+  curl()      { "$SHELLZERO_BIN" --cli curl "$@"; }
+  jq()        { "$SHELLZERO_BIN" --cli jq "$@"; }
+  dig()       { "$SHELLZERO_BIN" --cli dig "$@"; }
+  nslookup()  { "$SHELLZERO_BIN" --cli nslookup "$@"; }
+  nc()        { "$SHELLZERO_BIN" --cli nc "$@"; }
+  tcping()    { "$SHELLZERO_BIN" --cli tcping "$@"; }
+  tree()      { "$SHELLZERO_BIN" --cli tree "$@"; }
+  base64()    { "$SHELLZERO_BIN" --cli base64 "$@"; }
+  sha256sum() { "$SHELLZERO_BIN" --cli sha256sum "$@"; }
+  shasum()    { "$SHELLZERO_BIN" --cli shasum "$@"; }
+  md5sum()    { "$SHELLZERO_BIN" --cli md5sum "$@"; }
+  uuidgen()   { "$SHELLZERO_BIN" --cli uuidgen "$@"; }
+  pbcopy()    { "$SHELLZERO_BIN" --cli pbcopy "$@"; }
+  open()      { "$SHELLZERO_BIN" --cli open "$@"; }
+  tools()     { "$SHELLZERO_BIN" --cli tools "$@"; }
+fi
+
+if [ -r "$HOME/.shellzerorc.local" ]; then
+  . "$HOME/.shellzerorc.local"
+fi
+`
+}
+
 func main() {
+	if handled, code := maybeRunCLI(os.Args); handled {
+		os.Exit(code)
+	}
 	d := newDaemon()
 	defer d.closeAll()
 	for {

@@ -220,11 +220,20 @@ object Dialogs {
         presentKeyrookSheet(dlg, sheet)
     }
 
+    data class SshPrefill(
+        val target: String = "",
+        val port: Int = 22,
+        val proxyJump: String = "",
+        val keyName: String = "",
+    )
+
     fun showSshHostsDialog(
         ctx: Context,
         theme: TerminalTheme,
         accentHex: String,
         vault: VaultStore,
+        prefill: SshPrefill? = null,
+        onHostsChanged: () -> Unit = {},
         onConnectProfile: (profile: SshHostProfile, password: String, jumpPassword: String) -> Unit,
         onManageKeys: () -> Unit,
     ) {
@@ -306,6 +315,7 @@ object Dialogs {
                             if (idx >= 0) {
                                 hosts[idx] = updated
                                 vault.saveHosts(hosts)
+                                onHostsChanged()
                                 rebuildHostList()
                             }
                         }
@@ -327,6 +337,7 @@ object Dialogs {
                         ) {
                             hosts.removeAll { it.id == h.id }
                             vault.saveHosts(hosts)
+                            onHostsChanged()
                             rebuildHostList()
                         }
                     }
@@ -419,6 +430,26 @@ object Dialogs {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        if (prefill != null) {
+            if (prefill.target.isNotBlank()) targetEt.setText(prefill.target)
+            if (prefill.port in 1..65535) portEt.setText(prefill.port.toString())
+            if (prefill.proxyJump.isNotBlank()) {
+                jumpEt.setText(prefill.proxyJump)
+                jumpAuthBox.visibility = View.VISIBLE
+            }
+            if (prefill.keyName.isNotBlank()) {
+                val matchedIdx = keys.indexOfFirst { it.name.equals(prefill.keyName, ignoreCase = true) }
+                if (matchedIdx >= 0) {
+                    keySpinner.setSelection(matchedIdx + 1)
+                }
+            }
+            if (prefill.target.isNotBlank() && keySpinner.selectedItemPosition == 0) {
+                pwEt.requestFocus()
+            } else if (prefill.target.isBlank()) {
+                targetEt.requestFocus()
+            }
+        }
+
         val saveCheck = CheckBox(ctx).apply {
             text = ctx.getString(R.string.ssh_pin_server)
             setTextColor(theme.fg)
@@ -477,6 +508,7 @@ object Dialogs {
                 if (saveCheck.isChecked) {
                     hosts.add(0, profile)
                     vault.saveHosts(hosts)
+                    onHostsChanged()
                 }
                 dlg.dismiss()
                 onConnectProfile(profile, pwEt.text.toString(), jumpPwVal)

@@ -69,6 +69,13 @@ class TerminalView @JvmOverloads constructor(
         fun consumeStickyAlt(): Boolean
         fun isRawMode(): Boolean
         fun onScrollbackLinesChanged(linesUp: Int) {}
+        fun onShortcutPaste() {}
+        fun onShortcutCopyScreen() {}
+        fun onShortcutSearch() {}
+        fun onShortcutNewTab() {}
+        fun onShortcutCloseTab() {}
+        fun onShortcutNextTab(reverse: Boolean) {}
+        fun onShortcutZoom(deltaSp: Float, reset: Boolean) {}
     }
 
     var callbacks: HostCallbacks? = null
@@ -382,9 +389,57 @@ class TerminalView @JvmOverloads constructor(
 
     private fun handleHardwareKey(keyCode: Int, event: KeyEvent): Boolean {
         val appCur = frame?.modes?.appCursor == true
-        val ctrl = event.isCtrlPressed || (callbacks?.consumeStickyCtrl() == true)
-        val alt = event.isAltPressed || (callbacks?.consumeStickyAlt() == true)
+        val hwCtrl = event.isCtrlPressed
+        val hwAlt = event.isAltPressed
+        val hwMeta = event.isMetaPressed
         val shift = event.isShiftPressed
+
+        // macOS (Meta/Cmd) & Ubuntu GNOME Terminal (Ctrl+Shift) desktop shortcuts.
+        // Plain Ctrl+C (SIGINT), Ctrl+- / Ctrl+_ (readline undo), etc. stay untouched for CLI apps.
+        val desktopChord = (hwCtrl && shift && !hwAlt) || (hwMeta && !hwCtrl && !hwAlt)
+        if (desktopChord) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_V -> {
+                    if (event.repeatCount == 0) callbacks?.onShortcutPaste()
+                    return true
+                }
+                KeyEvent.KEYCODE_C -> {
+                    if (event.repeatCount == 0) callbacks?.onShortcutCopyScreen()
+                    return true
+                }
+                KeyEvent.KEYCODE_F -> {
+                    if (event.repeatCount == 0) callbacks?.onShortcutSearch()
+                    return true
+                }
+                KeyEvent.KEYCODE_T -> {
+                    if (event.repeatCount == 0) callbacks?.onShortcutNewTab()
+                    return true
+                }
+                KeyEvent.KEYCODE_W -> {
+                    if (event.repeatCount == 0) callbacks?.onShortcutCloseTab()
+                    return true
+                }
+                KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD -> {
+                    callbacks?.onShortcutZoom(1f, false)
+                    return true
+                }
+                KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
+                    callbacks?.onShortcutZoom(-1f, false)
+                    return true
+                }
+                KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> {
+                    if (event.repeatCount == 0) callbacks?.onShortcutZoom(0f, true)
+                    return true
+                }
+            }
+        }
+        if ((hwCtrl || hwMeta) && !hwAlt && keyCode == KeyEvent.KEYCODE_TAB) {
+            if (event.repeatCount == 0) callbacks?.onShortcutNextTab(reverse = shift)
+            return true
+        }
+
+        val ctrl = hwCtrl || (callbacks?.consumeStickyCtrl() == true)
+        val alt = hwAlt || (callbacks?.consumeStickyAlt() == true)
 
         val seq: ByteArray? = when (keyCode) {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> byteArrayOf('\r'.code.toByte())

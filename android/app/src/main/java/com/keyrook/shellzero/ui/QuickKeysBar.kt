@@ -3,15 +3,20 @@ package com.keyrook.shellzero.ui
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.keyrook.shellzero.R
+import kotlin.math.hypot
 
 /**
  * Ergonomic 1-hand mobile quick-keys strip docked seamlessly above the Android
@@ -49,6 +54,8 @@ class QuickKeysBar(
     private lateinit var modeBtn: TextView
     private lateinit var composeBtn: ImageView
     private val textKeyViews = mutableListOf<TextView>()
+    private val repeatHandler = Handler(Looper.getMainLooper())
+    private var activeRepeatRunnable: Runnable? = null
 
     init {
         isHorizontalScrollBarEnabled = false
@@ -56,6 +63,16 @@ class QuickKeysBar(
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, dp(48)))
         buildKeys()
         applyTheme(theme, "")
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelRepeat()
+        super.onDetachedFromWindow()
+    }
+
+    private fun cancelRepeat() {
+        activeRepeatRunnable?.let { repeatHandler.removeCallbacks(it) }
+        activeRepeatRunnable = null
     }
 
     private fun buildKeys() {
@@ -107,7 +124,7 @@ class QuickKeysBar(
             ArrowSpec("→", 'C', R.string.key_right_cd),
         )
         for (spec in arrows) {
-            row.addView(makeKey(spec.label, contentDescRes = spec.cdRes) {
+            row.addView(makeKey(spec.label, contentDescRes = spec.cdRes, repeatable = true) {
                 val ctrl = consumeCtrl()
                 val alt = consumeAlt()
                 onSendSequence(
@@ -129,6 +146,11 @@ class QuickKeysBar(
             KeySpec("~", "~".toByteArray()),
             KeySpec("-", "-".toByteArray()),
             KeySpec("_", "_".toByteArray()),
+            KeySpec(":", ":".toByteArray()),
+            KeySpec("@", "@".toByteArray()),
+            KeySpec("$", "$".toByteArray()),
+            KeySpec(">", ">".toByteArray()),
+            KeySpec("&", "&".toByteArray()),
             KeySpec("Home", "\u001b[H".toByteArray()),
             KeySpec("End", "\u001b[F".toByteArray()),
             KeySpec("PgUp", "\u001b[5~".toByteArray()),
@@ -143,6 +165,7 @@ class QuickKeysBar(
         label: String,
         bold: Boolean = false,
         contentDescRes: Int? = null,
+        repeatable: Boolean = false,
         onClick: () -> Unit,
     ): TextView {
         val tv = TextView(context).apply {
@@ -162,9 +185,67 @@ class QuickKeysBar(
             )
             lp.marginEnd = dp(6)
             layoutParams = lp
-            setOnClickListener {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                onClick()
+            if (repeatable) {
+                val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                var downX = 0f
+                var downY = 0f
+                var didRepeat = false
+                var cancelledByDrag = false
+                // Click listener handles both single-tap performClick() and TalkBack double-tap activation.
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onClick()
+                }
+                setOnTouchListener { v, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            downX = ev.x
+                            downY = ev.y
+                            didRepeat = false
+                            cancelledByDrag = false
+                            cancelRepeat()
+                            val r = object : Runnable {
+                                override fun run() {
+                                    didRepeat = true
+                                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    onClick()
+                                    repeatHandler.postDelayed(this, REPEAT_INTERVAL_MS)
+                                }
+                            }
+                            activeRepeatRunnable = r
+                            repeatHandler.postDelayed(r, REPEAT_INITIAL_DELAY_MS)
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (!didRepeat && hypot(ev.x - downX, ev.y - downY) > touchSlop) {
+                                cancelledByDrag = true
+                                cancelRepeat()
+                                return@setOnTouchListener false
+                            }
+                            didRepeat
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            cancelRepeat()
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                            if (!didRepeat && !cancelledByDrag) {
+                                v.performClick()
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            cancelRepeat()
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                            false
+                        }
+                        else -> false
+                    }
+                }
+            } else {
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onClick()
+                }
             }
         }
         textKeyViews.add(tv)
@@ -233,4 +314,9 @@ class QuickKeysBar(
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    companion object {
+        private const val REPEAT_INITIAL_DELAY_MS = 360L
+        private const val REPEAT_INTERVAL_MS = 55L
+    }
 }
