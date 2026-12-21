@@ -40,8 +40,8 @@ fi
 echo "==> 3. Verify package metadata, API 36 targetSdk, non-debuggable, and exact allowed permissions"
 BADGING="$("${AAPT2}" dump badging "${APK}")"
 grep -q "package: name='com.keyrook.shellzero'" <<< "${BADGING}" || { echo "FAIL: Wrong package name" >&2; exit 1; }
-grep -q "sdkVersion:'26'" <<< "${BADGING}" || { echo "FAIL: Expected minSdk 26" >&2; grep -E "sdkVersion|targetSdk" <<< "${BADGING}" >&2 || true; exit 1; }
-grep -q "targetSdkVersion:'36'" <<< "${BADGING}" || { echo "FAIL: Expected targetSdk 36" >&2; grep -E "sdkVersion|targetSdk" <<< "${BADGING}" >&2 || true; exit 1; }
+grep -qiE "(min)?sdkVersion:'26'" <<< "${BADGING}" || { echo "FAIL: Expected minSdk 26" >&2; head -n 20 <<< "${BADGING}" >&2; exit 1; }
+grep -q "targetSdkVersion:'36'" <<< "${BADGING}" || { echo "FAIL: Expected targetSdk 36" >&2; head -n 20 <<< "${BADGING}" >&2; exit 1; }
 if grep -q "application-debuggable" <<< "${BADGING}"; then
   echo "FAIL: Release build MUST NOT be debuggable" >&2
   exit 1
