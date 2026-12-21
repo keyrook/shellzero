@@ -56,6 +56,7 @@ function parseArgs(argv) {
   const flags = {
     check: false,
     syncListing: false,
+    videoUrl: null,
     uploadAab: null,
     mapping: null,
     sha256: null,
@@ -76,6 +77,7 @@ function parseArgs(argv) {
     switch (arg) {
       case '--check': flags.check = true; break;
       case '--sync-listing': flags.syncListing = true; break;
+      case '--video-url': flags.videoUrl = next().trim(); break;
       case '--upload-aab': flags.uploadAab = resolve(next()); break;
       case '--mapping': flags.mapping = resolve(next()); break;
       case '--sha256': flags.sha256 = next().trim().toLowerCase(); break;
@@ -96,7 +98,7 @@ function parseArgs(argv) {
   if (!VALID_STATUSES.has(flags.status)) {
     throw new Error(`Invalid --status "${flags.status}" (expected: ${[...VALID_STATUSES].join(', ')})`);
   }
-  if (!flags.check && !flags.syncListing && !flags.uploadAab) {
+  if (!flags.check && !flags.syncListing && !flags.videoUrl && !flags.uploadAab) {
     flags.check = true;
   }
   return flags;
@@ -308,12 +310,13 @@ async function main() {
       console.log(`Updated app details (${DEFAULT_LANGUAGE}, ${CONTACT_EMAIL}, ${CONTACT_WEBSITE})`);
 
       for (const item of listings) {
+        const body = flags.videoUrl ? { ...item, video: flags.videoUrl } : item;
         await api(`/edits/${edit.id}/listings/${encodeURIComponent(item.language)}`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(item),
+          body: JSON.stringify(body),
         });
-        console.log(`  Synced listing: ${item.language}`);
+        console.log(`  Synced listing: ${item.language}${flags.videoUrl ? ' (+video)' : ''}`);
       }
 
       await api(
@@ -377,7 +380,19 @@ async function main() {
       console.log(`Assigned track "${flags.track}":`, JSON.stringify(trackResp.releases));
     }
 
-    const mutating = flags.syncListing || Boolean(flags.uploadAab);
+    if (flags.videoUrl && !flags.syncListing) {
+      const listingsResp = await api(`/edits/${edit.id}/listings`);
+      for (const item of listingsResp.listings ?? []) {
+        await api(`/edits/${edit.id}/listings/${encodeURIComponent(item.language)}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ video: flags.videoUrl }),
+        });
+        console.log(`  Attached promo video to listing: ${item.language}`);
+      }
+    }
+
+    const mutating = flags.syncListing || Boolean(flags.videoUrl) || Boolean(flags.uploadAab);
     if (mutating) {
       await api(`/edits/${edit.id}:validate`, { method: 'POST' });
       console.log('Validated edit successfully.');

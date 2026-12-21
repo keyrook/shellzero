@@ -2,7 +2,7 @@
 
 This guide documents how **ShellZero** (`com.keyrook.shellzero`) meets Google Play's policies, how signed Release `.aab` bundles are built and verified online on GitHub Actions, and the exact answers for every Play Console form under **BRICK IT ALL LLC** (Organisation account).
 
-> **Live Play Console Registration:** Registered under **BRICK IT ALL LLC** (`developerId: 7116158950650136655`, App ID `4975763609595918812`). Initial Production release **`0.1.0` (`versionCode = 100`)** submitted for Google Play review on **2026-12-21** (178 countries/regions, 13 localized listings, live privacy policy at `https://keyrook.com/shellzero/privacy/`).
+> **Live on Google Play:** Published under **BRICK IT ALL LLC** (`developerId: 7116158950650136655`, App ID `4975763609595918812`) at **`https://play.google.com/store/apps/details?id=com.keyrook.shellzero`**. Initial Production release **`0.1.0` (`versionCode = 100`)** approved and live on **2026-12-22** (178 countries/regions, 13 localized listings, promo video `https://www.youtube.com/watch?v=QxUe--BQDZg` attached to all 13 listings via API, live privacy policy at `https://keyrook.com/shellzero/privacy/`).
 
 ## Policy & Technical Compliance Summary
 
