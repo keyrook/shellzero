@@ -1,6 +1,8 @@
 # ShellZero for Android — Launch Film Publishing Kit (YouTube & Google Play)
 
-> **Chỉ đăng Public & gắn lên Google Play sau khi Google Play duyệt bản Production `0.1.0` (`com.keyrook.shellzero`)**, hoặc đăng sẵn chế độ **Unlisted** để xem trước trên YouTube Studio.
+> **Trạng thái:** Đã xuất bản **Public** trên kênh YouTube `@keyrook-com` ngày 21/12/2026:
+> - **YouTube URL (dán thẳng vào Google Play → Graphics → Video khi app duyệt xong):** `https://www.youtube.com/watch?v=QxUe--BQDZg` (`https://youtu.be/QxUe--BQDZg`)
+> - **Self-hosted trên website:** `https://keyrook.com/shellzero/#android` (`https://keyrook.com/shellzero/shellzero-android.mp4`)
 
 ## Files in `.tmp/launch-film/publish/`
 
