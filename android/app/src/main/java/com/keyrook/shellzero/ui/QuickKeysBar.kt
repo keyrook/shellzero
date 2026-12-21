@@ -23,6 +23,7 @@ class QuickKeysBar(
     private val onSendSequence: (ByteArray) -> Unit,
     private val onToggleRawMode: () -> Unit,
     private val onToggleComposeBar: () -> Unit = {},
+    private val isAppCursorMode: () -> Boolean = { false },
 ) : HorizontalScrollView(context) {
 
     var ctrlArmed: Boolean = false
@@ -98,12 +99,31 @@ class QuickKeysBar(
         }
         row.addView(altBtn)
 
+        data class ArrowSpec(val label: String, val letter: Char, val cdRes: Int)
+        val arrows = listOf(
+            ArrowSpec("←", 'D', R.string.key_left_cd),
+            ArrowSpec("↓", 'B', R.string.key_down_cd),
+            ArrowSpec("↑", 'A', R.string.key_up_cd),
+            ArrowSpec("→", 'C', R.string.key_right_cd),
+        )
+        for (spec in arrows) {
+            row.addView(makeKey(spec.label, contentDescRes = spec.cdRes) {
+                val ctrl = consumeCtrl()
+                val alt = consumeAlt()
+                onSendSequence(
+                    TerminalView.encodeCsiLetter(
+                        letter = spec.letter,
+                        appCursor = isAppCursorMode(),
+                        ctrl = ctrl,
+                        alt = alt,
+                        shift = false,
+                    )
+                )
+            })
+        }
+
         data class KeySpec(val label: String, val bytes: ByteArray, val cdRes: Int? = null)
         val keys = listOf(
-            KeySpec("←", "\u001b[D".toByteArray(), R.string.key_left_cd),
-            KeySpec("↓", "\u001b[B".toByteArray(), R.string.key_down_cd),
-            KeySpec("↑", "\u001b[A".toByteArray(), R.string.key_up_cd),
-            KeySpec("→", "\u001b[C".toByteArray(), R.string.key_right_cd),
             KeySpec("|", "|".toByteArray()),
             KeySpec("/", "/".toByteArray()),
             KeySpec("~", "~".toByteArray()),

@@ -68,3 +68,77 @@ func GenerateEd25519Key(comment string) (*GeneratedKey, error) {
 		KeyType:     sshPub.Type(),
 	}, nil
 }
+
+// InspectedKey describes a validated user-imported OpenSSH/PEM private key.
+type InspectedKey struct {
+	KeyType     string `json:"key_type"`
+	Fingerprint string `json:"fingerprint"`
+	PublicKey   string `json:"public_key"`
+	Encrypted   bool   `json:"encrypted"`
+}
+
+// InspectPrivateKey validates PEM bytes (optionally unlocking with passphrase)
+// and returns key type, SHA-256 fingerprint, public key, and whether the key is
+// passphrase-protected.
+func InspectPrivateKey(pemBytes, passphrase []byte) (*InspectedKey, error) {
+	trimmed := strings.TrimSpace(string(pemBytes))
+	if trimmed == "" {
+		return nil, errors.New("sshclient: private key is empty")
+	}
+	raw := []byte(trimmed)
+	defer clear(raw)
+
+	var (
+		signer ssh.Signer
+		err    error
+	)
+	if len(passphrase) > 0 {
+		signer, err = ssh.ParsePrivateKeyWithPassphrase(raw, passphrase)
+		if err != nil {
+			// If the user supplied a passphrase for an unencrypted key, fall back
+			// gracefully to parsing without passphrase rather than rejecting a valid key.
+			if plainSigner, plainErr := ssh.ParsePrivateKey(raw); plainErr == nil {
+				pub := plainSigner.PublicKey()
+				return &InspectedKey{
+					KeyType:     pub.Type(),
+					Fingerprint: FingerprintSHA256(pub),
+					PublicKey:   strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))),
+					Encrypted:   false,
+				}, nil
+			}
+			return nil, fmt.Errorf("sshclient: unlock private key: %w", err)
+		}
+		pub := signer.PublicKey()
+		return &InspectedKey{
+			KeyType:     pub.Type(),
+			Fingerprint: FingerprintSHA256(pub),
+			PublicKey:   strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))),
+			Encrypted:   true,
+		}, nil
+	}
+
+	signer, err = ssh.ParsePrivateKey(raw)
+	if err != nil {
+		var pm *ssh.PassphraseMissingError
+		if errors.As(err, &pm) {
+			info := &InspectedKey{
+				KeyType:   "encrypted-key",
+				Encrypted: true,
+			}
+			if pm.PublicKey != nil {
+				info.KeyType = pm.PublicKey.Type()
+				info.Fingerprint = FingerprintSHA256(pm.PublicKey)
+				info.PublicKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pm.PublicKey)))
+			}
+			return info, nil
+		}
+		return nil, fmt.Errorf("sshclient: invalid private key: %w", err)
+	}
+	pub := signer.PublicKey()
+	return &InspectedKey{
+		KeyType:     pub.Type(),
+		Fingerprint: FingerprintSHA256(pub),
+		PublicKey:   strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))),
+		Encrypted:   false,
+	}, nil
+}

@@ -255,6 +255,30 @@ class TerminalView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun clearFrame() {
+        this.frame = null
+        clearComposing()
+        if (lastScrollbackLinesUp != 0) {
+            lastScrollbackLinesUp = 0
+            callbacks?.onScrollbackLinesChanged(0)
+        }
+        invalidate()
+    }
+
+    fun isAppCursorMode(): Boolean = frame?.modes?.appCursor == true
+
+    fun visibleScreenText(): String {
+        val f = frame ?: return ""
+        val lines = ArrayList<String>(f.grid.size)
+        for (r in f.grid.indices) {
+            lines.add(extractRowText(r))
+        }
+        while (lines.isNotEmpty() && lines.last().isEmpty()) {
+            lines.removeAt(lines.lastIndex)
+        }
+        return lines.joinToString("\n")
+    }
+
     fun clearComposing() {
         val hadState = composingText.isNotEmpty() || composingCursor != 0 || composingStart != -1 || composingEnd != -1
         composingText = ""
@@ -360,23 +384,43 @@ class TerminalView @JvmOverloads constructor(
         val appCur = frame?.modes?.appCursor == true
         val ctrl = event.isCtrlPressed || (callbacks?.consumeStickyCtrl() == true)
         val alt = event.isAltPressed || (callbacks?.consumeStickyAlt() == true)
+        val shift = event.isShiftPressed
 
         val seq: ByteArray? = when (keyCode) {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> byteArrayOf('\r'.code.toByte())
-            KeyEvent.KEYCODE_DEL -> byteArrayOf(0x7F)
-            KeyEvent.KEYCODE_FORWARD_DEL -> "\u001b[3~".toByteArray()
-            KeyEvent.KEYCODE_TAB -> byteArrayOf('\t'.code.toByte())
+            KeyEvent.KEYCODE_DEL -> if (alt) byteArrayOf(0x1B, 0x7F) else byteArrayOf(0x7F)
+            KeyEvent.KEYCODE_FORWARD_DEL -> encodeCsiTilde(3, ctrl, alt, shift)
+            KeyEvent.KEYCODE_INSERT -> encodeCsiTilde(2, ctrl, alt, shift)
+            KeyEvent.KEYCODE_TAB -> if (shift) "\u001b[Z".toByteArray() else byteArrayOf('\t'.code.toByte())
             KeyEvent.KEYCODE_ESCAPE -> byteArrayOf(0x1B)
-            KeyEvent.KEYCODE_DPAD_UP -> (if (appCur) "\u001bOA" else "\u001b[A").toByteArray()
-            KeyEvent.KEYCODE_DPAD_DOWN -> (if (appCur) "\u001bOB" else "\u001b[B").toByteArray()
-            KeyEvent.KEYCODE_DPAD_RIGHT -> (if (appCur) "\u001bOC" else "\u001b[C").toByteArray()
-            KeyEvent.KEYCODE_DPAD_LEFT -> (if (appCur) "\u001bOD" else "\u001b[D").toByteArray()
-            KeyEvent.KEYCODE_MOVE_HOME -> "\u001b[H".toByteArray()
-            KeyEvent.KEYCODE_MOVE_END -> "\u001b[F".toByteArray()
-            KeyEvent.KEYCODE_PAGE_UP -> "\u001b[5~".toByteArray()
-            KeyEvent.KEYCODE_PAGE_DOWN -> "\u001b[6~".toByteArray()
+            KeyEvent.KEYCODE_DPAD_UP -> encodeCsiLetter('A', appCur, ctrl, alt, shift)
+            KeyEvent.KEYCODE_DPAD_DOWN -> encodeCsiLetter('B', appCur, ctrl, alt, shift)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> encodeCsiLetter('C', appCur, ctrl, alt, shift)
+            KeyEvent.KEYCODE_DPAD_LEFT -> encodeCsiLetter('D', appCur, ctrl, alt, shift)
+            KeyEvent.KEYCODE_MOVE_HOME -> encodeCsiLetter('H', false, ctrl, alt, shift)
+            KeyEvent.KEYCODE_MOVE_END -> encodeCsiLetter('F', false, ctrl, alt, shift)
+            KeyEvent.KEYCODE_PAGE_UP -> encodeCsiTilde(5, ctrl, alt, shift)
+            KeyEvent.KEYCODE_PAGE_DOWN -> encodeCsiTilde(6, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F1 -> encodeSs3Function('P', ctrl, alt, shift)
+            KeyEvent.KEYCODE_F2 -> encodeSs3Function('Q', ctrl, alt, shift)
+            KeyEvent.KEYCODE_F3 -> encodeSs3Function('R', ctrl, alt, shift)
+            KeyEvent.KEYCODE_F4 -> encodeSs3Function('S', ctrl, alt, shift)
+            KeyEvent.KEYCODE_F5 -> encodeCsiTilde(15, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F6 -> encodeCsiTilde(17, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F7 -> encodeCsiTilde(18, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F8 -> encodeCsiTilde(19, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F9 -> encodeCsiTilde(20, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F10 -> encodeCsiTilde(21, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F11 -> encodeCsiTilde(23, ctrl, alt, shift)
+            KeyEvent.KEYCODE_F12 -> encodeCsiTilde(24, ctrl, alt, shift)
             else -> {
-                val uni = event.unicodeChar
+                var uni = event.unicodeChar
+                if (uni == 0 && (ctrl || alt)) {
+                    // Physical keyboards often zero out unicodeChar when Ctrl/Alt is held;
+                    // read the unmodified character so Ctrl+C / Alt+B work reliably.
+                    val baseMeta = event.metaState and (KeyEvent.META_CTRL_MASK or KeyEvent.META_ALT_MASK).inv()
+                    uni = event.getUnicodeChar(baseMeta)
+                }
                 if ((uni and KeyCharacterMap.COMBINING_ACCENT) != 0) {
                     val accent = uni and KeyCharacterMap.COMBINING_ACCENT_MASK
                     pendingDeadAccent = if (pendingDeadAccent != 0) {
@@ -1243,6 +1287,49 @@ class TerminalView @JvmOverloads constructor(
                 end--
             }
             return s.substring(0, end)
+        }
+
+        internal fun encodeCsiLetter(
+            letter: Char,
+            appCursor: Boolean,
+            ctrl: Boolean,
+            alt: Boolean,
+            shift: Boolean,
+        ): ByteArray {
+            val mod = 1 + (if (shift) 1 else 0) + (if (alt) 2 else 0) + (if (ctrl) 4 else 0)
+            return when {
+                mod > 1 -> "\u001b[1;${mod}$letter".toByteArray()
+                appCursor -> "\u001bO$letter".toByteArray()
+                else -> "\u001b[$letter".toByteArray()
+            }
+        }
+
+        internal fun encodeCsiTilde(
+            code: Int,
+            ctrl: Boolean,
+            alt: Boolean,
+            shift: Boolean,
+        ): ByteArray {
+            val mod = 1 + (if (shift) 1 else 0) + (if (alt) 2 else 0) + (if (ctrl) 4 else 0)
+            return if (mod > 1) {
+                "\u001b[$code;${mod}~".toByteArray()
+            } else {
+                "\u001b[$code~".toByteArray()
+            }
+        }
+
+        internal fun encodeSs3Function(
+            letter: Char,
+            ctrl: Boolean,
+            alt: Boolean,
+            shift: Boolean,
+        ): ByteArray {
+            val mod = 1 + (if (shift) 1 else 0) + (if (alt) 2 else 0) + (if (ctrl) 4 else 0)
+            return if (mod > 1) {
+                "\u001b[1;${mod}$letter".toByteArray()
+            } else {
+                "\u001bO$letter".toByteArray()
+            }
         }
 
         private fun isRtlGrapheme(g: String): Boolean {

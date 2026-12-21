@@ -53,9 +53,13 @@ type Incoming struct {
 	Shell             string `json:"shell,omitempty"`
 	Home              string `json:"home,omitempty"`
 	TmpDir            string `json:"tmpdir,omitempty"`
-	Data              string `json:"data,omitempty"` // base64 bytes
-	Text              string `json:"text,omitempty"` // UTF-8 NFC text for direct IME commit
-	Host              string `json:"host,omitempty"`
+	Data              string   `json:"data,omitempty"` // base64 bytes
+	Text              string   `json:"text,omitempty"` // UTF-8 NFC text for direct IME commit
+	Seq               uint64   `json:"seq,omitempty"`  // Optional delivery ack sequence id
+	ChallengeID       string   `json:"challenge_id,omitempty"`
+	Answers           []string `json:"answers,omitempty"`
+	Cancelled         bool     `json:"cancelled,omitempty"`
+	Host              string   `json:"host,omitempty"`
 	DialHost          string `json:"dial_host,omitempty"` // Pre-resolved IP from Android system DNS
 	Port              int    `json:"port,omitempty"`
 	User              string `json:"user,omitempty"`
@@ -114,9 +118,21 @@ type FrameModes struct {
 	MouseSGR       bool `json:"mouse_sgr"`
 }
 
+type AuthQuestion struct {
+	Prompt string `json:"prompt"`
+	Echo   bool   `json:"echo"`
+}
+
 type Outgoing struct {
 	Type          string          `json:"type"`
 	ID            string          `json:"id,omitempty"`
+	Seq           uint64          `json:"seq,omitempty"`
+	OK            *bool           `json:"ok,omitempty"`
+	ChallengeID   string          `json:"challenge_id,omitempty"`
+	Name          string          `json:"name,omitempty"`
+	Instruction   string          `json:"instruction,omitempty"`
+	Questions     []AuthQuestion  `json:"questions,omitempty"`
+	Encrypted     *bool           `json:"encrypted,omitempty"`
 	Version       string          `json:"version,omitempty"`
 	VTVersion     string          `json:"vt_version,omitempty"`
 	DefaultShell  string          `json:"default_shell,omitempty"`
@@ -150,6 +166,11 @@ type liveTransport interface {
 	Resize(cols, rows uint16) error
 }
 
+type writeItem struct {
+	data []byte
+	seq  uint64
+}
+
 type mobileSession struct {
 	id         string
 	gen        uint64
@@ -167,7 +188,7 @@ type mobileSession struct {
 	osc52Carry string
 	lastTitle  string
 	dirtyCh    chan struct{}
-	writeCh    chan []byte
+	writeCh    chan writeItem
 	stopCh     chan struct{}
 }
 
@@ -202,7 +223,7 @@ func newMobileSession(
 		sendFn:     sendFn,
 		onEOF:      onEOF,
 		dirtyCh:    make(chan struct{}, 1),
-		writeCh:    make(chan []byte, 256),
+		writeCh:    make(chan writeItem, 256),
 		stopCh:     make(chan struct{}),
 	}
 	return s, nil
@@ -219,18 +240,41 @@ func (s *mobileSession) startLoops() {
 	}
 }
 
+func (s *mobileSession) emitInputAck(seq uint64, ok bool, msg string) {
+	if seq == 0 {
+		return
+	}
+	v := ok
+	s.sendFn(Outgoing{
+		Type:    "input_ack",
+		ID:      s.id,
+		Seq:     seq,
+		OK:      &v,
+		Message: msg,
+	})
+}
+
 func (s *mobileSession) writeLoop() {
 	for {
 		select {
 		case <-s.stopCh:
 			return
-		case data := <-s.writeCh:
-			if len(data) == 0 {
+		case item := <-s.writeCh:
+			if len(item.data) == 0 {
+				s.emitInputAck(item.seq, true, "")
 				continue
 			}
-			if _, err := s.transport.Write(data); err != nil {
+			if _, err := s.transport.Write(item.data); err != nil {
+				s.emitInputAck(item.seq, false, err.Error())
+				// Surface transport write errors immediately instead of exiting silently.
+				if s.onEOF != nil {
+					s.onEOF(s.id, s.gen, err.Error())
+				} else {
+					s.close()
+				}
 				return
 			}
+			s.emitInputAck(item.seq, true, "")
 		}
 	}
 }
@@ -273,15 +317,27 @@ func (s *mobileSession) feedBytes(raw []byte) {
 var csiQueryRe = regexp.MustCompile(`\x1b\[(\?(\d+)\$p|>0?c|0?c|5n|6n)`)
 
 func (s *mobileSession) enqueueTransportWrite(data []byte) {
-	if len(data) == 0 || s.transport == nil {
+	s.enqueueTransportWriteSeq(data, 0)
+}
+
+func (s *mobileSession) enqueueTransportWriteSeq(data []byte, seq uint64) {
+	if len(data) == 0 {
+		s.emitInputAck(seq, true, "")
+		return
+	}
+	if s.transport == nil {
+		s.emitInputAck(seq, false, "transport closed")
 		return
 	}
 	cp := append([]byte(nil), data...)
 	select {
 	case <-s.stopCh:
-	case s.writeCh <- cp:
+		s.emitInputAck(seq, false, "session closed")
+	case s.writeCh <- writeItem{data: cp, seq: seq}:
 	default:
-		// Bounded queue full (stalled peer); never block the daemon command loop.
+		// Bounded queue full (stalled peer); never block the daemon command loop,
+		// and explicitly report failure to acked senders (e.g. Compose Bar).
+		s.emitInputAck(seq, false, "input queue full")
 	}
 }
 
@@ -537,14 +593,20 @@ func (s *mobileSession) emitFrame() {
 }
 
 func (s *mobileSession) writeInput(data []byte) {
+	s.writeInputSeq(data, 0)
+}
+
+func (s *mobileSession) writeInputSeq(data []byte, seq uint64) {
 	if len(data) == 0 {
+		s.emitInputAck(seq, true, "")
 		return
 	}
 	if s.playground != nil {
 		s.playground.handleInput(data, s.feedBytes)
+		s.emitInputAck(seq, true, "")
 		return
 	}
-	s.enqueueTransportWrite(data)
+	s.enqueueTransportWriteSeq(data, seq)
 }
 
 func (s *mobileSession) resize(cols, rows uint16, cellW, cellH uint32) {
@@ -714,15 +776,15 @@ func (p *playgroundShell) exec(cmd string, emit func([]byte)) {
 		emit([]byte(b.String()))
 	case "demo":
 		emit([]byte(
-			"\x1b[38;2;122;162;247m┌──────────────────────────────────────────┐\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m│\x1b[0m \x1b[1mShellZero Multilingual Engine (Mode 2027)\x1b[0m \x1b[38;2;122;162;247m│\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m├──────────────────────────────────────────┤\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m│\x1b[0m VI: Tiếng Việt ệ ữ ắ ộ ự (NFC = NFD)     \x1b[38;2;122;162;247m│\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m│\x1b[0m CJK: 中文 / 日本語 / 한국어 OK          \x1b[38;2;122;162;247m│\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m│\x1b[0m Emoji: 🇻🇳 👨‍👩‍👧‍👦 👍🏽 ❤️‍🔥 🚀                 \x1b[38;2;122;162;247m│\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m│\x1b[0m Thai/Indic: กี๋ ภาษาไทย · नमस्ते         \x1b[38;2;122;162;247m│\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m│\x1b[0m BiDi: مرحبا بالعالم · שלום 123           \x1b[38;2;122;162;247m│\x1b[0m\r\n" +
-				"\x1b[38;2;122;162;247m└──────────────────────────────────────────┘\x1b[0m\r\n"))
+			"\x1b[38;2;153;183;242m┌──────────────────────────────────────────┐\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m│\x1b[0m \x1b[1mShellZero Multilingual Engine (Mode 2027)\x1b[0m \x1b[38;2;153;183;242m│\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m├──────────────────────────────────────────┤\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m│\x1b[0m CJK: 中文 · 日本語 · 한국어 OK          \x1b[38;2;153;183;242m│\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m│\x1b[0m BiDi: مرحبا بالعالم · שלום 123           \x1b[38;2;153;183;242m│\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m│\x1b[0m Latin/Accents: Café · Über · Tiếng Việt \x1b[38;2;153;183;242m│\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m│\x1b[0m Indic/Thai: नमस्ते · ภาษาไทย             \x1b[38;2;153;183;242m│\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m│\x1b[0m Emoji ZWJ: 🚀 👨‍👩‍👧‍👦 👍🏽 ❤️‍🔥 🌍                 \x1b[38;2;153;183;242m│\x1b[0m\r\n" +
+				"\x1b[38;2;153;183;242m└──────────────────────────────────────────┘\x1b[0m\r\n"))
 	default:
 		emit([]byte(fmt.Sprintf("playground: command not found: %s (try 'help' or 'demo')\r\n", fields[0])))
 	}
@@ -733,18 +795,26 @@ type inFlightAttempt struct {
 	cancel context.CancelFunc
 }
 
+type authResponse struct {
+	answers   []string
+	cancelled bool
+}
+
 type daemon struct {
-	writeMu  sync.Mutex
-	mu       sync.Mutex
-	nextGen  uint64
-	sessions map[string]*mobileSession
-	inFlight map[string]inFlightAttempt
+	writeMu     sync.Mutex
+	mu          sync.Mutex
+	nextGen     uint64
+	nextChal    uint64
+	sessions    map[string]*mobileSession
+	inFlight    map[string]inFlightAttempt
+	authWaiters map[string]chan authResponse
 }
 
 func newDaemon() *daemon {
 	return &daemon{
-		sessions: make(map[string]*mobileSession),
-		inFlight: make(map[string]inFlightAttempt),
+		sessions:    make(map[string]*mobileSession),
+		inFlight:    make(map[string]inFlightAttempt),
+		authWaiters: make(map[string]chan authResponse),
 	}
 }
 
@@ -922,24 +992,52 @@ func (d *daemon) handle(msg Incoming) {
 		if msg.ID == "" {
 			return
 		}
-		gen, ctx, cancel := d.beginAttempt(msg.ID, 25*time.Second)
+		// Allow up to 90s total so users can answer 2FA/TOTP keyboard-interactive challenges
+		// while TCP dial itself remains strictly capped at 15s inside sshclient.
+		gen, ctx, cancel := d.beginAttempt(msg.ID, 90*time.Second)
 		go func() {
 			defer cancel()
 			d.handleOpenSSH(msg, gen, ctx)
 		}()
 
+	case "auth_response":
+		if msg.ChallengeID == "" {
+			return
+		}
+		d.mu.Lock()
+		ch, ok := d.authWaiters[msg.ChallengeID]
+		if ok {
+			delete(d.authWaiters, msg.ChallengeID)
+		}
+		d.mu.Unlock()
+		if ok {
+			select {
+			case ch <- authResponse{answers: msg.Answers, cancelled: msg.Cancelled}:
+			default:
+			}
+		}
+
 	case "input":
 		s := d.get(msg.ID)
 		if s == nil {
+			if msg.Seq > 0 {
+				v := false
+				d.send(Outgoing{Type: "input_ack", ID: msg.ID, Seq: msg.Seq, OK: &v, Message: "session not found"})
+			}
 			return
 		}
 		if msg.Text != "" {
-			s.writeInput([]byte(sgunicode.NormalizeNFC(msg.Text)))
+			s.writeInputSeq([]byte(sgunicode.NormalizeNFC(msg.Text)), msg.Seq)
 			return
 		}
 		if msg.Data != "" {
 			if raw, err := base64.StdEncoding.DecodeString(msg.Data); err == nil {
-				s.writeInput(raw)
+				s.writeInputSeq(raw, msg.Seq)
+				return
+			}
+			if msg.Seq > 0 {
+				v := false
+				d.send(Outgoing{Type: "input_ack", ID: msg.ID, Seq: msg.Seq, OK: &v, Message: "invalid base64 input"})
 			}
 		}
 
@@ -1024,6 +1122,26 @@ func (d *daemon) handle(msg Incoming) {
 			PublicKey:   k.PublicKey,
 			Fingerprint: k.Fingerprint,
 			KeyType:     k.KeyType,
+		})
+
+	case "inspect_key":
+		pemBytes := []byte(msg.PrivateKeyPEM)
+		passBytes := []byte(msg.KeyPassphrase)
+		info, err := sshclient.InspectPrivateKey(pemBytes, passBytes)
+		clear(pemBytes)
+		clear(passBytes)
+		if err != nil {
+			d.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
+			return
+		}
+		enc := info.Encrypted
+		d.send(Outgoing{
+			Type:        "key_inspected",
+			ID:          msg.ID,
+			KeyType:     info.KeyType,
+			Fingerprint: info.Fingerprint,
+			PublicKey:   info.PublicKey,
+			Encrypted:   &enc,
 		})
 
 	case "close":
@@ -1132,7 +1250,7 @@ func (d *daemon) handleOpenSSH(msg Incoming, gen uint64, ctx context.Context) {
 		return
 	}
 
-	host := strings.TrimSpace(msg.Host)
+	host := strings.TrimPrefix(strings.TrimSuffix(strings.TrimSpace(msg.Host), "]"), "[")
 	port := msg.Port
 	if port <= 0 {
 		port = 22
@@ -1234,6 +1352,65 @@ func (d *daemon) handleOpenSSH(msg Incoming, gen uint64, ctx context.Context) {
 		jumpPrivPEM    []byte
 		jumpPassphrase []byte
 	)
+	makeInteractiveCB := func(fallbackPassword, verifiedHostLabel string) func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+		usedFallback := false
+		return func(cbUser, instruction string, questions []string, echos []bool) ([]string, error) {
+			if len(questions) == 0 {
+				return []string{}, nil
+			}
+			// Auto-answer standard single non-echo static PAM password prompt once,
+			// strictly excluding OTP / OATH / 2FA / verification code challenges.
+			if fallbackPassword != "" && !usedFallback && len(questions) == 1 && !echos[0] &&
+				sshclient.IsStaticPasswordPrompt(questions[0]) {
+				usedFallback = true
+				return []string{fallbackPassword}, nil
+			}
+			d.mu.Lock()
+			d.nextChal++
+			cid := fmt.Sprintf("chal-%d", d.nextChal)
+			ch := make(chan authResponse, 1)
+			d.authWaiters[cid] = ch
+			d.mu.Unlock()
+
+			qs := make([]AuthQuestion, len(questions))
+			for i, q := range questions {
+				echo := false
+				if i < len(echos) {
+					echo = echos[i]
+				}
+				qs[i] = AuthQuestion{Prompt: q, Echo: echo}
+			}
+			d.send(Outgoing{
+				Type:        "auth_prompt",
+				ID:          msg.ID,
+				Host:        verifiedHostLabel,
+				ChallengeID: cid,
+				Name:        cbUser,
+				Instruction: instruction,
+				Questions:   qs,
+			})
+
+			select {
+			case resp := <-ch:
+				if resp.cancelled {
+					return nil, errors.New("authentication cancelled")
+				}
+				ans := make([]string, len(questions))
+				for i := range questions {
+					if i < len(resp.answers) {
+						ans[i] = resp.answers[i]
+					}
+				}
+				return ans, nil
+			case <-ctx.Done():
+				d.mu.Lock()
+				delete(d.authWaiters, cid)
+				d.mu.Unlock()
+				return nil, ctx.Err()
+			}
+		}
+	}
+
 	if pj := strings.TrimSpace(msg.ProxyJump); pj != "" {
 		jUser := user
 		jHost := pj
@@ -1247,13 +1424,15 @@ func (d *daemon) handleOpenSSH(msg Incoming, gen uint64, ctx context.Context) {
 			if pn, err := strconv.Atoi(pStr); err == nil && pn > 0 {
 				jPort = pn
 			}
+		} else {
+			jHost = strings.TrimPrefix(strings.TrimSuffix(jHost, "]"), "[")
 		}
 		// Never forward the target host's password to the bastion!
-		// Bastion may use its own credentials or public-key auth (which never discloses private keys).
+		// Bastion uses its own key/password if given, otherwise reuses target public-key auth.
 		if msg.JumpPrivateKeyPEM != "" {
 			jumpPrivPEM = []byte(msg.JumpPrivateKeyPEM)
 			jumpPassphrase = []byte(msg.JumpKeyPassphrase)
-		} else if len(privPEM) > 0 {
+		} else if msg.JumpPassword == "" && len(privPEM) > 0 {
 			jumpPrivPEM = append([]byte(nil), privPEM...)
 			jumpPassphrase = append([]byte(nil), passphrase...)
 		}
@@ -1269,31 +1448,37 @@ func (d *daemon) handleOpenSSH(msg Incoming, gen uint64, ctx context.Context) {
 			})
 			return
 		}
+		jumpLabel := fmt.Sprintf("ProxyJump · %s@%s:%d", jUser, jHost, jPort)
 		jumpOpts = &sshclient.Options{
-			Host:            jHost,
-			DialHost:        strings.TrimSpace(msg.JumpDialHost),
-			Port:            jPort,
-			User:            jUser,
-			Password:        msg.JumpPassword,
-			PrivateKeyPEM:   jumpPrivPEM,
-			KeyPassphrase:   jumpPassphrase,
-			HostKeyCallback: hostKeyCB,
+			Host:                jHost,
+			DialHost:            strings.TrimSpace(msg.JumpDialHost),
+			Port:                jPort,
+			User:                jUser,
+			Password:            msg.JumpPassword,
+			PrivateKeyPEM:       jumpPrivPEM,
+			KeyPassphrase:       jumpPassphrase,
+			KeyboardInteractive: makeInteractiveCB(msg.JumpPassword, jumpLabel),
+			HostKeyCallback:     hostKeyCB,
 		}
 	}
 
+	targetLabel := fmt.Sprintf("%s@%s:%d", user, host, port)
 	client, err := sshclient.Connect(ctx, sshclient.Options{
-		Host:              host,
-		DialHost:          strings.TrimSpace(msg.DialHost),
-		Port:              port,
-		User:              user,
-		Password:          msg.Password,
-		PrivateKeyPEM:     privPEM,
-		KeyPassphrase:     passphrase,
-		ProxyJump:         jumpOpts,
-		HostKeyCallback:   hostKeyCB,
-		Cols:              msg.Cols,
-		Rows:              msg.Rows,
-		KeepAliveInterval: 15 * time.Second,
+		Host:                host,
+		DialHost:            strings.TrimSpace(msg.DialHost),
+		Port:                port,
+		User:                user,
+		Password:            msg.Password,
+		PrivateKeyPEM:       privPEM,
+		KeyPassphrase:       passphrase,
+		KeyboardInteractive: makeInteractiveCB(msg.Password, targetLabel),
+		ProxyJump:           jumpOpts,
+		HostKeyCallback:     hostKeyCB,
+		Cols:                msg.Cols,
+		Rows:                msg.Rows,
+		KeepAliveInterval:   15 * time.Second,
+		KeepAliveTimeout:    10 * time.Second,
+		KeepAliveMaxMissed:  2,
 	})
 	if err != nil {
 		d.finishAttempt(msg.ID, gen)

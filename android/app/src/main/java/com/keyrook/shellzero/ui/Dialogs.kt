@@ -32,6 +32,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.keyrook.shellzero.R
 import com.keyrook.shellzero.core.AppSettings
+import com.keyrook.shellzero.core.AuthPromptData
 import com.keyrook.shellzero.core.CommandSnippet
 import com.keyrook.shellzero.core.HostKeyPrompt
 import com.keyrook.shellzero.core.SshHostProfile
@@ -156,9 +157,11 @@ object Dialogs {
         destructive: Boolean = false,
         neutralLabel: String? = null,
         onNeutral: (() -> Unit)? = null,
+        onCancel: (() -> Unit)? = null,
         onConfirm: () -> Unit,
     ) {
         val dlg = createKeyrookDialog(ctx)
+        var resolved = false
         val accent = Themes.resolveAccent(theme, accentHex)
         val body = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -167,20 +170,30 @@ object Dialogs {
         }
         val footer = footerRow(ctx, theme).apply {
             addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
-                dlg.dismiss()
+                if (!resolved) {
+                    resolved = true
+                    dlg.dismiss()
+                    onCancel?.invoke()
+                }
             }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
 
             if (neutralLabel != null && onNeutral != null) {
                 addView(pillButton(ctx, theme, accent, neutralLabel, filled = false) {
-                    dlg.dismiss()
-                    onNeutral()
+                    if (!resolved) {
+                        resolved = true
+                        dlg.dismiss()
+                        onNeutral()
+                    }
                 }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
             }
 
             val confirmBg = if (destructive) KeyrookTokens.DANGER_FILL else accent
             addView(pillButton(ctx, theme, confirmBg, confirmLabel, filled = true) {
-                dlg.dismiss()
-                onConfirm()
+                if (!resolved) {
+                    resolved = true
+                    dlg.dismiss()
+                    onConfirm()
+                }
             })
         }
         val sheet = buildSheetFrame(
@@ -188,10 +201,22 @@ object Dialogs {
             theme = theme,
             title = title,
             titleColor = if (destructive) KeyrookTokens.dangerText(theme.isLight) else theme.fg,
-            onClose = { dlg.dismiss() },
+            onClose = {
+                if (!resolved) {
+                    resolved = true
+                    dlg.dismiss()
+                    onCancel?.invoke()
+                }
+            },
             body = body,
             footer = footer,
         )
+        dlg.setOnCancelListener {
+            if (!resolved) {
+                resolved = true
+                onCancel?.invoke()
+            }
+        }
         presentKeyrookSheet(dlg, sheet)
     }
 
@@ -200,7 +225,7 @@ object Dialogs {
         theme: TerminalTheme,
         accentHex: String,
         vault: VaultStore,
-        onConnectProfile: (profile: SshHostProfile, password: String) -> Unit,
+        onConnectProfile: (profile: SshHostProfile, password: String, jumpPassword: String) -> Unit,
         onManageKeys: () -> Unit,
     ) {
         val hosts = vault.loadHosts().toMutableList()
@@ -230,7 +255,7 @@ object Dialogs {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         minimumHeight = dp(ctx, 56)
-                        setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 6), dp(ctx, 10))
+                        setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 4), dp(ctx, 10))
                         background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CARD_DP)
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -259,8 +284,9 @@ object Dialogs {
                             ellipsize = TextUtils.TruncateAt.END
                         })
                         val keyTag = keys.firstOrNull { it.id == h.keyId }?.name?.let { " · $it" } ?: ""
+                        val jumpTag = if (h.proxyJump.isNotBlank()) " · ↷ ${h.proxyJump}" else ""
                         addView(TextView(ctx).apply {
-                            text = "${h.user}@${h.host}:${h.port}$keyTag"
+                            text = "${h.user}@${h.host}:${h.port}$keyTag$jumpTag"
                             setTextColor(theme.muted)
                             textSize = 12f
                             typeface = Typeface.MONOSPACE
@@ -268,6 +294,21 @@ object Dialogs {
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                         })
+                    }
+                    val editBtn = iconButton(
+                        ctx = ctx,
+                        iconRes = R.drawable.ic_kr_edit,
+                        tint = theme.fg,
+                        contentDesc = ctx.getString(R.string.edit),
+                    ) {
+                        showEditSshHostDialog(ctx, theme, accentHex, vault, h) { updated ->
+                            val idx = hosts.indexOfFirst { it.id == updated.id }
+                            if (idx >= 0) {
+                                hosts[idx] = updated
+                                vault.saveHosts(hosts)
+                                rebuildHostList()
+                            }
+                        }
                     }
                     val delBtn = iconButton(
                         ctx = ctx,
@@ -291,14 +332,25 @@ object Dialogs {
                     }
                     card.addView(dot)
                     card.addView(info)
+                    card.addView(editBtn)
                     card.addView(delBtn)
                     card.setOnClickListener {
                         dlg.dismiss()
-                        if (h.keyId.isNotEmpty()) {
-                            onConnectProfile(h, "")
+                        val needsTargetPw = h.keyId.isEmpty()
+                        val needsJumpPw = h.proxyJump.isNotBlank() &&
+                            (h.jumpAuthPassword || (h.jumpKeyId.isEmpty() && h.keyId.isEmpty()))
+                        if (!needsTargetPw && !needsJumpPw) {
+                            onConnectProfile(h, "", "")
                         } else {
-                            showPasswordPrompt(ctx, theme, accentHex, "${h.user}@${h.host}") { pw ->
-                                onConnectProfile(h, pw)
+                            showPasswordPrompt(
+                                ctx = ctx,
+                                theme = theme,
+                                accentHex = accentHex,
+                                target = "${h.user}@${h.host}",
+                                showTargetPassword = needsTargetPw,
+                                showJumpPassword = needsJumpPw,
+                            ) { pw, jumpPw ->
+                                onConnectProfile(h, pw, jumpPw)
                             }
                         }
                     }
@@ -315,23 +367,21 @@ object Dialogs {
         val targetEt = input(ctx, theme, ctx.getString(R.string.ssh_target_hint), ltr = true).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
+        val portEt = input(ctx, theme, ctx.getString(R.string.ssh_port_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText("22")
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.35f).apply {
+                marginEnd = dp(ctx, 8)
+                bottomMargin = dp(ctx, 8)
+            }
+        }
+        val jumpEt = input(ctx, theme, ctx.getString(R.string.ssh_jump_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.65f).apply {
+                bottomMargin = dp(ctx, 8)
+            }
+        }
         val portRow = row(ctx).apply {
-            val portEt = input(ctx, theme, ctx.getString(R.string.ssh_port_hint), ltr = true).apply {
-                inputType = InputType.TYPE_CLASS_NUMBER
-                setText("22")
-                tag = "port"
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.35f).apply {
-                    marginEnd = dp(ctx, 8)
-                    bottomMargin = dp(ctx, 8)
-                }
-            }
-            val jumpEt = input(ctx, theme, ctx.getString(R.string.ssh_jump_hint), ltr = true).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                tag = "jump"
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.65f).apply {
-                    bottomMargin = dp(ctx, 8)
-                }
-            }
             addView(portEt)
             addView(jumpEt)
         }
@@ -342,20 +392,33 @@ object Dialogs {
 
         val keyLabels = listOf(ctx.getString(R.string.ssh_auth_password)) +
             keys.map { ctx.getString(R.string.ssh_auth_key_fmt, it.name, it.keyType) }
-        val keySpinner = Spinner(ctx).apply {
-            adapter = themedSpinnerAdapter(ctx, theme, keyLabels)
-            background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
-                setColor(theme.bg)
-                setStroke(dp(ctx, 1), theme.border)
-            }
-            minimumHeight = dp(ctx, 48)
-            setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(ctx, 8) }
+        val keySpinner = makeThemedSpinner(ctx, theme, keyLabels)
+
+        // Jump Host Auth section (shown automatically when ProxyJump is filled)
+        val jumpKeyLabels = listOf(
+            ctx.getString(R.string.ssh_jump_key_same),
+            ctx.getString(R.string.ssh_jump_key_password),
+        ) + keys.map { ctx.getString(R.string.ssh_auth_key_fmt, it.name, it.keyType) }
+        val jumpKeySpinner = makeThemedSpinner(ctx, theme, jumpKeyLabels)
+        val jumpPwEt = input(ctx, theme, ctx.getString(R.string.ssh_jump_password_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
+        val jumpAuthBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(sectionLabel(ctx, theme, ctx.getString(R.string.ssh_jump_section)))
+            addView(jumpKeySpinner)
+            addView(jumpPwEt)
+        }
+        jumpEt.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                jumpAuthBox.visibility = if (s?.toString()?.trim().orEmpty().isNotEmpty()) View.VISIBLE else View.GONE
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
         val saveCheck = CheckBox(ctx).apply {
             text = ctx.getString(R.string.ssh_pin_server)
             setTextColor(theme.fg)
@@ -369,6 +432,7 @@ object Dialogs {
         body.addView(portRow)
         body.addView(keySpinner)
         body.addView(pwEt)
+        body.addView(jumpAuthBox)
         body.addView(saveCheck)
 
         // Fixed footer with primary actions
@@ -378,22 +442,27 @@ object Dialogs {
             }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
 
             addView(pillButton(ctx, theme, accent, ctx.getString(R.string.connect_ssh), filled = true) {
-                val rawTarget = targetEt.text.toString().trim()
-                val at = rawTarget.indexOf('@')
-                if (at <= 0 || at == rawTarget.lastIndex) {
+                val parsed = parseSshTarget(targetEt.text.toString())
+                if (parsed == null) {
                     Toast.makeText(ctx, ctx.getString(R.string.ssh_enter_target), Toast.LENGTH_SHORT).show()
                     return@pillButton
                 }
-                val user = rawTarget.substring(0, at).trim()
-                val host = rawTarget.substring(at + 1).trim()
-                val port = (portRow.findViewWithTag<EditText>("port").text.toString().toIntOrNull() ?: 22)
-                    .coerceIn(1, 65535)
-                val jump = portRow.findViewWithTag<EditText>("jump").text.toString().trim()
+                val (user, host) = parsed
+                val port = (portEt.text.toString().toIntOrNull() ?: 22).coerceIn(1, 65535)
+                val jump = jumpEt.text.toString().trim()
                 val selectedKeyId = if (keySpinner.selectedItemPosition > 0) {
                     keys[keySpinner.selectedItemPosition - 1].id
                 } else {
                     ""
                 }
+                val selectedJumpKeyId = if (jump.isNotEmpty() && jumpKeySpinner.selectedItemPosition >= 2) {
+                    keys[jumpKeySpinner.selectedItemPosition - 2].id
+                } else {
+                    ""
+                }
+                val jumpPwVal = if (jump.isNotEmpty()) jumpPwEt.text.toString() else ""
+                val jumpUsePw = jump.isNotEmpty() &&
+                    (jumpKeySpinner.selectedItemPosition == 1 || (selectedJumpKeyId.isEmpty() && jumpPwVal.isNotEmpty()))
                 val profile = SshHostProfile(
                     label = labelEt.text.toString().trim().ifEmpty { "$user@$host" },
                     host = host,
@@ -401,6 +470,8 @@ object Dialogs {
                     user = user,
                     keyId = selectedKeyId,
                     proxyJump = jump,
+                    jumpKeyId = selectedJumpKeyId,
+                    jumpAuthPassword = jumpUsePw,
                     colorHex = accentHex.ifBlank { "#3465CE" },
                 )
                 if (saveCheck.isChecked) {
@@ -408,7 +479,7 @@ object Dialogs {
                     vault.saveHosts(hosts)
                 }
                 dlg.dismiss()
-                onConnectProfile(profile, pwEt.text.toString())
+                onConnectProfile(profile, pwEt.text.toString(), jumpPwVal)
             })
         }
 
@@ -436,12 +507,147 @@ object Dialogs {
         presentKeyrookSheet(dlg, sheet)
     }
 
-    private fun showPasswordPrompt(
+    private fun showEditSshHostDialog(
+        ctx: Context,
+        theme: TerminalTheme,
+        accentHex: String,
+        vault: VaultStore,
+        existing: SshHostProfile,
+        onSaved: (SshHostProfile) -> Unit,
+    ) {
+        val keys = vault.loadKeys()
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
+
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+        }
+        val labelEt = input(ctx, theme, ctx.getString(R.string.ssh_label_hint)).apply {
+            setText(existing.label)
+        }
+        val hostDisplay = if (existing.host.contains(':')) "[${existing.host}]" else existing.host
+        val targetEt = input(ctx, theme, ctx.getString(R.string.ssh_target_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText("${existing.user}@$hostDisplay")
+        }
+        val portEt = input(ctx, theme, ctx.getString(R.string.ssh_port_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(existing.port.toString())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.35f).apply {
+                marginEnd = dp(ctx, 8)
+                bottomMargin = dp(ctx, 8)
+            }
+        }
+        val jumpEt = input(ctx, theme, ctx.getString(R.string.ssh_jump_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(existing.proxyJump)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.65f).apply {
+                bottomMargin = dp(ctx, 8)
+            }
+        }
+        val portRow = row(ctx).apply {
+            addView(portEt)
+            addView(jumpEt)
+        }
+        val keyLabels = listOf(ctx.getString(R.string.ssh_auth_password)) +
+            keys.map { ctx.getString(R.string.ssh_auth_key_fmt, it.name, it.keyType) }
+        val keySpinner = makeThemedSpinner(ctx, theme, keyLabels).apply {
+            val idx = keys.indexOfFirst { it.id == existing.keyId }
+            if (idx >= 0) setSelection(idx + 1)
+        }
+
+        val jumpKeyLabels = listOf(
+            ctx.getString(R.string.ssh_jump_key_same),
+            ctx.getString(R.string.ssh_jump_key_password),
+        ) + keys.map { ctx.getString(R.string.ssh_auth_key_fmt, it.name, it.keyType) }
+        val jumpKeySpinner = makeThemedSpinner(ctx, theme, jumpKeyLabels).apply {
+            val idx = keys.indexOfFirst { it.id == existing.jumpKeyId }
+            when {
+                idx >= 0 -> setSelection(idx + 2)
+                existing.jumpAuthPassword -> setSelection(1)
+                else -> setSelection(0)
+            }
+        }
+        val jumpKeyBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (existing.proxyJump.isNotBlank()) View.VISIBLE else View.GONE
+            addView(sectionLabel(ctx, theme, ctx.getString(R.string.ssh_jump_section)))
+            addView(jumpKeySpinner)
+        }
+        jumpEt.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                jumpKeyBox.visibility = if (s?.toString()?.trim().orEmpty().isNotEmpty()) View.VISIBLE else View.GONE
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        body.addView(labelEt)
+        body.addView(targetEt)
+        body.addView(portRow)
+        body.addView(keySpinner)
+        body.addView(jumpKeyBox)
+
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
+                dlg.dismiss()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.save), filled = true) {
+                val parsed = parseSshTarget(targetEt.text.toString())
+                if (parsed == null) {
+                    Toast.makeText(ctx, ctx.getString(R.string.ssh_enter_target), Toast.LENGTH_SHORT).show()
+                    return@pillButton
+                }
+                val (user, host) = parsed
+                val port = (portEt.text.toString().toIntOrNull() ?: 22).coerceIn(1, 65535)
+                val jump = jumpEt.text.toString().trim()
+                val selectedKeyId = if (keySpinner.selectedItemPosition > 0) {
+                    keys[keySpinner.selectedItemPosition - 1].id
+                } else {
+                    ""
+                }
+                val selectedJumpKeyId = if (jump.isNotEmpty() && jumpKeySpinner.selectedItemPosition >= 2) {
+                    keys[jumpKeySpinner.selectedItemPosition - 2].id
+                } else {
+                    ""
+                }
+                val jumpUsePw = jump.isNotEmpty() && jumpKeySpinner.selectedItemPosition == 1
+                dlg.dismiss()
+                onSaved(
+                    existing.copy(
+                        label = labelEt.text.toString().trim().ifEmpty { "$user@$host" },
+                        host = host,
+                        port = port,
+                        user = user,
+                        keyId = selectedKeyId,
+                        proxyJump = jump,
+                        jumpKeyId = selectedJumpKeyId,
+                        jumpAuthPassword = jumpUsePw,
+                    )
+                )
+            })
+        }
+
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.edit_host_title),
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        presentKeyrookSheet(dlg, sheet)
+    }
+
+    fun showPasswordPrompt(
         ctx: Context,
         theme: TerminalTheme,
         accentHex: String,
         target: String,
-        onSubmit: (String) -> Unit,
+        showTargetPassword: Boolean = true,
+        showJumpPassword: Boolean = false,
+        onSubmit: (password: String, jumpPassword: String) -> Unit,
     ) {
         val accent = Themes.resolveAccent(theme, accentHex)
         val dlg = createKeyrookDialog(ctx)
@@ -452,11 +658,22 @@ object Dialogs {
                 setPadding(0, 0, 0, dp(ctx, 10))
             })
         }
-        val pw = input(ctx, theme, ctx.getString(R.string.ssh_password_field_hint), ltr = true).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        var pw: EditText? = null
+        if (showTargetPassword) {
+            pw = input(ctx, theme, ctx.getString(R.string.ssh_password_field_hint), ltr = true).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            }
+            body.addView(pw)
         }
-        body.addView(pw)
+        var jumpPw: EditText? = null
+        if (showJumpPassword) {
+            jumpPw = input(ctx, theme, ctx.getString(R.string.ssh_jump_password_hint), ltr = true).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            }
+            body.addView(jumpPw)
+        }
 
         val footer = footerRow(ctx, theme).apply {
             addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
@@ -464,7 +681,7 @@ object Dialogs {
             }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
             addView(pillButton(ctx, theme, accent, ctx.getString(R.string.connect), filled = true) {
                 dlg.dismiss()
-                onSubmit(pw.text.toString())
+                onSubmit(pw?.text?.toString().orEmpty(), jumpPw?.text?.toString().orEmpty())
             })
         }
         val sheet = buildSheetFrame(
@@ -478,13 +695,218 @@ object Dialogs {
         presentKeyrookSheet(dlg, sheet)
     }
 
+    fun showPassphrasePrompt(
+        ctx: Context,
+        theme: TerminalTheme,
+        accentHex: String,
+        keyName: String,
+        onSubmit: (passphrase: String) -> Unit,
+        onCancel: () -> Unit = {},
+    ) {
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
+        var resolved = false
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+            addView(mutedText(ctx, theme, ctx.getString(R.string.ssh_passphrase_for, keyName)).apply {
+                setPadding(0, 0, 0, dp(ctx, 10))
+            })
+        }
+        val passEt = input(ctx, theme, ctx.getString(R.string.ssh_passphrase_field_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
+        body.addView(passEt)
+
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
+                resolved = true
+                dlg.dismiss()
+                onCancel()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.connect), filled = true) {
+                resolved = true
+                val value = passEt.text.toString()
+                passEt.setText("")
+                dlg.dismiss()
+                onSubmit(value)
+            })
+        }
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.ssh_passphrase_title),
+            onClose = {
+                if (!resolved) {
+                    resolved = true
+                    dlg.dismiss()
+                    onCancel()
+                }
+            },
+            body = body,
+            footer = footer,
+        )
+        dlg.setOnCancelListener {
+            if (!resolved) {
+                resolved = true
+                onCancel()
+            }
+        }
+        presentKeyrookSheet(dlg, sheet)
+    }
+
+    fun showSshChallengeDialog(
+        ctx: Context,
+        theme: TerminalTheme,
+        accentHex: String,
+        prompt: AuthPromptData,
+        onSubmit: (answers: List<String>) -> Unit,
+        onCancel: () -> Unit,
+    ) {
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
+        var resolved = false
+
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
+        }
+        // Display the client-verified endpoint separately from server-supplied challenge text
+        // so a ProxyJump bastion cannot spoof the destination server's identity.
+        if (prompt.host.isNotBlank()) {
+            body.addView(TextView(ctx).apply {
+                text = prompt.host
+                setTextColor(theme.fg)
+                textSize = 13f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                textDirection = View.TEXT_DIRECTION_LTR
+                setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
+                background = cardBg(ctx, theme, accent, KeyrookTokens.RADIUS_CONTROL_DP)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(ctx, 10) }
+            })
+        }
+        if (prompt.name.isNotBlank()) {
+            body.addView(bodyText(ctx, theme, prompt.name).apply {
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, 0, 0, dp(ctx, 6))
+            })
+        }
+        if (prompt.instruction.isNotBlank()) {
+            body.addView(mutedText(ctx, theme, prompt.instruction).apply {
+                setPadding(0, 0, 0, dp(ctx, 10))
+            })
+        }
+        val fields = mutableListOf<EditText>()
+        for (q in prompt.questions) {
+            if (q.prompt.isNotBlank()) {
+                body.addView(sectionLabel(ctx, theme, q.prompt.trim()))
+            }
+            val et = input(ctx, theme, q.prompt.trim().ifEmpty { ctx.getString(R.string.ssh_password_field_hint) }, ltr = true).apply {
+                inputType = if (q.echo) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                } else {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                }
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            }
+            fields.add(et)
+            body.addView(et)
+        }
+
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
+                resolved = true
+                dlg.dismiss()
+                onCancel()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.submit), filled = true) {
+                resolved = true
+                val answers = fields.map { it.text.toString() }
+                for (f in fields) f.setText("")
+                dlg.dismiss()
+                onSubmit(answers)
+            })
+        }
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.ssh_challenge_title),
+            onClose = {
+                if (!resolved) {
+                    resolved = true
+                    dlg.dismiss()
+                    onCancel()
+                }
+            },
+            body = body,
+            footer = footer,
+        )
+        dlg.setOnCancelListener {
+            if (!resolved) {
+                resolved = true
+                onCancel()
+            }
+        }
+        presentKeyrookSheet(dlg, sheet)
+    }
+
+    fun showCopyTextDialog(
+        ctx: Context,
+        theme: TerminalTheme,
+        accentHex: String,
+        text: String,
+    ) {
+        val accent = Themes.resolveAccent(theme, accentHex)
+        val dlg = createKeyrookDialog(ctx)
+        val body = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 12))
+        }
+        body.addView(TextView(ctx).apply {
+            this.text = text
+            setTextColor(theme.fg)
+            textSize = 12.5f
+            typeface = Typeface.MONOSPACE
+            textDirection = View.TEXT_DIRECTION_LTR
+            setTextIsSelectable(true)
+            setPadding(dp(ctx, 12), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
+            background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CARD_DP)
+        })
+        val footer = footerRow(ctx, theme).apply {
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.done), filled = false) {
+                dlg.dismiss()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.copy_all), filled = true) {
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("ShellZero", text))
+                Toast.makeText(ctx, ctx.getString(R.string.copied_text), Toast.LENGTH_SHORT).show()
+                dlg.dismiss()
+            })
+        }
+        val sheet = buildSheetFrame(
+            ctx = ctx,
+            theme = theme,
+            title = ctx.getString(R.string.copy_text_title),
+            onClose = { dlg.dismiss() },
+            body = body,
+            footer = footer,
+        )
+        presentKeyrookSheet(dlg, sheet)
+    }
+
     fun showSshKeysDialog(
         ctx: Context,
         theme: TerminalTheme,
         accentHex: String,
         vault: VaultStore,
         onGenerateEd25519: (name: String) -> Unit,
-        onImportPem: (name: String, pem: String) -> Unit,
+        onImportPem: (name: String, pem: String, passphrase: String) -> Unit,
+        onPickPemFile: ((onLoaded: (fileName: String, content: String) -> Unit) -> Unit)? = null,
+        onKeyDeleted: ((deletedKeyId: String) -> Unit)? = null,
     ) {
         val accent = Themes.resolveAccent(theme, accentHex)
         val keys = vault.loadKeys().toMutableList()
@@ -516,8 +938,9 @@ object Dialogs {
                             LinearLayout.LayoutParams.WRAP_CONTENT
                         ).apply { bottomMargin = dp(ctx, 8) }
                     }
+                    val badge = if (k.encrypted) " · ${ctx.getString(R.string.key_encrypted_badge)}" else ""
                     card.addView(TextView(ctx).apply {
-                        text = "${k.name} (${k.keyType})"
+                        text = "${k.name} (${k.keyType})$badge"
                         setTextColor(theme.fg)
                         textSize = 15f
                         setTypeface(null, Typeface.BOLD)
@@ -549,17 +972,34 @@ object Dialogs {
                             filled = false,
                             tintedOutline = true,
                         ) {
+                            val currentHosts = vault.loadHosts()
+                            val refCount = currentHosts.count { it.keyId == k.id || it.jumpKeyId == k.id }
+                            val msg = if (refCount > 0) {
+                                ctx.getString(R.string.delete_key_in_use_msg, k.name, refCount)
+                            } else {
+                                ctx.getString(R.string.delete_key_msg, k.name)
+                            }
                             showConfirmDialog(
                                 ctx = ctx,
                                 theme = theme,
                                 accentHex = accentHex,
                                 title = ctx.getString(R.string.delete_key_title),
-                                message = ctx.getString(R.string.delete_key_msg, k.name),
+                                message = msg,
                                 confirmLabel = ctx.getString(R.string.delete),
                                 destructive = true,
                             ) {
                                 keys.removeAll { it.id == k.id }
                                 vault.saveKeys(keys)
+                                if (refCount > 0) {
+                                    val updatedHosts = currentHosts.map { host ->
+                                        host.copy(
+                                            keyId = if (host.keyId == k.id) "" else host.keyId,
+                                            jumpKeyId = if (host.jumpKeyId == k.id) "" else host.jumpKeyId,
+                                        )
+                                    }
+                                    vault.saveHosts(updatedHosts)
+                                }
+                                onKeyDeleted?.invoke(k.id)
                                 rebuild()
                             }
                         })
@@ -591,7 +1031,7 @@ object Dialogs {
             })
             addView(pillButton(ctx, theme, accent, ctx.getString(R.string.import_key), filled = false) {
                 dlg.dismiss()
-                showImportPemDialog(ctx, theme, accentHex, onImportPem)
+                showImportPemDialog(ctx, theme, accentHex, onImportPem, onPickPemFile)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -615,7 +1055,8 @@ object Dialogs {
         ctx: Context,
         theme: TerminalTheme,
         accentHex: String,
-        onImportPem: (name: String, pem: String) -> Unit,
+        onImportPem: (name: String, pem: String, passphrase: String) -> Unit,
+        onPickPemFile: ((onLoaded: (fileName: String, content: String) -> Unit) -> Unit)? = null,
     ) {
         val accent = Themes.resolveAccent(theme, accentHex)
         val dlg = createKeyrookDialog(ctx)
@@ -635,8 +1076,28 @@ object Dialogs {
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
+        val passEt = input(ctx, theme, ctx.getString(R.string.import_key_passphrase_hint), ltr = true).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
+        if (onPickPemFile != null) {
+            body.addView(pillButton(ctx, theme, accent, ctx.getString(R.string.choose_key_file), filled = false) {
+                onPickPemFile { fileName, content ->
+                    if (nameEt.text.toString().isBlank() && fileName.isNotBlank()) {
+                        nameEt.setText(fileName.substringBeforeLast('.').ifBlank { fileName })
+                    }
+                    pemEt.setText(content)
+                }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(ctx, 48)
+                ).apply { bottomMargin = dp(ctx, 8) }
+            })
+        }
         body.addView(nameEt)
         body.addView(pemEt)
+        body.addView(passEt)
 
         val footer = footerRow(ctx, theme).apply {
             addView(pillButton(ctx, theme, accent, ctx.getString(R.string.cancel), filled = false) {
@@ -649,9 +1110,11 @@ object Dialogs {
                     return@pillButton
                 }
                 val name = nameEt.text.toString().trim().ifEmpty { "imported-key" }
+                val passphrase = passEt.text.toString()
                 pemEt.setText("")
+                passEt.setText("")
                 dlg.dismiss()
-                onImportPem(name, pem)
+                onImportPem(name, pem, passphrase)
             })
         }
         val sheet = buildSheetFrame(
@@ -664,6 +1127,32 @@ object Dialogs {
         )
         presentKeyrookSheet(dlg, sheet)
     }
+
+    private fun parseSshTarget(raw: String): Pair<String, String>? {
+        val trimmed = raw.trim()
+        val at = trimmed.lastIndexOf('@')
+        if (at <= 0 || at == trimmed.lastIndex) return null
+        val user = trimmed.substring(0, at).trim()
+        val host = trimmed.substring(at + 1).trim().removePrefix("[").removeSuffix("]")
+        if (user.isEmpty() || host.isEmpty()) return null
+        return user to host
+    }
+
+    private fun makeThemedSpinner(ctx: Context, theme: TerminalTheme, items: List<String>): Spinner =
+        Spinner(ctx).apply {
+            adapter = themedSpinnerAdapter(ctx, theme, items)
+            background = GradientDrawable().apply {
+                cornerRadius = dp(ctx, KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
+                setColor(theme.bg)
+                setStroke(dp(ctx, 1), theme.border)
+            }
+            minimumHeight = dp(ctx, 48)
+            setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(ctx, 8) }
+        }
 
     fun showHostKeyVerificationDialog(
         ctx: Context,
@@ -948,6 +1437,7 @@ object Dialogs {
         onSettingsChanged: (AppSettings) -> Unit,
         onToggleBiometricLock: (enable: Boolean, onResult: (Boolean) -> Unit) -> Unit,
         onExportLog: () -> Unit,
+        onOpenPrivacyPolicy: () -> Unit = {},
     ) {
         var s = current
         val dlg = createKeyrookDialog(ctx)
@@ -1150,9 +1640,49 @@ object Dialogs {
                     onSettingsChanged(s)
                 }
             }
+            val privacyScreenCb = CheckBox(ctx).apply {
+                text = ctx.getString(R.string.settings_privacy_screen)
+                setTextColor(theme.fg)
+                textSize = 14f
+                minimumHeight = dp(ctx, 48)
+                isChecked = s.privacyScreen
+                setOnCheckedChangeListener { _, checked ->
+                    s = s.copy(privacyScreen = checked)
+                    onSettingsChanged(s)
+                }
+            }
             body.addView(rawCb)
             body.addView(bioCb)
             body.addView(osc52Cb)
+            body.addView(privacyScreenCb)
+
+            val privacyCard = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                minimumHeight = dp(ctx, 48)
+                setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
+                background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CONTROL_DP)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(ctx, 10) }
+                addView(TextView(ctx).apply {
+                    text = ctx.getString(R.string.privacy_policy)
+                    setTextColor(KeyrookTokens.actionText(theme.isLight))
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                })
+                addView(TextView(ctx).apply {
+                    text = ctx.getString(R.string.privacy_policy_sub)
+                    setTextColor(theme.muted)
+                    textSize = 12f
+                    textDirection = View.TEXT_DIRECTION_LTR
+                })
+                setOnClickListener {
+                    dlg.dismiss()
+                    onOpenPrivacyPolicy()
+                }
+            }
+            body.addView(privacyCard)
             body.addView(mutedText(ctx, theme, ctx.getString(R.string.settings_about_fmt, appVersion)).apply {
                 setPadding(0, dp(ctx, 12), 0, dp(ctx, 4))
             })

@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ShellZero</string>
-    <string name="notif_channel_name">Active Terminal Sessions</string>
-    <string name="notif_channel_desc">Keeps live SSH2 and local shell sessions running in the background.</string>
-    <string name="notif_title">ShellZero Terminal</string>
+    <string name="notif_channel_name">Active SSH Sessions</string>
+    <string name="notif_channel_desc">Keeps active SSH2 sessions running in the background.</string>
+    <string name="notif_title">ShellZero SSH</string>
     <string name="notif_disconnect">Disconnect All</string>
+    <plurals name="notif_active_sessions">
+        <item quantity="one">%d active SSH session</item>
+        <item quantity="other">%d active SSH sessions</item>
+    </plurals>
+    <string name="fgs_blocked_toast">Background keep-alive was restricted by Android; SSH sessions may pause when switching apps.</string>
 
     <!-- Top bar & navigation -->
     <string name="ssh_short">SSH</string>
@@ -29,7 +34,13 @@
     <string name="context_open_url">Open URL: %1$s</string>
     <string name="context_paste_clipboard">Paste Clipboard</string>
     <string name="context_copy_line">Copy Current Line</string>
+    <string name="context_select_copy">Select &amp; Copy Text</string>
+    <string name="copy_text_title">Select &amp; Copy Terminal Text</string>
+    <string name="copy_all">Copy All</string>
     <string name="copied_line">Copied line</string>
+    <string name="copied_text">Copied to clipboard</string>
+    <string name="no_browser_toast">No app found to open this link</string>
+    <string name="no_share_app_toast">No app available to share this log</string>
     <string name="export_log">Export Session Log (.txt)</string>
 
     <!-- Compose bar & quick keys -->
@@ -58,6 +69,9 @@
     <string name="connect_ssh">Connect SSH</string>
     <string name="save">Save</string>
     <string name="done">Done</string>
+    <string name="edit">Edit</string>
+    <string name="enable">Enable</string>
+    <string name="submit">Submit</string>
     <string name="delete">Delete</string>
     <string name="run_cmd">Run ↵</string>
     <string name="paste_cmd">Paste</string>
@@ -78,6 +92,15 @@
     <string name="ssh_password_title">SSH Password</string>
     <string name="ssh_password_for">Enter password for %1$s. Kept in memory only, never saved.</string>
     <string name="ssh_password_field_hint">Password</string>
+    <string name="edit_host_title">Edit SSH Server</string>
+    <string name="ssh_jump_section">Jump Host Auth (ProxyJump)</string>
+    <string name="ssh_jump_key_same">Bastion: reuse target SSH key</string>
+    <string name="ssh_jump_key_password">Bastion: password / interactive auth</string>
+    <string name="ssh_jump_password_hint">Jump host password (optional, never saved)</string>
+    <string name="ssh_passphrase_title">SSH Key Passphrase</string>
+    <string name="ssh_passphrase_for">Enter passphrase for key %1$s. Kept in memory only, never saved.</string>
+    <string name="ssh_passphrase_field_hint">Passphrase</string>
+    <string name="ssh_challenge_title">SSH Authentication Challenge</string>
     <string name="delete_host_title">Remove saved server?</string>
     <string name="delete_host_msg">Remove %1$s from SSH Hosts? Your remote server is not affected.</string>
 
@@ -93,10 +116,17 @@
     <string name="import_key_title">Import OpenSSH Private Key</string>
     <string name="import_key_name_hint">Key name (e.g. prod-key)</string>
     <string name="import_key_pem_hint">Paste -----BEGIN OPENSSH PRIVATE KEY-----</string>
+    <string name="import_key_passphrase_hint">Passphrase (optional, for encrypted keys — never saved)</string>
+    <string name="choose_key_file">Choose Key File…</string>
+    <string name="key_file_too_large">Key file is too large (max 64 KB)</string>
+    <string name="key_file_read_failed">Could not read selected file</string>
+    <string name="key_encrypted_badge">Passphrase-protected</string>
     <string name="encrypt_and_save">Encrypt &amp; Save</string>
     <string name="invalid_pem_toast">Paste a valid PEM private key</string>
+    <string name="key_invalid_pem_detail">Invalid private key or wrong passphrase.</string>
     <string name="delete_key_title">Delete SSH private key?</string>
     <string name="delete_key_msg">Permanently delete %1$s from this device? This cannot be undone.</string>
+    <string name="delete_key_in_use_msg">Permanently delete %1$s from this device? %2$d saved server(s) using this key will switch to password authentication. This cannot be undone.</string>
 
     <!-- Host key verification -->
     <string name="trust_host_key">Verify SSH Host Key</string>
@@ -132,6 +162,9 @@
     <string name="settings_raw_mode">Start new tabs in RAW mode (vim, tmux, btop)</string>
     <string name="settings_biometric_lock">Require strong biometric unlock for saved SSH keys</string>
     <string name="settings_osc52">Allow remote terminal to write clipboard (OSC 52)</string>
+    <string name="settings_privacy_screen">Privacy screen (hide in Recents &amp; block screenshots)</string>
+    <string name="privacy_policy">Privacy Policy</string>
+    <string name="privacy_policy_sub">Zero data collection · keyrook.com/shellzero/privacy</string>
     <string name="settings_about_fmt">ShellZero v%1$s · libghostty-vt · MIT Open Source by Keyrook</string>
     <string name="font_smaller_cd">Decrease font size</string>
     <string name="font_larger_cd">Increase font size</string>
@@ -145,6 +178,9 @@
     <string name="send_failed_draft">Send failed — draft preserved</string>
     <string name="restore_tab_ended_draft">Previous session ended — check active tab before sending draft</string>
     <string name="biometric_enroll_required">Enroll a fingerprint or face unlock in Android Settings first.</string>
+    <string name="biometric_warn_title">Enable Biometric Key Lock?</string>
+    <string name="biometric_warn_msg">Android Keystore binds biometric keys to your current fingerprints or face unlock. If you add or remove biometrics in Android Settings later, protected keys become permanently unreadable and must be re-imported or regenerated.</string>
+    <string name="biometric_key_invalidated">Device biometrics changed, invalidating this protected key. Delete and re-import or generate a new key.</string>
     <string name="biometric_unlock_title">Unlock SSH Private Key</string>
     <string name="biometric_unlock_subtitle">Authenticate to decrypt %1$s</string>
     <string name="biometric_protect_title">Protect SSH Private Key</string>
@@ -159,4 +195,16 @@
     <string name="key_migrate_done">Protected %1$d saved SSH keys with biometrics</string>
     <string name="key_migrate_failed">Biometric protection was not completed</string>
     <string name="core_restarted_toast">Terminal core restarted. Press Enter to reconnect.</string>
+    <string name="ssh_reconnect_prompt">Session ended (%1$s). Press Enter to reconnect.</string>
+    <string name="ssh_attempt_expired">Connection attempt expired; please reconnect.</string>
+    <string name="osc52_copied">Copied from remote terminal (OSC 52)</string>
+    <string name="export_missing">Export file not found</string>
+    <string name="err_ssh_auth_failed">SSH authentication failed. Check username, SSH key, or password.</string>
+    <string name="err_ssh_passphrase">This SSH key requires a valid passphrase.</string>
+    <string name="err_ssh_refused">Connection refused. Check host, port, and SSH daemon.</string>
+    <string name="err_ssh_dns">Could not resolve hostname. Check server address and network.</string>
+    <string name="err_ssh_timeout">Connection timed out. Check network, firewall, or port.</string>
+    <string name="err_ssh_revoked">Server host key is revoked in known_hosts. Connection refused.</string>
+    <string name="err_ssh_cancelled">Authentication cancelled.</string>
+    <string name="err_ssh_proxyjump_creds">ProxyJump requires an SSH key or jump-host password.</string>
 </resources>

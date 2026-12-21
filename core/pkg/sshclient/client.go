@@ -40,6 +40,9 @@ type Options struct {
 	Rows              uint16
 	DialTimeout       time.Duration
 	KeepAliveInterval time.Duration
+	KeepAliveTimeout  time.Duration // Per-probe deadline; defaults to 10s
+	KeepAliveMaxMissed int          // Consecutive timeouts before closing transport; defaults to 2
+	KeyboardInteractive ssh.KeyboardInteractiveChallenge
 	Env               map[string]string
 }
 
@@ -282,6 +285,21 @@ func buildClientConfig(opts Options) (*ssh.ClientConfig, net.Conn, error) {
 		authMethods = append(authMethods, ssh.Password(opts.Password))
 	}
 
+	if opts.KeyboardInteractive != nil {
+		authMethods = append(authMethods, ssh.KeyboardInteractive(opts.KeyboardInteractive))
+	} else if opts.Password != "" {
+		pw := opts.Password
+		used := false
+		authMethods = append(authMethods, ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+			answers := make([]string, len(questions))
+			if !used && len(questions) == 1 && !echos[0] && IsStaticPasswordPrompt(questions[0]) {
+				used = true
+				answers[0] = pw
+			}
+			return answers, nil
+		}))
+	}
+
 	if len(authMethods) == 0 {
 		if agentConn != nil {
 			_ = agentConn.Close()
@@ -475,23 +493,93 @@ func Connect(ctx context.Context, opts Options) (*Client, error) {
 	}
 
 	if opts.KeepAliveInterval > 0 {
-		go cl.keepAliveLoop(opts.KeepAliveInterval)
+		kaTimeout := opts.KeepAliveTimeout
+		if kaTimeout <= 0 {
+			kaTimeout = 10 * time.Second
+		}
+		maxMissed := opts.KeepAliveMaxMissed
+		if maxMissed <= 0 {
+			maxMissed = 2
+		}
+		go cl.keepAliveLoop(opts.KeepAliveInterval, kaTimeout, maxMissed)
 	}
 
 	return cl, nil
 }
 
-func (c *Client) keepAliveLoop(interval time.Duration) {
+// IsStaticPasswordPrompt returns true only for standard PAM static-password prompts
+// and strictly excludes OTP / OATH / 2FA / verification code challenges.
+func IsStaticPasswordPrompt(question string) bool {
+	p := strings.ToLower(strings.TrimSpace(question))
+	if !strings.Contains(p, "password") {
+		return false
+	}
+	for _, blocked := range []string{"one-time", "onetime", "otp", "oath", "verification", "token", "code", "passcode", "totp", "duo", "mfa", "2fa"} {
+		if strings.Contains(p, blocked) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *Client) keepAliveLoop(interval, probeTimeout time.Duration, maxMissed int) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+
+	// Keep at most ONE global keepalive request in flight at a time because Go's
+	// x/crypto/ssh serializes wantReply global requests behind a single mutex.
+	var (
+		probeCh      chan error
+		probeStarted time.Time
+		totalBudget  = time.Duration(maxMissed) * probeTimeout
+	)
+	if totalBudget < probeTimeout {
+		totalBudget = probeTimeout
+	}
+
 	for {
 		select {
 		case <-c.stopKeep:
 			return
-		case <-ticker.C:
-			_, _, err := c.conn.SendRequest("keepalive@openssh.com", true, nil)
+		case err := <-probeCh:
+			probeCh = nil
 			if err != nil {
+				_ = c.Close()
 				return
+			}
+		case <-ticker.C:
+			if probeCh != nil {
+				if time.Since(probeStarted) >= totalBudget {
+					_ = c.Close()
+					return
+				}
+				continue
+			}
+			ch := make(chan error, 1)
+			probeCh = ch
+			probeStarted = time.Now()
+			go func(out chan<- error) {
+				_, _, err := c.conn.SendRequest("keepalive@openssh.com", true, nil)
+				out <- err
+			}(ch)
+			timer := time.NewTimer(probeTimeout)
+			select {
+			case <-c.stopKeep:
+				timer.Stop()
+				return
+			case err := <-ch:
+				timer.Stop()
+				probeCh = nil
+				if err != nil {
+					_ = c.Close()
+					return
+				}
+			case <-timer.C:
+				if maxMissed <= 1 {
+					_ = c.Close()
+					return
+				}
+				// Leave the single in-flight probe running and keep observing it until totalBudget.
 			}
 		}
 	}

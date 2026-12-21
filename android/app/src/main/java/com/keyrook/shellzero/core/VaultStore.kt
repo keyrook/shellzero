@@ -3,6 +3,7 @@ package com.keyrook.shellzero.core
 import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONArray
@@ -22,6 +23,8 @@ data class SshHostProfile(
     val user: String,
     val keyId: String = "",
     val proxyJump: String = "",
+    val jumpKeyId: String = "",
+    val jumpAuthPassword: Boolean = false,
     val colorHex: String = "#3465CE",
 )
 
@@ -33,6 +36,7 @@ data class StoredSshKey(
     val publicKey: String,
     val encryptedPrivatePem: String, // Base64(IV || AES-GCM ciphertext) via Android Keystore
     val bioProtected: Boolean = false,
+    val encrypted: Boolean = false, // True when inner OpenSSH/PEM private key requires a passphrase
 )
 
 data class CommandSnippet(
@@ -50,6 +54,7 @@ data class AppSettings(
     val defaultRawMode: Boolean = false,
     val biometricKeyLock: Boolean = false,
     val allowOsc52Clipboard: Boolean = false,
+    val privacyScreen: Boolean = false, // WindowManager.LayoutParams.FLAG_SECURE
 )
 
 /**
@@ -139,6 +144,15 @@ class VaultStore(context: Context) {
     fun decryptSecret(blob: String): String =
         decryptSecretWithCipher(blob, createDecryptCipher(blob, requireBiometric = false))
 
+    fun isKeyPermanentlyInvalidated(t: Throwable): Boolean {
+        var cur: Throwable? = t
+        while (cur != null) {
+            if (cur is KeyPermanentlyInvalidatedException) return true
+            cur = cur.cause
+        }
+        return false
+    }
+
     // --- Settings ---
     fun loadSettings(): AppSettings {
         val raw = prefs.getString(K_SETTINGS, null) ?: return AppSettings()
@@ -155,6 +169,7 @@ class VaultStore(context: Context) {
                 defaultRawMode = j.optBoolean("defaultRawMode", false),
                 biometricKeyLock = j.optBoolean("biometricKeyLock", false),
                 allowOsc52Clipboard = j.optBoolean("allowOsc52Clipboard", false),
+                privacyScreen = j.optBoolean("privacyScreen", false),
             )
         } catch (_: Throwable) {
             AppSettings()
@@ -170,6 +185,7 @@ class VaultStore(context: Context) {
             .put("defaultRawMode", s.defaultRawMode)
             .put("biometricKeyLock", s.biometricKeyLock)
             .put("allowOsc52Clipboard", s.allowOsc52Clipboard)
+            .put("privacyScreen", s.privacyScreen)
         prefs.edit().putString(K_SETTINGS, j.toString()).apply()
     }
 
@@ -188,6 +204,8 @@ class VaultStore(context: Context) {
                     user = j.optString("user"),
                     keyId = j.optString("keyId", ""),
                     proxyJump = j.optString("proxyJump", ""),
+                    jumpKeyId = j.optString("jumpKeyId", ""),
+                    jumpAuthPassword = j.optBoolean("jumpAuthPassword", false),
                     colorHex = j.optString("colorHex", "#3465CE").let {
                         if (it.equals("#296FF2", ignoreCase = true)) "#3465CE" else it
                     },
@@ -210,6 +228,8 @@ class VaultStore(context: Context) {
                     .put("user", h.user)
                     .put("keyId", h.keyId)
                     .put("proxyJump", h.proxyJump)
+                    .put("jumpKeyId", h.jumpKeyId)
+                    .put("jumpAuthPassword", h.jumpAuthPassword)
                     .put("colorHex", h.colorHex)
             )
         }
@@ -231,6 +251,7 @@ class VaultStore(context: Context) {
                     publicKey = j.optString("publicKey"),
                     encryptedPrivatePem = j.optString("encryptedPrivatePem"),
                     bioProtected = j.optBoolean("bioProtected", false),
+                    encrypted = j.optBoolean("encrypted", false),
                 )
             }
         } catch (_: Throwable) {
@@ -250,6 +271,7 @@ class VaultStore(context: Context) {
                     .put("publicKey", k.publicKey)
                     .put("encryptedPrivatePem", k.encryptedPrivatePem)
                     .put("bioProtected", k.bioProtected)
+                    .put("encrypted", k.encrypted)
             )
         }
         prefs.edit().putString(K_KEYS, arr.toString()).apply()

@@ -16,6 +16,13 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    androidResources {
+        localeFilters += listOf(
+            "en", "ar", "de", "es", "fr", "hi", "ja", "ko",
+            "pt-rBR", "ru", "vi", "zh-rCN", "zh-rTW"
+        )
+    }
+
     signingConfigs {
         create("release") {
             val ksPath = System.getenv("SHELLZERO_ANDROID_KEYSTORE")

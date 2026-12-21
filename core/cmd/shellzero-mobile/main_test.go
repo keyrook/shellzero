@@ -348,4 +348,16 @@ func TestStrictTOFUChangedAndRevokedHostKeysAndDialHost(t *testing.T) {
 	if data, err := os.ReadFile(exportFile); err != nil || !strings.Contains(string(data), "ShellZero") {
 		t.Fatalf("exported file invalid: err=%v len=%d", err, len(data))
 	}
+
+	// 8. Input delivery ack returns ok=true on live session and ok=false on missing session.
+	d.handle(Incoming{Type: "input", ID: "pg1", Text: "help\r", Seq: 41})
+	ackOk := waitFor("input_ack")
+	if ackOk.Seq != 41 || ackOk.OK == nil || !*ackOk.OK {
+		t.Fatalf("expected input_ack seq=41 ok=true, got %+v", ackOk)
+	}
+	d.handle(Incoming{Type: "input", ID: "missing-session", Text: "ls\r", Seq: 42})
+	ackFail := waitFor("input_ack")
+	if ackFail.Seq != 42 || ackFail.OK == nil || *ackFail.OK {
+		t.Fatalf("expected input_ack seq=42 ok=false, got %+v", ackFail)
+	}
 }

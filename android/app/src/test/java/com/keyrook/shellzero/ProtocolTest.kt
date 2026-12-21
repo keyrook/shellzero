@@ -279,4 +279,40 @@ class ProtocolTest {
             assertTrue(KeyrookTokens.contrastRatio(roleFg, night.surface) >= 4.5)
         }
     }
+
+    @Test
+    fun parsesInputAckKeyInspectedAndAuthPromptEvents() {
+        val ack = Protocol.parseEvent("""{"type":"input_ack","id":"t1","seq":42,"ok":true}""") as CoreEvent.InputAck
+        assertEquals("t1", ack.sessionId)
+        assertEquals(42L, ack.seq)
+        assertTrue(ack.ok)
+
+        val keyEv = Protocol.parseEvent(
+            """{"type":"key_inspected","id":"req-1","key_type":"ssh-ed25519","fingerprint":"SHA256:abc","public_key":"ssh-ed25519 AAAA","encrypted":true}"""
+        ) as CoreEvent.KeyInspected
+        assertEquals("req-1", keyEv.key.requestId)
+        assertEquals("ssh-ed25519", keyEv.key.keyType)
+        assertEquals("SHA256:abc", keyEv.key.fingerprint)
+        assertTrue(keyEv.key.encrypted)
+
+        val chal = Protocol.parseEvent(
+            """{"type":"auth_prompt","id":"ssh-1","host":"ProxyJump · ops@bastion:22","challenge_id":"chal-7","name":"2FA","instruction":"Enter code","questions":[{"prompt":"Verification code: ","echo":true},{"prompt":"PIN: ","echo":false}]}"""
+        ) as CoreEvent.AuthPrompt
+        assertEquals("ssh-1", chal.prompt.sessionId)
+        assertEquals("ProxyJump · ops@bastion:22", chal.prompt.host)
+        assertEquals("chal-7", chal.prompt.challengeId)
+        assertEquals(2, chal.prompt.questions.size)
+        assertTrue(chal.prompt.questions[0].echo)
+        assertFalse(chal.prompt.questions[1].echo)
+    }
+
+    @Test
+    fun hardwareKeyEncodersHonorAppCursorAndModifiers() {
+        assertEquals("\u001b[A", String(TerminalView.encodeCsiLetter('A', appCursor = false, ctrl = false, alt = false, shift = false)))
+        assertEquals("\u001bOA", String(TerminalView.encodeCsiLetter('A', appCursor = true, ctrl = false, alt = false, shift = false)))
+        assertEquals("\u001b[1;5C", String(TerminalView.encodeCsiLetter('C', appCursor = true, ctrl = true, alt = false, shift = false)))
+        assertEquals("\u001b[3;3~", String(TerminalView.encodeCsiTilde(3, ctrl = false, alt = true, shift = false)))
+        assertEquals("\u001bOP", String(TerminalView.encodeSs3Function('P', ctrl = false, alt = false, shift = false)))
+        assertEquals("\u001b[1;2P", String(TerminalView.encodeSs3Function('P', ctrl = false, alt = false, shift = true)))
+    }
 }

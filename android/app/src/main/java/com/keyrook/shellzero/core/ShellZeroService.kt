@@ -16,10 +16,11 @@ import com.keyrook.shellzero.MainActivity
 import com.keyrook.shellzero.R
 
 /**
- * Keeps ShellZero's CoreEngine and active SSH2 / local shell sessions alive
- * while the user switches apps. Strictly driven by live CoreEngine transports:
- * never promotes to foreground with zero live sessions and exits foreground
- * immediately when the last live session ends.
+ * Keeps ShellZero's CoreEngine and active SSH2 sessions alive while the user
+ * switches apps. Strictly compliant with Android 14+ specialUse FGS policy:
+ * promotes to foreground ONLY when at least one live SSH2 transport is active,
+ * never on cold launch for local/playground tabs, and demotes immediately when
+ * the last live SSH session ends.
  */
 class ShellZeroService : Service(), CoreEngine.Listener {
 
@@ -27,6 +28,7 @@ class ShellZeroService : Service(), CoreEngine.Listener {
         val id: String,
         val kind: String,
         val label: String,
+        val sshProfile: SshHostProfile? = null,
     )
 
     inner class LocalBinder : Binder() {
@@ -38,8 +40,10 @@ class ShellZeroService : Service(), CoreEngine.Listener {
         private set
 
     private val liveSessions = LinkedHashMap<String, LiveSessionInfo>()
+    private val sessionProfiles = HashMap<String, SshHostProfile>()
     private var isInForeground = false
     var onDisconnectAllListener: (() -> Unit)? = null
+    var onForegroundBlockedListener: (() -> Unit)? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -51,6 +55,7 @@ class ShellZeroService : Service(), CoreEngine.Listener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT_ALL) {
             liveSessions.clear()
+            sessionProfiles.clear()
             engine.shutdown()
             onDisconnectAllListener?.invoke()
             demoteForeground()
@@ -61,11 +66,30 @@ class ShellZeroService : Service(), CoreEngine.Listener {
         return START_NOT_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (liveSshCount() == 0) {
+            liveSessions.clear()
+            sessionProfiles.clear()
+            engine.shutdown()
+            demoteForeground()
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onBind(intent: Intent?): IBinder = binder
 
     fun liveSessionList(): List<LiveSessionInfo> = liveSessions.values.toList()
 
+    fun registerSshProfile(sessionId: String, profile: SshHostProfile) {
+        sessionProfiles[sessionId] = profile
+        liveSessions[sessionId]?.let { existing ->
+            liveSessions[sessionId] = existing.copy(sshProfile = profile)
+        }
+    }
+
     fun notifySessionClosedByUi(sessionId: String) {
+        sessionProfiles.remove(sessionId)
         if (liveSessions.remove(sessionId) != null) {
             syncForegroundState()
         }
@@ -79,6 +103,7 @@ class ShellZeroService : Service(), CoreEngine.Listener {
                         id = event.sessionId,
                         kind = event.kind,
                         label = event.label.ifBlank { event.kind },
+                        sshProfile = sessionProfiles[event.sessionId],
                     )
                     syncForegroundState()
                 }
@@ -98,10 +123,12 @@ class ShellZeroService : Service(), CoreEngine.Listener {
         }
     }
 
+    private fun liveSshCount(): Int = liveSessions.values.count { it.kind == "ssh" }
+
     private fun syncForegroundState() {
-        val count = liveSessions.size
-        if (count > 0) {
-            startAsForeground(count)
+        val sshCount = liveSshCount()
+        if (sshCount > 0) {
+            startAsForeground(sshCount)
         } else {
             demoteForeground()
         }
@@ -144,7 +171,7 @@ class ShellZeroService : Service(), CoreEngine.Listener {
             Intent(this, ShellZeroService::class.java).setAction(ACTION_DISCONNECT_ALL),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val label = if (count == 1) "1 active session" else "$count active sessions"
+        val label = resources.getQuantityString(R.plurals.notif_active_sessions, count, count)
         val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.notif_title))
@@ -163,15 +190,17 @@ class ShellZeroService : Service(), CoreEngine.Listener {
             isInForeground = true
         } catch (t: Throwable) {
             // Android 12+ may refuse background foreground-service promotion if the user
-            // backgrounded the app while connecting; never crash the app.
+            // backgrounded the app while connecting; never crash and notify UI.
             Log.w(TAG, "Foreground promotion skipped: ${t.message}")
             isInForeground = false
+            onForegroundBlockedListener?.invoke()
         }
     }
 
     override fun onDestroy() {
         engine.removeListener(this)
         liveSessions.clear()
+        sessionProfiles.clear()
         demoteForeground()
         engine.shutdown()
         super.onDestroy()

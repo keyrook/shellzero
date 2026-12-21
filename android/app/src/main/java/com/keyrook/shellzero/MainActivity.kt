@@ -1,11 +1,14 @@
 package com.keyrook.shellzero
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -14,6 +17,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
@@ -22,6 +26,7 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -30,6 +35,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -52,7 +58,9 @@ import com.keyrook.shellzero.ui.QuickKeysBar
 import com.keyrook.shellzero.ui.TerminalTheme
 import com.keyrook.shellzero.ui.TerminalView
 import com.keyrook.shellzero.ui.Themes
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 data class TerminalTab(
@@ -63,6 +71,9 @@ data class TerminalTab(
     var rawMode: Boolean = false,
     var lastFrame: TerminalFrame? = null,
     var sshProfile: SshHostProfile? = null,
+    var composeDraft: String = "",
+    var composeSelStart: Int = 0,
+    var composeSelEnd: Int = 0,
 )
 
 class MainActivity : AppCompatActivity(), CoreEngine.Listener {
@@ -92,18 +103,81 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private val tabs = mutableListOf<TerminalTab>()
     private var activeTabId: String? = null
     private var pendingRestoreTabId: String? = null
+    private var pendingRestoreDraft: String = ""
+    private var pendingRestoreSelStart: Int = 0
+    private var pendingRestoreSelEnd: Int = 0
     private var composeSending: Boolean = false
+    private var askedNotifPermissionThisSession: Boolean = false
 
     private data class PendingAuthAttempt(
         val profile: SshHostProfile,
         val password: String,
+        val keyPassphrase: String = "",
+        val jumpPassword: String = "",
+        val jumpKeyPassphrase: String = "",
         val createdAtMs: Long = System.currentTimeMillis(),
     )
 
+    private data class PendingKeyImport(
+        val name: String,
+        val pem: String,
+    )
+
     private val pendingKeygenNames = mutableMapOf<String, String>()
+    private val pendingKeyInspects = mutableMapOf<String, PendingKeyImport>()
     // Short-lived attempt state ONLY while connecting / confirming a host key.
     // Always cleared on Opened, Error, CoreDied, host-key cancel, or tab close.
     private val pendingAuthAttempts = mutableMapOf<String, PendingAuthAttempt>()
+    private var pendingPemFileCallback: ((fileName: String, content: String) -> Unit)? = null
+
+    private val notifPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+            // Non-blocking: SSH connects regardless; permission simply enables the ongoing FGS notification.
+        }
+
+    private val pemFilePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val cb = pendingPemFileCallback
+            pendingPemFileCallback = null
+            if (uri == null || cb == null) return@registerForActivityResult
+            try {
+                var displayName = ""
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) displayName = cursor.getString(idx).orEmpty()
+                    }
+                }
+                val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                    val out = ByteArrayOutputStream()
+                    val chunk = ByteArray(4096)
+                    var total = 0
+                    while (true) {
+                        val n = stream.read(chunk)
+                        if (n < 0) break
+                        total += n
+                        if (total > MAX_KEY_FILE_BYTES) {
+                            chunk.fill(0)
+                            Toast.makeText(this, getString(R.string.key_file_too_large), Toast.LENGTH_LONG).show()
+                            return@registerForActivityResult
+                        }
+                        out.write(chunk, 0, n)
+                    }
+                    chunk.fill(0)
+                    out.toByteArray()
+                }
+                if (bytes == null) {
+                    Toast.makeText(this, getString(R.string.key_file_read_failed), Toast.LENGTH_LONG).show()
+                    return@registerForActivityResult
+                }
+                val text = String(bytes, Charsets.UTF_8)
+                bytes.fill(0)
+                cb(displayName, text)
+            } catch (t: Throwable) {
+                Log.w("ShellZero", "Failed reading key file", t)
+                Toast.makeText(this, getString(R.string.key_file_read_failed), Toast.LENGTH_LONG).show()
+            }
+        }
 
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -118,10 +192,19 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     rebuildTabsUi()
                 }
             }
+            svc.onForegroundBlockedListener = {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, getString(R.string.fgs_blocked_toast), Toast.LENGTH_LONG).show()
+                }
+            }
             svc.engine.addListener(this@MainActivity)
             svc.engine.ensureStarted()
             if (tabs.isEmpty()) {
                 val existingLive = svc.liveSessionList()
+                val draftToRestore = pendingRestoreDraft
+                val selStart = pendingRestoreSelStart
+                val selEnd = pendingRestoreSelEnd
+                pendingRestoreDraft = ""
                 if (existingLive.isNotEmpty()) {
                     for (info in existingLive) {
                         tabs.add(
@@ -131,14 +214,23 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                                 kind = info.kind,
                                 connected = true,
                                 rawMode = settings.defaultRawMode,
+                                sshProfile = info.sshProfile,
                             )
                         )
                     }
                     val restoredId = pendingRestoreTabId?.takeIf { id -> tabs.any { it.id == id } }
                     val hadMissingRestoreTab = pendingRestoreTabId != null && restoredId == null
                     pendingRestoreTabId = null
-                    selectTab(restoredId ?: tabs.first().id)
-                    if (hadMissingRestoreTab && composeInput.text?.isNotEmpty() == true) {
+                    val targetTabId = restoredId ?: tabs.first().id
+                    if (draftToRestore.isNotEmpty()) {
+                        tabs.firstOrNull { it.id == targetTabId }?.let { t ->
+                            t.composeDraft = draftToRestore
+                            t.composeSelStart = selStart.coerceIn(0, draftToRestore.length)
+                            t.composeSelEnd = selEnd.coerceIn(0, draftToRestore.length)
+                        }
+                    }
+                    selectTab(targetTabId)
+                    if (hadMissingRestoreTab && draftToRestore.isNotEmpty()) {
                         Toast.makeText(
                             this@MainActivity,
                             getString(R.string.restore_tab_ended_draft),
@@ -155,12 +247,20 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     val hadMissingRestoreTab = pendingRestoreTabId != null
                     pendingRestoreTabId = null
                     openLocalTab()
-                    if (hadMissingRestoreTab && composeInput.text?.isNotEmpty() == true) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            getString(R.string.restore_tab_ended_draft),
-                            Toast.LENGTH_LONG
-                        ).show()
+                    if (draftToRestore.isNotEmpty()) {
+                        activeTab()?.let { t ->
+                            t.composeDraft = draftToRestore
+                            t.composeSelStart = selStart.coerceIn(0, draftToRestore.length)
+                            t.composeSelEnd = selEnd.coerceIn(0, draftToRestore.length)
+                            restoreDraftIntoInput(t)
+                        }
+                        if (hadMissingRestoreTab) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.restore_tab_ended_draft),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 }
             } else {
@@ -170,6 +270,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             service?.onDisconnectAllListener = null
+            service?.onForegroundBlockedListener = null
             service?.engine?.removeListener(this@MainActivity)
             service = null
         }
@@ -188,13 +289,9 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
 
         if (savedInstanceState != null) {
             pendingRestoreTabId = savedInstanceState.getString(STATE_ACTIVE_TAB_ID)
-            val draft = savedInstanceState.getString(STATE_COMPOSE_DRAFT).orEmpty()
-            if (draft.isNotEmpty()) {
-                composeInput.setText(draft)
-                val s = savedInstanceState.getInt(STATE_COMPOSE_SEL_START, draft.length).coerceIn(0, draft.length)
-                val e = savedInstanceState.getInt(STATE_COMPOSE_SEL_END, s).coerceIn(0, draft.length)
-                composeInput.setSelection(s, e)
-            }
+            pendingRestoreDraft = savedInstanceState.getString(STATE_COMPOSE_DRAFT).orEmpty()
+            pendingRestoreSelStart = savedInstanceState.getInt(STATE_COMPOSE_SEL_START, pendingRestoreDraft.length)
+            pendingRestoreSelEnd = savedInstanceState.getInt(STATE_COMPOSE_SEL_END, pendingRestoreSelStart)
             if (savedInstanceState.getBoolean(STATE_COMPOSE_OPEN, false)) {
                 composeBar.visibility = View.VISIBLE
                 quickKeysBar.setComposeOpenState(true)
@@ -231,7 +328,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     override fun onDestroy() {
         Dialogs.dismissAllFor(this)
         pendingAuthAttempts.clear()
+        pendingKeyInspects.clear()
+        pendingPemFileCallback = null
         service?.onDisconnectAllListener = null
+        service?.onForegroundBlockedListener = null
         service?.engine?.removeListener(this)
         if (serviceBound) {
             unbindService(serviceConn)
@@ -495,7 +595,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             },
             onToggleComposeBar = {
                 toggleComposeBar()
-            }
+            },
+            isAppCursorMode = {
+                terminalView.isAppCursorMode()
+            },
         )
         rootLayout.addView(
             quickKeysBar,
@@ -635,69 +738,135 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         service?.engine?.openPlayground(tab.id, terminalView.currentCols(), terminalView.currentRows())
     }
 
+    private fun maybeRequestNotificationPermission() {
+        if (askedNotifPermissionThisSession || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        askedNotifPermissionThisSession = true
+        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     private fun openSshTab(
         profile: SshHostProfile,
         password: String,
+        keyPassphrase: String = "",
+        jumpPassword: String = "",
+        jumpKeyPassphrase: String = "",
         trustHost: String = "",
         trustFingerprint: String = "",
         replaceHostKey: Boolean = false,
         reuseSessionId: String? = null,
     ) {
-        val launchWithPem: (String) -> Unit = launch@{ privatePem ->
-            val existing = reuseSessionId?.let { rid -> tabs.firstOrNull { it.id == rid } }
-                ?: tabs.firstOrNull { it.sshProfile?.id == profile.id && !it.connected }
-            val tab = existing ?: TerminalTab(
-                label = profile.label.ifBlank { "${profile.user}@${profile.host}" },
-                kind = "ssh",
-                rawMode = settings.defaultRawMode,
-                sshProfile = profile,
-            ).also { tabs.add(it) }
+        maybeRequestNotificationPermission()
 
-            tab.connected = true
-            pendingAuthAttempts[tab.id] = PendingAuthAttempt(profile = profile, password = password)
-            selectTab(tab.id)
-            service?.engine?.openSsh(
-                sessionId = tab.id,
-                host = profile.host,
-                port = profile.port,
-                user = profile.user,
-                password = password,
-                privateKeyPem = privatePem,
-                proxyJump = profile.proxyJump,
-                trustHost = trustHost,
-                trustFingerprint = trustFingerprint,
-                replaceHostKey = replaceHostKey,
-                saveHostKey = true,
-                cols = terminalView.currentCols(),
-                rows = terminalView.currentRows(),
-            )
-        }
+        val launchWithKeys: (String, String, String, String) -> Unit =
+            launch@{ targetPem, targetPass, jumpPem, jumpPass ->
+                val existing = reuseSessionId?.let { rid -> tabs.firstOrNull { it.id == rid } }
+                    ?: tabs.firstOrNull { it.sshProfile?.id == profile.id && !it.connected }
+                val tab = existing ?: TerminalTab(
+                    label = profile.label.ifBlank { "${profile.user}@${profile.host}" },
+                    kind = "ssh",
+                    rawMode = settings.defaultRawMode,
+                    sshProfile = profile,
+                ).also { tabs.add(it) }
 
-        if (profile.keyId.isEmpty()) {
-            launchWithPem("")
-            return
-        }
-
-        val key = vault.loadKeys().firstOrNull { it.id == profile.keyId }
-        if (key == null) {
-            Toast.makeText(this, getString(R.string.key_missing_toast), Toast.LENGTH_LONG).show()
-            return
-        }
-
-        val requireBio = key.bioProtected || settings.biometricKeyLock
-        if (requireBio) {
-            decryptKeyWithBiometric(key, getString(R.string.biometric_unlock_subtitle, profile.label)) { pem ->
-                launchWithPem(pem)
+                tab.sshProfile = profile
+                tab.label = profile.label.ifBlank { "${profile.user}@${profile.host}" }
+                tab.connected = true
+                service?.registerSshProfile(tab.id, profile)
+                pendingAuthAttempts[tab.id] = PendingAuthAttempt(
+                    profile = profile,
+                    password = password,
+                    keyPassphrase = targetPass,
+                    jumpPassword = jumpPassword,
+                    jumpKeyPassphrase = jumpPass,
+                )
+                selectTab(tab.id)
+                service?.engine?.openSsh(
+                    sessionId = tab.id,
+                    host = profile.host,
+                    port = profile.port,
+                    user = profile.user,
+                    password = password,
+                    privateKeyPem = targetPem,
+                    keyPassphrase = targetPass,
+                    proxyJump = profile.proxyJump,
+                    jumpPassword = jumpPassword,
+                    jumpPrivateKeyPem = jumpPem,
+                    jumpKeyPassphrase = jumpPass,
+                    trustHost = trustHost,
+                    trustFingerprint = trustFingerprint,
+                    replaceHostKey = replaceHostKey,
+                    saveHostKey = true,
+                    cols = terminalView.currentCols(),
+                    rows = terminalView.currentRows(),
+                )
             }
-        } else {
-            val pem = try {
-                vault.decryptSecret(key.encryptedPrivatePem)
-            } catch (t: Throwable) {
-                Log.w("ShellZero", "Key decryption failed", t)
-                Toast.makeText(this, getString(R.string.key_decrypt_failed), Toast.LENGTH_LONG).show()
+
+        fun resolveStoredKey(
+            keyId: String,
+            existingPassphrase: String,
+            unlockLabel: String,
+            onReady: (pem: String, passphrase: String) -> Unit,
+        ) {
+            if (keyId.isEmpty()) {
+                onReady("", "")
                 return
             }
-            launchWithPem(pem)
+            val key = vault.loadKeys().firstOrNull { it.id == keyId }
+            if (key == null) {
+                Toast.makeText(this, getString(R.string.key_missing_toast), Toast.LENGTH_LONG).show()
+                return
+            }
+            val afterDecrypt: (String) -> Unit = { pem ->
+                if (key.encrypted && existingPassphrase.isEmpty()) {
+                    Dialogs.showPassphrasePrompt(
+                        ctx = this,
+                        theme = theme,
+                        accentHex = settings.accentHex,
+                        keyName = key.name,
+                        onSubmit = { pass -> onReady(pem, pass) },
+                    )
+                } else {
+                    onReady(pem, existingPassphrase)
+                }
+            }
+            val requireBio = key.bioProtected || settings.biometricKeyLock
+            if (requireBio) {
+                decryptKeyWithBiometric(key, getString(R.string.biometric_unlock_subtitle, unlockLabel)) { pem ->
+                    afterDecrypt(pem)
+                }
+            } else {
+                val pem = try {
+                    vault.decryptSecret(key.encryptedPrivatePem)
+                } catch (t: Throwable) {
+                    Log.w("ShellZero", "Key decryption failed", t)
+                    val msgRes = if (vault.isKeyPermanentlyInvalidated(t)) {
+                        R.string.biometric_key_invalidated
+                    } else {
+                        R.string.key_decrypt_failed
+                    }
+                    Toast.makeText(this, getString(msgRes), Toast.LENGTH_LONG).show()
+                    return
+                }
+                afterDecrypt(pem)
+            }
+        }
+
+        resolveStoredKey(profile.keyId, keyPassphrase, profile.label) { targetPem, targetPass ->
+            if (profile.proxyJump.isNotBlank() &&
+                profile.jumpKeyId.isNotEmpty() &&
+                profile.jumpKeyId != profile.keyId
+            ) {
+                resolveStoredKey(profile.jumpKeyId, jumpKeyPassphrase, profile.proxyJump) { jumpPem, jumpPass ->
+                    launchWithKeys(targetPem, targetPass, jumpPem, jumpPass)
+                }
+            } else {
+                launchWithKeys(targetPem, targetPass, "", "")
+            }
         }
     }
 
@@ -722,7 +891,12 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             vault.createDecryptCipher(key.encryptedPrivatePem, requireBiometric = key.bioProtected)
         } catch (t: Throwable) {
             Log.w("ShellZero", "Biometric cipher unavailable", t)
-            Toast.makeText(this, getString(R.string.key_decrypt_failed), Toast.LENGTH_LONG).show()
+            val msgRes = if (vault.isKeyPermanentlyInvalidated(t)) {
+                R.string.biometric_key_invalidated
+            } else {
+                R.string.key_decrypt_failed
+            }
+            Toast.makeText(this, getString(msgRes), Toast.LENGTH_LONG).show()
             return
         }
 
@@ -760,6 +934,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         fingerprint: String,
         publicKey: String,
         privatePem: String,
+        encrypted: Boolean = false,
         onSaved: () -> Unit,
     ) {
         val storeWith: (String, Boolean) -> Unit = { encryptedBlob, bioProtected ->
@@ -773,6 +948,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     publicKey = publicKey,
                     encryptedPrivatePem = encryptedBlob,
                     bioProtected = bioProtected,
+                    encrypted = encrypted,
                 )
             )
             vault.saveKeys(list)
@@ -903,11 +1079,33 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private fun reconnectTab(tab: TerminalTab) {
         when (tab.kind) {
             "ssh" -> {
-                val prof = tab.sshProfile
-                if (prof != null && prof.keyId.isNotEmpty()) {
-                    openSshTab(prof, "")
+                val cached = tab.sshProfile
+                val prof = if (cached != null) {
+                    vault.loadHosts().firstOrNull { it.id == cached.id } ?: cached
                 } else {
-                    // Never retain plaintext passwords in RAM across sessions; prompt cleanly.
+                    null
+                }
+                if (prof != null) {
+                    tab.sshProfile = prof
+                    val needsTargetPw = prof.keyId.isEmpty()
+                    val needsJumpPw = prof.proxyJump.isNotBlank() &&
+                        (prof.jumpAuthPassword || (prof.jumpKeyId.isEmpty() && prof.keyId.isEmpty()))
+                    if (!needsTargetPw && !needsJumpPw) {
+                        openSshTab(prof, "", reuseSessionId = tab.id)
+                    } else {
+                        // Never retain plaintext passwords in RAM across sessions; prompt directly for this server.
+                        Dialogs.showPasswordPrompt(
+                            ctx = this,
+                            theme = theme,
+                            accentHex = settings.accentHex,
+                            target = "${prof.user}@${prof.host}",
+                            showTargetPassword = needsTargetPw,
+                            showJumpPassword = needsJumpPw,
+                        ) { pw, jumpPw ->
+                            openSshTab(prof, pw, jumpPassword = jumpPw, reuseSessionId = tab.id)
+                        }
+                    }
+                } else {
                     openSshDialog()
                 }
             }
@@ -924,13 +1122,40 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         }
     }
 
+    private fun saveDraftFromInput(tab: TerminalTab?) {
+        if (tab == null || !::composeInput.isInitialized) return
+        val text = composeInput.text?.toString().orEmpty()
+        tab.composeDraft = text
+        tab.composeSelStart = composeInput.selectionStart.coerceIn(0, text.length)
+        tab.composeSelEnd = composeInput.selectionEnd.coerceIn(0, text.length)
+    }
+
+    private fun restoreDraftIntoInput(tab: TerminalTab) {
+        if (!::composeInput.isInitialized) return
+        if (composeInput.text?.toString() != tab.composeDraft) {
+            composeInput.setText(tab.composeDraft)
+        }
+        val s = tab.composeSelStart.coerceIn(0, tab.composeDraft.length)
+        val e = tab.composeSelEnd.coerceIn(0, tab.composeDraft.length)
+        composeInput.setSelection(s, e)
+    }
+
     private fun selectTab(id: String) {
+        if (activeTabId != id) {
+            saveDraftFromInput(activeTab())
+        }
         activeTabId = id
         val t = activeTab()
         if (t != null) {
             quickKeysBar.setRawModeState(t.rawMode)
             terminalView.restartInputForModeChange()
-            t.lastFrame?.let { terminalView.updateFrame(it) }
+            restoreDraftIntoInput(t)
+            val frame = t.lastFrame
+            if (frame != null) {
+                terminalView.updateFrame(frame)
+            } else {
+                terminalView.clearFrame()
+            }
         }
         rebuildTabsUi()
     }
@@ -957,7 +1182,9 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             theme = theme,
             accentHex = settings.accentHex,
             vault = vault,
-            onConnectProfile = { profile, pw -> openSshTab(profile, pw) },
+            onConnectProfile = { profile, pw, jumpPw ->
+                openSshTab(profile, pw, jumpPassword = jumpPw)
+            },
             onManageKeys = { openKeysDialog() }
         )
     }
@@ -973,18 +1200,28 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 pendingKeygenNames[reqId] = name
                 service?.engine?.generateEd25519Key(reqId, "$name@shellzero")
             },
-            onImportPem = { name, pem ->
-                encryptAndSaveKey(
-                    name = name,
-                    keyType = "PEM",
-                    fingerprint = "Imported private key",
-                    publicKey = "",
-                    privatePem = pem,
-                ) {
-                    Toast.makeText(this, getString(R.string.key_saved_toast, name), Toast.LENGTH_SHORT).show()
-                    openKeysDialog()
+            onImportPem = { name, pem, passphrase ->
+                val reqId = UUID.randomUUID().toString()
+                pendingKeyInspects[reqId] = PendingKeyImport(name = name, pem = pem)
+                service?.engine?.inspectPrivateKey(reqId, pem, passphrase)
+            },
+            onPickPemFile = { onLoaded ->
+                pendingPemFileCallback = onLoaded
+                pemFilePicker.launch(arrayOf("*/*"))
+            },
+            onKeyDeleted = { deletedKeyId ->
+                for (t in tabs) {
+                    val p = t.sshProfile ?: continue
+                    if (p.keyId == deletedKeyId || p.jumpKeyId == deletedKeyId) {
+                        val cleaned = p.copy(
+                            keyId = if (p.keyId == deletedKeyId) "" else p.keyId,
+                            jumpKeyId = if (p.jumpKeyId == deletedKeyId) "" else p.jumpKeyId,
+                        )
+                        t.sshProfile = cleaned
+                        service?.registerSshProfile(t.id, cleaned)
+                    }
                 }
-            }
+            },
         )
     }
 
@@ -1019,12 +1256,25 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     Toast.makeText(this, getString(R.string.biometric_enroll_required), Toast.LENGTH_LONG).show()
                     onResult(false)
                 } else {
-                    migrateUnprotectedKeysToBiometric(onResult)
+                    Dialogs.showConfirmDialog(
+                        ctx = this,
+                        theme = theme,
+                        accentHex = settings.accentHex,
+                        title = getString(R.string.biometric_warn_title),
+                        message = getString(R.string.biometric_warn_msg),
+                        confirmLabel = getString(R.string.enable),
+                        onCancel = { onResult(false) },
+                    ) {
+                        migrateUnprotectedKeysToBiometric(onResult)
+                    }
                 }
             },
             onExportLog = {
                 activeTabId?.let { service?.engine?.exportLog(it) }
-            }
+            },
+            onOpenPrivacyPolicy = {
+                openUrlSafely(PRIVACY_POLICY_URL)
+            },
         )
     }
 
@@ -1085,17 +1335,26 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             .replace("\r\n", "\n")
             .replace("\r", "\n")
         val bp = tab.lastFrame?.modes?.bracketedPaste == true
+        val targetTabId = tab.id
         val dispatchDraft: (String) -> Unit = { payload ->
             val currentEngine = service?.engine
             if (!tab.connected || currentEngine == null) {
                 Toast.makeText(this, getString(R.string.session_disconnected_draft), Toast.LENGTH_SHORT).show()
             } else {
                 composeSending = true
-                currentEngine.sendInputText(tab.id, payload) { ok ->
+                currentEngine.sendInputTextAcked(targetTabId, payload) { ok, _ ->
                     composeSending = false
                     if (ok) {
-                        if (composeInput.text?.toString() == raw) {
+                        if (tab.composeDraft == raw) {
+                            tab.composeDraft = ""
+                            tab.composeSelStart = 0
+                            tab.composeSelEnd = 0
+                        }
+                        if (activeTabId == targetTabId && composeInput.text?.toString() == raw) {
                             composeInput.setText("")
+                            tab.composeDraft = ""
+                            tab.composeSelStart = 0
+                            tab.composeSelEnd = 0
                         }
                     } else {
                         Toast.makeText(this, getString(R.string.send_failed_draft), Toast.LENGTH_SHORT).show()
@@ -1132,9 +1391,18 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         dispatchDraft(payload)
     }
 
+    private fun openUrlSafely(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, getString(R.string.no_browser_toast), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun showTerminalContextMenu(rowText: String, detectedUrl: String?) {
         val items = mutableListOf(
             Dialogs.ActionSheetItem("paste", getString(R.string.context_paste_clipboard)),
+            Dialogs.ActionSheetItem("select_copy", getString(R.string.context_select_copy)),
             Dialogs.ActionSheetItem("copy_line", getString(R.string.context_copy_line), rowText.trim().take(64).ifEmpty { null }),
             Dialogs.ActionSheetItem("export_log", getString(R.string.export_log)),
         )
@@ -1148,10 +1416,14 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             items = items,
         ) { id ->
             when (id) {
-                "open_url" -> if (detectedUrl != null) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(detectedUrl)))
-                }
+                "open_url" -> if (detectedUrl != null) openUrlSafely(detectedUrl)
                 "paste" -> pasteFromClipboard()
+                "select_copy" -> {
+                    val screenText = terminalView.visibleScreenText()
+                    if (screenText.isNotEmpty()) {
+                        Dialogs.showCopyTextDialog(this, theme, settings.accentHex, screenText)
+                    }
+                }
                 "copy_line" -> {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("ShellZero", rowText))
@@ -1167,17 +1439,31 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         val txt = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
         if (txt.isEmpty()) return
         val tab = activeTab() ?: return
+        val normalized = txt.replace("\r\n", "\n").replace("\r", "\n")
         val bp = tab.lastFrame?.modes?.bracketedPaste == true
-        val payload = if (bp) {
-            var safe = txt
+        if (bp) {
+            var safe = normalized
             while (safe.contains("\u001b[201~")) {
                 safe = safe.replace("\u001b[201~", "")
             }
-            "\u001b[200~$safe\u001b[201~"
-        } else {
-            txt
+            service?.engine?.sendInputText(tab.id, "\u001b[200~$safe\u001b[201~")
+            return
         }
-        service?.engine?.sendInputText(tab.id, payload)
+        if (normalized.contains('\n')) {
+            Dialogs.showConfirmDialog(
+                ctx = this,
+                theme = theme,
+                accentHex = settings.accentHex,
+                title = getString(R.string.paste_multiline_title),
+                message = getString(R.string.paste_multiline_msg),
+                confirmLabel = getString(R.string.paste_lines),
+                neutralLabel = getString(R.string.paste_join_single),
+                onNeutral = { service?.engine?.sendInputText(tab.id, normalized.replace('\n', ' ')) },
+                onConfirm = { service?.engine?.sendInputText(tab.id, normalized.replace("\n", "\r")) },
+            )
+            return
+        }
+        service?.engine?.sendInputText(tab.id, normalized)
     }
 
     private fun applyThemeEverywhere() {
@@ -1250,6 +1536,12 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         quickKeysBar.applyTheme(theme, settings.accentHex)
         rebuildTabsUi()
 
+        if (settings.privacyScreen) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
         @Suppress("DEPRECATION")
         window.statusBarColor = theme.bar
         @Suppress("DEPRECATION")
@@ -1280,7 +1572,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 val f = event.frame
                 val t = tabs.firstOrNull { it.id == f.sessionId } ?: return
                 t.lastFrame = f
-                if (f.title.isNotBlank() && t.label != f.title) {
+                // Never allow untrusted remote OSC window titles to spoof verified SSH host labels.
+                if (t.kind != "ssh" && f.title.isNotBlank() && t.label != f.title) {
                     t.label = f.title
                     rebuildTabsUi()
                 }
@@ -1288,15 +1581,17 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     terminalView.updateFrame(f)
                 }
             }
+            is CoreEvent.InputAck -> Unit
             is CoreEvent.Closed -> {
                 pendingAuthAttempts.remove(event.sessionId)
                 val t = tabs.firstOrNull { it.id == event.sessionId } ?: return
                 t.connected = false
                 rebuildTabsUi()
-                Toast.makeText(this, "Session ended (${event.reason}). Press Enter to reconnect.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.ssh_reconnect_prompt, event.reason), Toast.LENGTH_SHORT).show()
             }
             is CoreEvent.CoreDied -> {
                 pendingAuthAttempts.clear()
+                pendingKeyInspects.clear()
                 for (t in tabs) {
                     t.connected = false
                 }
@@ -1304,22 +1599,55 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 Toast.makeText(this, getString(R.string.core_restarted_toast), Toast.LENGTH_LONG).show()
             }
             is CoreEvent.Error -> {
-                if (event.sessionId.isNotEmpty()) {
+                if (event.sessionId.isNotEmpty() && pendingKeyInspects.remove(event.sessionId) != null) {
+                    Toast.makeText(this, getString(R.string.key_invalid_pem_detail), Toast.LENGTH_LONG).show()
+                    return
+                }
+                val failedAttempt = if (event.sessionId.isNotEmpty()) {
                     pendingAuthAttempts.remove(event.sessionId)
+                } else {
+                    null
+                }
+                if (failedAttempt != null) {
+                    val lower = event.message.lowercase(Locale.ROOT)
+                    if (lower.contains("passphrase") || lower.contains("encrypted")) {
+                        val isJumpErr = lower.contains("proxy jump")
+                        val failedKeyId = if (isJumpErr) {
+                            failedAttempt.profile.jumpKeyId.ifEmpty { failedAttempt.profile.keyId }
+                        } else {
+                            failedAttempt.profile.keyId
+                        }
+                        val hadPass = if (isJumpErr) {
+                            failedAttempt.jumpKeyPassphrase.isNotEmpty()
+                        } else {
+                            failedAttempt.keyPassphrase.isNotEmpty()
+                        }
+                        if (!hadPass && failedKeyId.isNotEmpty()) {
+                            val keys = vault.loadKeys()
+                            val idx = keys.indexOfFirst { it.id == failedKeyId }
+                            if (idx >= 0 && !keys[idx].encrypted) {
+                                val updated = keys.toMutableList()
+                                updated[idx] = keys[idx].copy(encrypted = true)
+                                vault.saveKeys(updated)
+                            }
+                        }
+                    }
+                }
+                if (event.sessionId.isNotEmpty()) {
                     val t = tabs.firstOrNull { it.id == event.sessionId }
                     if (t != null) {
                         t.connected = false
                         rebuildTabsUi()
                     }
                 }
-                Toast.makeText(this, event.message, Toast.LENGTH_LONG).show()
+                Toast.makeText(this, formatCoreError(event.message), Toast.LENGTH_LONG).show()
             }
             is CoreEvent.HostKeyRequired -> {
                 val prompt = event.prompt
                 val attempt = pendingAuthAttempts[prompt.sessionId] ?: return
-                if (System.currentTimeMillis() - attempt.createdAtMs > 60_000L) {
+                if (System.currentTimeMillis() - attempt.createdAtMs > AUTH_ATTEMPT_TTL_MS) {
                     pendingAuthAttempts.remove(prompt.sessionId)
-                    Toast.makeText(this, "Connection attempt expired; please reconnect.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.ssh_attempt_expired), Toast.LENGTH_SHORT).show()
                     return
                 }
                 val existingTab = tabs.firstOrNull { it.id == prompt.sessionId }
@@ -1334,13 +1662,16 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     prompt = prompt,
                     onTrust = { replaceExisting ->
                         val fresh = pendingAuthAttempts.remove(prompt.sessionId) ?: return@showHostKeyVerificationDialog
-                        if (System.currentTimeMillis() - fresh.createdAtMs > 60_000L) {
-                            Toast.makeText(this, "Connection attempt expired; please reconnect.", Toast.LENGTH_SHORT).show()
+                        if (System.currentTimeMillis() - fresh.createdAtMs > AUTH_ATTEMPT_TTL_MS) {
+                            Toast.makeText(this, getString(R.string.ssh_attempt_expired), Toast.LENGTH_SHORT).show()
                             return@showHostKeyVerificationDialog
                         }
                         openSshTab(
                             profile = fresh.profile,
                             password = fresh.password,
+                            keyPassphrase = fresh.keyPassphrase,
+                            jumpPassword = fresh.jumpPassword,
+                            jumpKeyPassphrase = fresh.jumpKeyPassphrase,
                             trustHost = prompt.host,
                             trustFingerprint = prompt.fingerprint,
                             replaceHostKey = replaceExisting,
@@ -1357,6 +1688,31 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     }
                 )
             }
+            is CoreEvent.AuthPrompt -> {
+                val prompt = event.prompt
+                Dialogs.showSshChallengeDialog(
+                    ctx = this,
+                    theme = theme,
+                    accentHex = settings.accentHex,
+                    prompt = prompt,
+                    onSubmit = { answers ->
+                        service?.engine?.sendAuthResponse(
+                            sessionId = prompt.sessionId,
+                            challengeId = prompt.challengeId,
+                            answers = answers,
+                            cancelled = false,
+                        )
+                    },
+                    onCancel = {
+                        service?.engine?.sendAuthResponse(
+                            sessionId = prompt.sessionId,
+                            challengeId = prompt.challengeId,
+                            answers = emptyList(),
+                            cancelled = true,
+                        )
+                    },
+                )
+            }
             is CoreEvent.KeyGenerated -> {
                 val k = event.key
                 val name = pendingKeygenNames.remove(k.requestId) ?: "shellzero-ed25519"
@@ -1366,10 +1722,26 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     fingerprint = k.fingerprint,
                     publicKey = k.publicKey,
                     privatePem = k.privatePem,
+                    encrypted = false,
                 ) {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("SSH Public Key", k.publicKey))
                     Toast.makeText(this, getString(R.string.key_generated_toast, name, k.keyType), Toast.LENGTH_LONG).show()
+                    openKeysDialog()
+                }
+            }
+            is CoreEvent.KeyInspected -> {
+                val k = event.key
+                val pending = pendingKeyInspects.remove(k.requestId) ?: return
+                encryptAndSaveKey(
+                    name = pending.name,
+                    keyType = k.keyType.ifBlank { "PEM" },
+                    fingerprint = k.fingerprint.ifBlank { getString(R.string.key_encrypted_badge) },
+                    publicKey = k.publicKey,
+                    privatePem = pending.pem,
+                    encrypted = k.encrypted,
+                ) {
+                    Toast.makeText(this, getString(R.string.key_saved_toast, pending.name), Toast.LENGTH_SHORT).show()
                     openKeysDialog()
                 }
             }
@@ -1378,7 +1750,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 if (settings.allowOsc52Clipboard && event.sessionId == activeTabId && hasWindowFocus()) {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("ShellZero OSC 52", event.text))
-                    Toast.makeText(this, "Copied from remote terminal (OSC 52)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, getString(R.string.osc52_copied), Toast.LENGTH_SHORT).show()
                 }
             }
             is CoreEvent.SearchResult -> {
@@ -1391,29 +1763,50 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 }
             }
             is CoreEvent.LogExported -> {
-                if (event.exportPath.isNotEmpty()) {
-                    val file = File(event.exportPath)
-                    if (!file.exists()) {
-                        Toast.makeText(this, "Export file not found", Toast.LENGTH_SHORT).show()
-                        return
+                try {
+                    if (event.exportPath.isNotEmpty()) {
+                        val file = File(event.exportPath)
+                        if (!file.exists()) {
+                            Toast.makeText(this, getString(R.string.export_missing), Toast.LENGTH_SHORT).show()
+                            return
+                        }
+                        val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "ShellZero Session Log")
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(share, getString(R.string.export_log)))
+                    } else {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "ShellZero Session Log")
+                            putExtra(Intent.EXTRA_TEXT, event.text)
+                        }
+                        startActivity(Intent.createChooser(share, getString(R.string.export_log)))
                     }
-                    val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "ShellZero Session Log")
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    startActivity(Intent.createChooser(share, getString(R.string.export_log)))
-                } else {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "ShellZero Session Log")
-                        putExtra(Intent.EXTRA_TEXT, event.text)
-                    }
-                    startActivity(Intent.createChooser(share, getString(R.string.export_log)))
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(this, getString(R.string.no_share_app_toast), Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    private fun formatCoreError(raw: String): String {
+        val lower = raw.lowercase(Locale.ROOT)
+        return when {
+            lower.contains("revoked") -> getString(R.string.err_ssh_revoked)
+            lower.contains("authentication cancelled") -> getString(R.string.err_ssh_cancelled)
+            lower.contains("passphrase") || lower.contains("encrypted") -> getString(R.string.err_ssh_passphrase)
+            lower.contains("unable to authenticate") || lower.contains("handshake failed: ssh:") ->
+                getString(R.string.err_ssh_auth_failed)
+            lower.contains("proxyjump requires") -> getString(R.string.err_ssh_proxyjump_creds)
+            lower.contains("connection refused") -> getString(R.string.err_ssh_refused)
+            lower.contains("dns lookup failed") || lower.contains("no such host") -> getString(R.string.err_ssh_dns)
+            lower.contains("i/o timeout") || lower.contains("deadline exceeded") || lower.contains("timed out") ->
+                getString(R.string.err_ssh_timeout)
+            else -> raw
         }
     }
 
@@ -1432,5 +1825,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         private const val STATE_COMPOSE_DRAFT = "compose_draft"
         private const val STATE_COMPOSE_SEL_START = "compose_sel_start"
         private const val STATE_COMPOSE_SEL_END = "compose_sel_end"
+        private const val AUTH_ATTEMPT_TTL_MS = 300_000L
+        private const val MAX_KEY_FILE_BYTES = 64 * 1024
+        private const val PRIVACY_POLICY_URL = "https://keyrook.com/shellzero/privacy/"
     }
 }

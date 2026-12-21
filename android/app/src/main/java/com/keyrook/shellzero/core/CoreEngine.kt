@@ -1,9 +1,11 @@
 package com.keyrook.shellzero.core
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -16,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -36,10 +39,31 @@ class CoreEngine(private val context: Context) {
         val outStream: BufferedOutputStream,
     )
 
+    private data class PendingAck(
+        val sessionId: String,
+        val onResult: (Boolean, String) -> Unit,
+    )
+
+    private val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     private val mainHandler = Handler(Looper.getMainLooper())
     private val genCounter = AtomicLong(0L)
+    private val inputSeqCounter = AtomicLong(0L)
     private val pendingInputCount = AtomicInteger(0)
     private val sessionAttemptGen = ConcurrentHashMap<String, Long>()
+    private val latestFrames = ConcurrentHashMap<String, TerminalFrame>()
+    private val frameDrainScheduled = AtomicBoolean(false)
+    private val pendingInputAcks = ConcurrentHashMap<Long, PendingAck>()
+    private val frameDrainRunnable = Runnable {
+        frameDrainScheduled.set(false)
+        val keys = latestFrames.keys.toList()
+        for (k in keys) {
+            val f = latestFrames.remove(k) ?: continue
+            val ev = CoreEvent.Frame(f)
+            for (l in listeners) {
+                l.onCoreEvent(ev)
+            }
+        }
+    }
     private val writeExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "shellzero-core-writer").apply { isDaemon = true }
     }
@@ -129,7 +153,14 @@ class CoreEngine(private val context: Context) {
                 val payload = ByteArray(len)
                 readFully(input, payload, len)
                 val text = String(payload, Charsets.UTF_8)
-                val event = Protocol.parseEvent(text)
+                val event = try {
+                    Protocol.parseEvent(text)
+                } catch (t: Throwable) {
+                    if (isDebuggable) {
+                        Log.w(TAG, "Ignoring malformed core event: ${t.message}")
+                    }
+                    null
+                }
                 if (event != null) {
                     dispatch(event)
                 }
@@ -159,6 +190,8 @@ class CoreEngine(private val context: Context) {
             }
         }
         destroyProcessAsync(handle)
+        latestFrames.clear()
+        failAllPendingAcks(reason)
         if (matched && !stopped) {
             dispatch(CoreEvent.CoreDied(reason))
         }
@@ -167,7 +200,9 @@ class CoreEngine(private val context: Context) {
     private fun stderrLoop(p: Process) {
         try {
             p.errorStream.bufferedReader().forEachLine { line ->
-                Log.d(TAG, "core stderr: $line")
+                if (isDebuggable) {
+                    Log.d(TAG, "core stderr: $line")
+                }
             }
         } catch (_: Throwable) {
         }
@@ -183,9 +218,56 @@ class CoreEngine(private val context: Context) {
     }
 
     private fun dispatch(event: CoreEvent) {
+        when (event) {
+            is CoreEvent.Frame -> {
+                // Coalesce high-frequency frames per session so multi-tab output bursts
+                // never flood the Android main-thread looper or cause UI jank/ANRs.
+                latestFrames[event.frame.sessionId] = event.frame
+                if (frameDrainScheduled.compareAndSet(false, true)) {
+                    mainHandler.post(frameDrainRunnable)
+                }
+                return
+            }
+            is CoreEvent.InputAck -> {
+                resolvePendingAck(event.seq, event.ok, event.message)
+            }
+            is CoreEvent.Closed -> {
+                // Keep any final pre-EOF frame queued in latestFrames so the user sees the
+                // shell's exit output before Closed renders; fail any pending input acks.
+                failPendingAcksForSession(event.sessionId, event.reason)
+            }
+            else -> Unit
+        }
         mainHandler.post {
             for (l in listeners) {
                 l.onCoreEvent(event)
+            }
+        }
+    }
+
+    private fun resolvePendingAck(seq: Long, ok: Boolean, message: String) {
+        val pending = pendingInputAcks.remove(seq) ?: return
+        mainHandler.post { pending.onResult(ok, message) }
+    }
+
+    private fun failPendingAcksForSession(sessionId: String, reason: String) {
+        val iter = pendingInputAcks.entries.iterator()
+        while (iter.hasNext()) {
+            val entry = iter.next()
+            if (entry.value.sessionId == sessionId) {
+                val cb = entry.value.onResult
+                if (pendingInputAcks.remove(entry.key, entry.value)) {
+                    mainHandler.post { cb(false, reason) }
+                }
+            }
+        }
+    }
+
+    private fun failAllPendingAcks(reason: String) {
+        val keys = pendingInputAcks.keys.toList()
+        for (k in keys) {
+            pendingInputAcks.remove(k)?.let { p ->
+                mainHandler.post { p.onResult(false, reason) }
             }
         }
     }
@@ -290,6 +372,7 @@ class CoreEngine(private val context: Context) {
         proxyJump: String = "",
         jumpPassword: String = "",
         jumpPrivateKeyPem: String = "",
+        jumpKeyPassphrase: String = "",
         trustHost: String = "",
         trustFingerprint: String = "",
         replaceHostKey: Boolean = false,
@@ -301,7 +384,7 @@ class CoreEngine(private val context: Context) {
         sessionAttemptGen[sessionId] = attemptGen
         dnsExecutor.execute {
             if (sessionAttemptGen[sessionId] != attemptGen) return@execute
-            val trimmedHost = host.trim()
+            val trimmedHost = host.trim().removePrefix("[").removeSuffix("]")
             val trimmedJump = proxyJump.trim()
             var dialHost = ""
             var jumpDialHost = ""
@@ -338,6 +421,7 @@ class CoreEngine(private val context: Context) {
                 .put("jump_dial_host", jumpDialHost)
                 .put("jump_password", jumpPassword)
                 .put("jump_private_key_pem", jumpPrivateKeyPem)
+                .put("jump_key_passphrase", jumpKeyPassphrase)
                 .put("trust_host", trustHost)
                 .put("trust_fingerprint", trustFingerprint)
                 .put("replace_host_key", replaceHostKey)
@@ -447,6 +531,104 @@ class CoreEngine(private val context: Context) {
         )
     }
 
+    /**
+     * Sends text sequentially one chunk at a time, waiting for real Go transport-level
+     * `input_ack` on each chunk before sending the next. Never fabricates a premature
+     * timeout while the transport is still alive (which could cause duplicate command
+     * execution on slow mobile networks); instead, any disconnect / keepalive teardown /
+     * pipe failure immediately resolves the pending ack with `ok = false`.
+     */
+    fun sendInputTextAcked(
+        sessionId: String,
+        text: String,
+        onResult: (ok: Boolean, errorMessage: String) -> Unit,
+    ) {
+        if (text.isEmpty()) {
+            mainHandler.post { onResult(true, "") }
+            return
+        }
+        val chunks = mutableListOf<String>()
+        var off = 0
+        val n = text.length
+        while (off < n) {
+            var end = minOf(off + INPUT_CHUNK_CHARS, n)
+            if (end < n && Character.isHighSurrogate(text[end - 1])) {
+                end--
+            }
+            if (end <= off) {
+                end = minOf(off + 2, n)
+            }
+            chunks.add(text.substring(off, end))
+            off = end
+        }
+
+        val settled = AtomicBoolean(false)
+        fun finish(ok: Boolean, msg: String) {
+            if (settled.compareAndSet(false, true)) {
+                onResult(ok, msg)
+            }
+        }
+
+        fun sendChunkAt(index: Int) {
+            if (settled.get()) return
+            if (index >= chunks.size) {
+                finish(true, "")
+                return
+            }
+            val seq = inputSeqCounter.incrementAndGet()
+            pendingInputAcks[seq] = PendingAck(sessionId) { ok, msg ->
+                if (!ok) {
+                    finish(false, msg)
+                } else {
+                    sendChunkAt(index + 1)
+                }
+            }
+            send(
+                JSONObject()
+                    .put("type", "input")
+                    .put("id", sessionId)
+                    .put("text", chunks[index])
+                    .put("seq", seq),
+                isInput = true,
+                onComplete = { pipeOk ->
+                    if (!pipeOk) {
+                        resolvePendingAck(seq, false, "pipe write failed")
+                    }
+                },
+            )
+        }
+
+        sendChunkAt(0)
+    }
+
+    fun inspectPrivateKey(requestId: String, privateKeyPem: String, passphrase: String = "") {
+        send(
+            JSONObject()
+                .put("type", "inspect_key")
+                .put("id", requestId)
+                .put("private_key_pem", privateKeyPem)
+                .put("key_passphrase", passphrase)
+        )
+    }
+
+    fun sendAuthResponse(
+        sessionId: String,
+        challengeId: String,
+        answers: List<String>,
+        cancelled: Boolean = false,
+    ) {
+        val arr = JSONArray()
+        for (a in answers) arr.put(a)
+        send(
+            JSONObject()
+                .put("type", "auth_response")
+                .put("id", sessionId)
+                .put("challenge_id", challengeId)
+                .put("answers", arr)
+                .put("cancelled", cancelled)
+        )
+    }
+
     fun generateEd25519Key(requestId: String, comment: String = "shellzero@android") {
         send(
             JSONObject()
@@ -457,8 +639,10 @@ class CoreEngine(private val context: Context) {
     }
 
     fun closeSession(sessionId: String) {
-        // Invalidate any pending DNS lookup for this session before sending close.
+        // Invalidate any pending DNS lookup and acks for this session before sending close.
         sessionAttemptGen[sessionId] = genCounter.incrementAndGet()
+        latestFrames.remove(sessionId)
+        failPendingAcksForSession(sessionId, "session closed")
         send(JSONObject().put("type", "close").put("id", sessionId))
     }
 
@@ -469,6 +653,8 @@ class CoreEngine(private val context: Context) {
             toClose = activeHandle
             activeHandle = null
         }
+        latestFrames.clear()
+        failAllPendingAcks("core stopped")
         if (toClose != null) {
             destroyProcessAsync(toClose)
         }

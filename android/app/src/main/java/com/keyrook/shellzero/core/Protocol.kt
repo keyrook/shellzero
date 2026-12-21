@@ -85,14 +85,39 @@ data class GeneratedKeyResult(
     val keyType: String,
 )
 
+data class KeyInspectionResult(
+    val requestId: String,
+    val keyType: String,
+    val fingerprint: String,
+    val publicKey: String,
+    val encrypted: Boolean,
+)
+
+data class AuthQuestion(
+    val prompt: String,
+    val echo: Boolean,
+)
+
+data class AuthPromptData(
+    val sessionId: String,
+    val challengeId: String,
+    val host: String = "",
+    val name: String,
+    val instruction: String,
+    val questions: List<AuthQuestion>,
+)
+
 sealed class CoreEvent {
     data class HelloOk(val version: String, val vtVersion: String, val defaultShell: String) : CoreEvent()
     data class Opened(val sessionId: String, val kind: String, val label: String) : CoreEvent()
     data class Frame(val frame: TerminalFrame) : CoreEvent()
     data class Closed(val sessionId: String, val reason: String) : CoreEvent()
     data class Error(val sessionId: String, val message: String) : CoreEvent()
+    data class InputAck(val sessionId: String, val seq: Long, val ok: Boolean, val message: String = "") : CoreEvent()
     data class HostKeyRequired(val prompt: HostKeyPrompt) : CoreEvent()
+    data class AuthPrompt(val prompt: AuthPromptData) : CoreEvent()
     data class KeyGenerated(val key: GeneratedKeyResult) : CoreEvent()
+    data class KeyInspected(val key: KeyInspectionResult) : CoreEvent()
     data class Osc52Copy(val sessionId: String, val text: String) : CoreEvent()
     data class SearchResult(val sessionId: String, val total: Int, val selectedIndex: Int) : CoreEvent()
     data class LogExported(val sessionId: String, val text: String, val exportPath: String = "", val exportBytes: Int = 0) : CoreEvent()
@@ -124,6 +149,12 @@ object Protocol {
                 sessionId = obj.optString("id"),
                 message = obj.optString("message", "Unknown error"),
             )
+            "input_ack" -> CoreEvent.InputAck(
+                sessionId = obj.optString("id"),
+                seq = obj.optLong("seq", 0L),
+                ok = obj.optBoolean("ok", false),
+                message = obj.optString("message", ""),
+            )
             "hostkey_prompt" -> CoreEvent.HostKeyRequired(
                 HostKeyPrompt(
                     sessionId = obj.optString("id"),
@@ -134,6 +165,26 @@ object Protocol {
                     expectedKey = obj.optString("expected_key", ""),
                 )
             )
+            "auth_prompt" -> {
+                val qArr = obj.optJSONArray("questions") ?: JSONArray()
+                val qs = List(qArr.length()) { i ->
+                    val q = qArr.optJSONObject(i) ?: JSONObject()
+                    AuthQuestion(
+                        prompt = q.optString("prompt", ""),
+                        echo = q.optBoolean("echo", false),
+                    )
+                }
+                CoreEvent.AuthPrompt(
+                    AuthPromptData(
+                        sessionId = obj.optString("id"),
+                        challengeId = obj.optString("challenge_id"),
+                        host = obj.optString("host", ""),
+                        name = obj.optString("name", ""),
+                        instruction = obj.optString("instruction", ""),
+                        questions = qs,
+                    )
+                )
+            }
             "keygen_ok" -> CoreEvent.KeyGenerated(
                 GeneratedKeyResult(
                     requestId = obj.optString("id"),
@@ -141,6 +192,15 @@ object Protocol {
                     publicKey = obj.optString("public_key"),
                     fingerprint = obj.optString("fingerprint"),
                     keyType = obj.optString("key_type"),
+                )
+            )
+            "key_inspected" -> CoreEvent.KeyInspected(
+                KeyInspectionResult(
+                    requestId = obj.optString("id"),
+                    keyType = obj.optString("key_type"),
+                    fingerprint = obj.optString("fingerprint"),
+                    publicKey = obj.optString("public_key"),
+                    encrypted = obj.optBoolean("encrypted", false),
                 )
             )
             "osc52" -> CoreEvent.Osc52Copy(

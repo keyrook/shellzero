@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="shellzero_vault_v1.xml" />
+    <exclude domain="file" path="home/.ssh" />
+    <exclude domain="file" path="home/.ssh/known_hosts" />
+</full-backup-content>
