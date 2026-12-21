@@ -68,5 +68,29 @@ Use this exact explanation in Play Console → **App content → Foreground serv
 - **Website:** `https://keyrook.com/shellzero/`
 - **App icon (512×512 PNG):** `store-assets/play/icon-512.png`
 - **Feature graphic (1024×500 PNG):** `store-assets/play/feature-graphic-1024x500.png`
-- **Phone screenshots:** `store-assets/play/screenshots/` (`01-terminal.png` .. `04-ssh-hosts.png`)
+- **Phone screenshots:** `store-assets/play/screenshots/` (`01-terminal.png`, `02-ssh-hosts.png`, `03-themes-settings.png`, `04-fast-launch.png`)
 - **Localized listings (13 global Tier-1 languages):** `store-assets/play/listings/` (`en-US`, `ar`, `de-DE`, `es-ES`, `fr-FR`, `hi-IN`, `ja-JP`, `ko-KR`, `pt-BR`, `ru-RU`, `vi`, `zh-CN`, `zh-TW`)
+
+## Automating Store Listing & Releases via Google Play API (`scripts/publish-play-api.mjs`)
+
+Google Play's `androidpublisher/v3` API cannot create a brand-new app from scratch (`HTTP 404 Package not found`). Complete the one-time **Create app** step + initial `.aab` upload in Play Console first (and verify `play-publish@keyrook-publish.iam.gserviceaccount.com` has access to `com.keyrook.shellzero` under **Users and permissions**).
+
+Once registered, run `scripts/publish-play-api.mjs` (reads `keyrook-play` directly from macOS Login Keychain, dry-run by default):
+
+```bash
+# 1. Verify API access and read current tracks/listings
+node scripts/publish-play-api.mjs --check
+
+# 2. Validate syncing all 13 listings, contact info, icon, feature graphic, and 4 screenshots
+node scripts/publish-play-api.mjs --sync-listing
+
+# 3. Commit listings + graphics
+node scripts/publish-play-api.mjs --sync-listing --commit
+
+# 4. Upload a signed release AAB + R8 mapping.txt (pass --commit to apply)
+node scripts/publish-play-api.mjs \
+  --upload-aab .tmp/play-release-0.1.0/bundle/release/app-release.aab \
+  --mapping .tmp/play-release-0.1.0/mapping/release/mapping.txt \
+  --sha256 <aab-sha256> \
+  --track production --status completed --commit
+```
