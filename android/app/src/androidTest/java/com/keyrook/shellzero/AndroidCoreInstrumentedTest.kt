@@ -412,11 +412,11 @@ class AndroidCoreInstrumentedTest {
 
             // 5. Verify Android system DNS bridge actually handled `dig +short localhost` via LocalServerSocket.
             val beforeDns = engine.ipcDnsQueriesForTest()
-            engine.sendInputText("loc-cli", "dig +short localhost && echo DIG_DONE\r")
+            engine.sendInputText("loc-cli", "dig +short localhost && echo DIG_EXIT_\$?\r")
             val digFrame = awaitEvent<CoreEvent.Frame>(queue, 15L) {
                 it is CoreEvent.Frame &&
                     it.frame.sessionId == "loc-cli" &&
-                    frameText(it.frame).contains("DIG_DONE")
+                    frameText(it.frame).contains("DIG_EXIT_0")
             }
             val digText = frameText(digFrame.frame)
             assertTrue("Expected 127.0.0.1 in dig output:\n$digText", digText.contains("127.0.0.1"))
