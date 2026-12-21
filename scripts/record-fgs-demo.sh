@@ -216,15 +216,16 @@ if [[ -z "${FGS_ACTIVE}" ]]; then
   exit 1
 fi
 
-# Phase 3: Live SSH2 session active -> hide keyboard -> run docker ps -> show FGS notification
+# Phase 3: Live SSH2 session active -> run docker ps -> hide keyboard for full OLED view -> show FGS notification
 T_PHASE3="$(now_ms)"
-sleep 0.7
-hide_keyboard
+sleep 0.6
 adb shell input text "docker"
 adb shell input keyevent 62
 adb shell input text "ps"
 adb shell input keyevent 66
-sleep 1.8
+sleep 0.6
+hide_keyboard
+sleep 1.4
 adb exec-out screencap -p > "${OUT_DIR}/05-ssh-connected.png"
 
 adb shell cmd statusbar expand-notifications
@@ -240,7 +241,7 @@ if [[ -z "${DISCONNECT_COORDS}" ]]; then
   DISCONNECT_COORDS="$(find_node_once "=Disconnect All" "Disconnect All" 2>/dev/null || echo "${COORD_DISCONNECT}")"
 fi
 echo "Resolved DISCONNECT_COORDS=${DISCONNECT_COORDS}"
-sleep 1.4
+sleep 1.5
 adb exec-out screencap -p > "${OUT_DIR}/06-fgs-notification.png"
 adb shell cmd statusbar collapse
 sleep 0.8
@@ -248,25 +249,26 @@ sleep 0.8
 # Phase 4: Switch to Home screen -> wait -> return to live SSH2 session & run uptime
 T_PHASE4="$(now_ms)"
 adb shell input keyevent 3
-sleep 2.2
+sleep 2.0
 adb exec-out screencap -p > "${OUT_DIR}/07-home-backgrounded.png"
 adb shell am start -W -n com.keyrook.shellzero/.MainActivity
-sleep 0.8
-hide_keyboard
+sleep 0.7
 adb shell input text "uptime"
 adb shell input keyevent 66
-sleep 1.9
+sleep 0.6
+hide_keyboard
+sleep 1.5
 adb exec-out screencap -p > "${OUT_DIR}/08-resumed-alive.png"
 
-# Phase 5: Pull down shade -> tap Disconnect All -> notification immediately vanishes
+# Phase 5: Pull down shade -> tap Disconnect All -> notification immediately vanishes -> show disconnected tab
 T_PHASE5="$(now_ms)"
 adb shell cmd statusbar expand-notifications
 sleep 1.0
 adb shell input tap ${DISCONNECT_COORDS}
-sleep 2.2
+sleep 2.4
 adb exec-out screencap -p > "${OUT_DIR}/09-after-disconnect.png"
 adb shell cmd statusbar collapse
-sleep 0.6
+sleep 1.6
 T_END="$(now_ms)"
 
 FGS_AFTER="$(adb shell dumpsys activity services com.keyrook.shellzero | grep -i 'isForeground=true' || true)"
@@ -274,6 +276,20 @@ if [[ -n "${FGS_AFTER}" ]]; then
   echo "ERROR: Service remained in foreground after Disconnect All!" >&2
   exit 1
 fi
+
+# Flush Android 15 software c2.android.avc.encoder pipeline (~20-30 buffered frames) so every frame
+# through Disconnect All + shade collapse + disconnected tab is guaranteed written before SIGINT.
+# render-fgs-studio.mjs trims cleanly at timestamps.json total_sec.
+echo "==> Flushing software MediaCodec encoder tail before stopping screenrecord"
+adb shell input keyevent 3
+sleep 0.5
+for _ in 1 2 3 4; do
+  adb shell input swipe 860 1200 220 1200 320
+  sleep 0.25
+  adb shell input swipe 220 1200 860 1200 320
+  sleep 0.25
+done
+sleep 0.6
 
 echo "==> Stopping screenrecord and saving timestamps.json"
 adb shell pkill -2 screenrecord || true
