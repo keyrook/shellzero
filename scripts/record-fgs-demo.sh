@@ -106,7 +106,7 @@ adb shell settings put global animator_duration_scale 0.5 || true
 
 echo "==> Starting screenrecord on Pixel 6 Android 15 (720x1600, 3 Mbps)"
 adb shell rm -f /sdcard/fgs-demo.mp4
-adb shell "screenrecord --size 720x1600 --bit-rate 3000000 --time-limit 58 /sdcard/fgs-demo.mp4" &
+adb shell "screenrecord --size 720x1600 --bit-rate 3000000 --time-limit 180 /sdcard/fgs-demo.mp4" &
 REC_PID=$!
 sleep 1.0
 
