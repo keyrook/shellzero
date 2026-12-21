@@ -233,15 +233,32 @@ adb shell input text "demo2026"
 sleep 0.5
 adb exec-out screencap -p > "${OUT_DIR}/03-ssh-sheet-filled.png"
 adb shell input tap ${COORD_CONNECT}
-sleep 1.5
+
+# Fast 50ms window-focus poll (zero uiautomator lag) until Android 15 permission dialog is live
+for _ in $(seq 1 40); do
+  if adb shell dumpsys window 2>/dev/null | grep -q 'GrantPermissionsActivity'; then
+    break
+  fi
+  sleep 0.1
+done
+sleep 0.8
 adb shell input tap ${COORD_ALLOW}
-sleep 1.5
+
+# Wait until permission dialog dismisses and reveals Verify SSH Host Key (TOFU)
+for _ in $(seq 1 30); do
+  if ! adb shell dumpsys window 2>/dev/null | grep -q 'GrantPermissionsActivity'; then
+    break
+  fi
+  sleep 0.1
+done
+sleep 0.9
 adb exec-out screencap -p > "${OUT_DIR}/04-tofu-verify.png"
 adb shell input tap ${COORD_TRUST}
 sleep 1.6
 
 # Phase 3: Live SSH2 session active -> hide keyboard -> run docker ps -> show FGS notification
 T_PHASE3="$(now_ms)"
+sleep 0.5
 hide_keyboard
 adb shell input text "docker"
 adb shell input keyevent 62
