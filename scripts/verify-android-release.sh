@@ -18,7 +18,8 @@ EXPECTED_SHA="$(tr -d '[:space:]' < "${PIN_FILE}" | tr '[:lower:]' '[:upper:]')"
 echo "==> Expected upload cert SHA-256: ${EXPECTED_SHA}"
 
 echo "==> 1. Verify AAB signing certificate matches pinned upload-certificate.sha256"
-jarsigner -verify "${AAB}" | grep -q "jar verified." || { echo "FAIL: jarsigner -verify failed on ${AAB}" >&2; exit 1; }
+JARSIGNER_OUT="$(jarsigner -verify "${AAB}")"
+grep -q "jar verified." <<< "${JARSIGNER_OUT}" || { echo "FAIL: jarsigner -verify failed on ${AAB}: ${JARSIGNER_OUT}" >&2; exit 1; }
 AAB_SHA="$(keytool -printcert -jarfile "${AAB}" | awk '/SHA256:/ {print $2; exit}' | tr '[:lower:]' '[:upper:]')"
 echo "    AAB cert SHA-256: ${AAB_SHA}"
 if [[ "${AAB_SHA}" != "${EXPECTED_SHA}" ]]; then
@@ -28,8 +29,8 @@ fi
 
 echo "==> 2. Verify APK signing certificate matches pinned upload-certificate.sha256"
 APK_CERT_OUT="$("${APKSIGNER}" verify --print-certs "${APK}")"
-APK_HEX="$(printf '%s\n' "${APK_CERT_OUT}" | awk '/certificate SHA-256 digest:/ {print $NF; exit}' | tr '[:lower:]' '[:upper:]')"
-APK_SHA="$(printf '%s' "${APK_HEX}" | sed 's/../&:/g; s/:$//')"
+APK_HEX="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' <<< "${APK_CERT_OUT}" | tr '[:lower:]' '[:upper:]')"
+APK_SHA="$(sed 's/../&:/g; s/:$//' <<< "${APK_HEX}")"
 echo "    APK cert SHA-256: ${APK_SHA}"
 if [[ "${APK_SHA}" != "${EXPECTED_SHA}" ]]; then
   echo "FAIL: APK signing cert (${APK_SHA}) != pinned (${EXPECTED_SHA})" >&2
@@ -38,10 +39,10 @@ fi
 
 echo "==> 3. Verify package metadata, API 36 targetSdk, non-debuggable, and exact allowed permissions"
 BADGING="$("${AAPT2}" dump badging "${APK}")"
-echo "${BADGING}" | grep -q "package: name='com.keyrook.shellzero'" || { echo "FAIL: Wrong package name" >&2; exit 1; }
-echo "${BADGING}" | grep -q "sdkVersion:'26'" || { echo "FAIL: Expected minSdk 26" >&2; exit 1; }
-echo "${BADGING}" | grep -q "targetSdkVersion:'36'" || { echo "FAIL: Expected targetSdk 36" >&2; exit 1; }
-if echo "${BADGING}" | grep -q "application-debuggable"; then
+grep -q "package: name='com.keyrook.shellzero'" <<< "${BADGING}" || { echo "FAIL: Wrong package name" >&2; exit 1; }
+grep -q "sdkVersion:'26'" <<< "${BADGING}" || { echo "FAIL: Expected minSdk 26" >&2; grep -E "sdkVersion|targetSdk" <<< "${BADGING}" >&2 || true; exit 1; }
+grep -q "targetSdkVersion:'36'" <<< "${BADGING}" || { echo "FAIL: Expected targetSdk 36" >&2; grep -E "sdkVersion|targetSdk" <<< "${BADGING}" >&2 || true; exit 1; }
+if grep -q "application-debuggable" <<< "${BADGING}"; then
   echo "FAIL: Release build MUST NOT be debuggable" >&2
   exit 1
 fi
@@ -70,13 +71,14 @@ while IFS= read -r perm; do
     exit 1
   fi
   echo "    Allowed permission: ${perm}"
-done < <(echo "${BADGING}" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p")
+done < <(sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" <<< "${BADGING}")
 
 echo "==> 4. Verify 13 complete locales are bundled in APK"
-LOCALES_LINE="$(echo "${BADGING}" | grep "^locales:" || true)"
+LOCALES_LINE="$(grep "^locales:" <<< "${BADGING}" || true)"
 echo "    ${LOCALES_LINE}"
 for loc in ar de es fr hi ja ko pt-BR ru vi zh-CN zh-TW; do
-  echo "${LOCALES_LINE}" | grep -q "'${loc}'" || { echo "FAIL: Missing locale ${loc} in release build" >&2; exit 1; }
+  alt="${loc//-/_}"
+  grep -qE "'(${loc}|${alt})'" <<< "${LOCALES_LINE}" || { echo "FAIL: Missing locale ${loc} in release build" >&2; exit 1; }
 done
 
 echo "==> 5. Record release checksums"
