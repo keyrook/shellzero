@@ -1,0 +1,109 @@
+{
+  "voiceId": "nPczCjzI2devNBz1zQrb",
+  "model": "eleven_multilingual_v2",
+  "format": "mp3_44100_128",
+  "seed": 19,
+  "music": "Ultra-minimalist, sleek modern Apple Keynote product launch instrumental. Deep warm matte sub-bass pulse, crystalline Rhodes electric piano harmonics, crisp restrained percussive clicks, and airy architectural synth swell in a confident minor-to-major progression around 96 BPM. Luxury hardware and developer tool film aesthetic — poised, modern, spacious enough for a calm authoritative male voiceover, lifting subtly during the feature showcase and landing on a single clean resonant chord at the end. No vocals, no EDM drops, no harsh cymbals.",
+  "settings": {
+    "stability": 0.56,
+    "similarity_boost": 0.78,
+    "style": 0.10,
+    "use_speaker_boost": true,
+    "speed": 0.97
+  },
+  "scenes": [
+    {
+      "id": "01",
+      "text": "ShellZero. A real SSH2 terminal, now on Android."
+    },
+    {
+      "id": "02",
+      "text": "Connect straight to your servers over native SSH2, with ProxyJump and Ed25519 keys verified by hand."
+    },
+    {
+      "id": "03",
+      "text": "Run real commands in a fast native terminal — crisp ANSI color, full Unicode, and zero WebView lag."
+    },
+    {
+      "id": "04",
+      "text": "Switch to any other app and your live session never drops. Return anytime, or end it in one tap."
+    },
+    {
+      "id": "05",
+      "text": "Make it yours with ten curated themes, custom accents, and RAW mode for vim and tmux."
+    },
+    {
+      "id": "06",
+      "text": "No accounts. No cloud relay. No tracking. MIT open source, and free forever."
+    },
+    {
+      "id": "07",
+      "text": "ShellZero for Android, by Keyrook."
+    }
+  ],
+  "captions": {
+    "en": [
+      "ShellZero. A real SSH2 terminal, now on Android.",
+      "Connect straight to your servers over native SSH2, with ProxyJump and Ed25519 keys verified by hand.",
+      "Run real commands in a fast native terminal — crisp ANSI color, full Unicode, and zero WebView lag.",
+      "Switch to any other app and your live session never drops. Return anytime, or end it in one tap.",
+      "Make it yours with ten curated themes, custom accents, and RAW mode for vim and tmux.",
+      "No accounts. No cloud relay. No tracking. MIT open source, and free forever.",
+      "ShellZero for Android, by Keyrook."
+    ],
+    "vi": [
+      "ShellZero. Terminal SSH2 thực thụ, nay đã có trên Android.",
+      "Kết nối trực tiếp tới máy chủ qua SSH2 gốc, hỗ trợ ProxyJump và xác minh khóa Ed25519 ngay trên máy.",
+      "Chạy lệnh mượt trên terminal native siêu nhanh — màu ANSI sắc nét, chuẩn Unicode và không lag WebView.",
+      "Chuyển sang ứng dụng khác mà phiên SSH vẫn sống. Quay lại bất cứ lúc nào, hoặc ngắt kết nối chỉ với một chạm.",
+      "Tùy biến theo ý bạn với mười giao diện tinh chọn, màu nhấn riêng và chế độ RAW cho vim, tmux.",
+      "Không tài khoản. Không máy chủ trung gian. Không theo dõi. Mã nguồn mở MIT, miễn phí trọn đời.",
+      "ShellZero cho Android, từ Keyrook."
+    ],
+    "ja": [
+      "ShellZero。本格的なSSH2ターミナルがAndroidに登場。",
+      "ネイティブSSH2でサーバーに直接接続。ProxyJumpとEd25519ホスト鍵検証に対応します。",
+      "高速なネイティブ端末でコマンドを実行。鮮やかなANSIカラー、完全なUnicode対応、WebView遅延なし。",
+      "別アプリに切り替えてもセッションは切れません。いつでも復帰でき、ワンタップで終了できます。",
+      "厳選された10テーマ、カスタムアクセント、vimやtmux向けのRAWモードで自在にカスタマイズ。",
+      "アカウント不要。クラウド中継なし。追跡なし。MITオープンソースで永久無料。",
+      "ShellZero for Android — by Keyrook。"
+    ],
+    "ko": [
+      "ShellZero. 진정한 SSH2 터미널, 이제 Android에서 만나보세요.",
+      "네이티브 SSH2로 서버에 직접 연결하고 ProxyJump와 Ed25519 호스트 키를 직접 검증합니다.",
+      "빠른 네이티브 터미널에서 선명한 ANSI 컬러와 완벽한 유니코드로 웹뷰 지연 없이 작업하세요.",
+      "다른 앱으로 전환해도 세션이 끊기지 않습니다. 언제든 돌아오거나 한 번의 탭으로 종료하세요.",
+      "엄선된 10가지 테마, 커스텀 강조 색상, vim과 tmux를 위한 RAW 모드로 나만의 환경을 완성하세요.",
+      "계정 없음. 클라우드 중계 없음. 추적 없음. MIT 오픈소스, 평생 무료.",
+      "ShellZero for Android, by Keyrook."
+    ],
+    "de": [
+      "ShellZero. Ein echtes SSH2-Terminal, jetzt für Android.",
+      "Verbinde dich direkt über natives SSH2 — mit ProxyJump und handgeprüften Ed25519-Hostschlüsseln.",
+      "Führe Befehle in einem schnellen nativen Terminal aus — klare ANSI-Farben, volles Unicode, ohne WebView-Lag.",
+      "Wechsle zu jeder App, ohne dass deine Sitzung abbricht. Kehre jederzeit zurück oder trenne mit einem Tipp.",
+      "Personalisiere alles mit zehn kuratierten Themes, eigenen Akzenten und RAW-Modus für vim und tmux.",
+      "Kein Konto. Kein Cloud-Relay. Kein Tracking. MIT-Open-Source und dauerhaft kostenlos.",
+      "ShellZero für Android, von Keyrook."
+    ],
+    "es": [
+      "ShellZero. Un verdadero terminal SSH2, ahora en Android.",
+      "Conéctate directo a tus servidores por SSH2 nativo, con ProxyJump y verificación de claves Ed25519.",
+      "Ejecuta comandos en un terminal nativo ultrarrápido: color ANSI nítido, Unicode completo y cero lag de WebView.",
+      "Cambia a cualquier otra app sin perder tu sesión activa. Vuelve cuando quieras o ciérrala con un toque.",
+      "Personalízalo con diez temas seleccionados, acentos propios y modo RAW para vim y tmux.",
+      "Sin cuentas. Sin servidores puente. Sin rastreo. Código abierto MIT y gratis para siempre.",
+      "ShellZero para Android, de Keyrook."
+    ],
+    "fr": [
+      "ShellZero. Un véritable terminal SSH2, maintenant sur Android.",
+      "Connectez-vous directement en SSH2 natif, avec ProxyJump et vérification manuelle des clés Ed25519.",
+      "Exécutez vos commandes dans un terminal natif rapide — couleurs ANSI nettes, Unicode complet et zéro latence WebView.",
+      "Passez à une autre application sans jamais couper la session. Revenez à tout moment ou coupez en un geste.",
+      "Personnalisez-le avec dix thèmes soignés, des accents sur mesure et un mode RAW pour vim et tmux.",
+      "Sans compte. Sans relais cloud. Sans pistage. Open source MIT et gratuit pour toujours.",
+      "ShellZero pour Android, par Keyrook."
+    ]
+  }
+}
