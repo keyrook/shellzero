@@ -366,6 +366,14 @@ class AndroidCoreInstrumentedTest {
             val opened = awaitEvent<CoreEvent.Opened>(queue) { it is CoreEvent.Opened && it.sessionId == "loc-cli" }
             assertEquals("local", opened.kind)
 
+            // 0. Verify crisp macOS/Ubuntu-style prompt (`shellzero ~ $`) without verbose /data/data/... prefix.
+            val promptFrame = awaitEvent<CoreEvent.Frame>(queue, 10L) {
+                it is CoreEvent.Frame &&
+                    it.frame.sessionId == "loc-cli" &&
+                    frameText(it.frame).contains("shellzero ~ $")
+            }
+            assertFalse(frameText(promptFrame.frame).contains("/data/data/"))
+
             // 1. Verify .shellzerorc loaded and native multi-call CLI (`jq` pipe) computes real result under W^X.
             engine.sendInputText("loc-cli", "printf '{\"a\":20,\"b\":22}\\n' | jq '.a' && echo JQ_EXIT_\$?\r")
             val jqFrame = awaitEvent<CoreEvent.Frame>(queue, 15L) {

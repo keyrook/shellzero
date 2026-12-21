@@ -1236,6 +1236,9 @@ func (d *daemon) handleOpenLocal(msg Incoming, gen uint64, ctx context.Context) 
 	}
 	if homeDir != "" {
 		_ = os.MkdirAll(homeDir, 0o700)
+		if resolved, err := filepath.EvalSymlinks(homeDir); err == nil && resolved != "" {
+			homeDir = resolved
+		}
 		_ = os.MkdirAll(filepath.Join(homeDir, ".ssh"), 0o700)
 		_ = os.MkdirAll(filepath.Join(homeDir, "bin"), 0o755)
 		rcPath := filepath.Join(homeDir, ".shellzerorc")
@@ -1606,8 +1609,16 @@ export PATH="$HOME/bin:$PATH"
 export HISTSIZE=2000
 export PAGER="${PAGER:-more}"
 
+_sz_p() {
+  case "$PWD" in
+    "$HOME") REPLY='~' ;;
+    "$HOME"/*) REPLY="~/${PWD#"$HOME"/}" ;;
+    *) REPLY="$PWD" ;;
+  esac
+}
+
 if [ -n "${KSH_VERSION:-}" ]; then
-  PS1=$'\x01\r\x01\033[1;34m\x01shellzero\x01\033[0m\x01 \x01\033[36m\x01${PWD/#"$HOME"/~}\x01\033[0m\x01 $ '
+  PS1=$'\x01\r\x01\033[1;34m\x01shellzero\x01\033[0m\x01 \x01\033[36m\x01${|_sz_p;}\x01\033[0m\x01 $ '
 else
   PS1='shellzero $ '
 fi
