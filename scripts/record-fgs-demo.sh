@@ -84,19 +84,19 @@ adb uninstall com.keyrook.shellzero >/dev/null 2>&1 || true
 adb install -r "${APK}"
 adb logcat -c
 
-# Settle Pixel Launcher & dismiss any cold-boot ANR dialog before starting screenrecord
-sleep 6
+# Settle Pixel Launcher & dismiss any cold-boot ANR dialog ("Close app", never "Wait")
+sleep 8
 for _ in 1 2 3; do
-  if coords="$(find_node "Wait" "Close app")"; then
-    echo "Dismissing cold-boot system dialog at ${coords}"
+  if coords="$(find_node "=Close app" "Close app")"; then
+    echo "Closing cold-boot ANR dialog at ${coords}"
     adb shell input tap ${coords}
-    sleep 1.5
+    sleep 2.5
   else
     break
   fi
 done
 adb shell input keyevent 3
-sleep 2
+sleep 2.5
 
 # Clear any dismissible notifications and use smooth 0.5x animations
 adb shell service call notification 1 >/dev/null 2>&1 || true
