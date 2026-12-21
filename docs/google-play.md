@@ -1,0 +1,72 @@
+# Google Play Release Guide — ShellZero (`com.keyrook.shellzero`)
+
+This guide documents how **ShellZero** (`com.keyrook.shellzero`) meets Google Play's policies, how signed Release `.aab` bundles are built and verified online on GitHub Actions, and the exact answers for every Play Console form under **BRICK IT ALL LLC** (Organisation account).
+
+> **Important pre-submission gate:** Before uploading to Google Play Console, publish the updated Android-covering privacy policy from `keyrook.com/src/shellzero-privacy.html` to live `https://keyrook.com/shellzero/privacy/`.
+
+## Policy & Technical Compliance Summary
+
+| Requirement | Status | Verification |
+| --- | --- | --- |
+| **Target API (Android 16 / API 36)** | `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26` | Verified by `scripts/verify-android-release.sh` |
+| **App Bundle (`.aab`) + Play App Signing** | Signed with RSA-4096 PKCS12 upload key (`CN=BRICK IT ALL LLC`), SHA-256 pinned in `android/upload-certificate.sha256` | Built & verified online via `.github/workflows/android-release.yml` |
+| **64-bit & 16 KB ELF Page Alignment** | Go `libshellzero_core.so` (`arm64-v8a`, `x86_64`) built with `-R 65536` / `-R 16384`, `useLegacyPackaging = true` | Verified per-segment `PT_LOAD` alignment in `scripts/build-android.sh` |
+| **Foreground Service (`specialUse`)** | Promoted **ONLY while an active SSH2 session (`kind == "ssh"`) is open**; never on cold launch for local/playground tabs; immediate demotion on last SSH close; runtime `POST_NOTIFICATIONS` requested on API 33+ | Verified on Android 15 Pixel 6 Emulator |
+| **Backup & Device-to-Device Exclusion** | `allowBackup="false"` + `res/xml/data_extraction_rules.xml` + `res/xml/backup_rules.xml` excluding `shellzero_vault_v1.xml` and `home/.ssh/known_hosts` | Checked in `AndroidManifest.xml` |
+| **Permissions** | `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` (+ AndroidX `USE_BIOMETRIC`/`USE_FINGERPRINT`). No `AD_ID`, no `ACCESS_NETWORK_STATE`, no storage/camera/location | Hard-gated in `scripts/verify-android-release.sh` |
+| **Languages** | 13 complete 100%-translated Tier-1 global locales (`en`, `ar`, `de`, `es`, `fr`, `hi`, `ja`, `ko`, `pt-rBR`, `ru`, `vi`, `zh-rCN`, `zh-rTW`) pinned via `androidResources.localeFilters` | Verified 100% key & format parity + APK locale check |
+| **Testing requirement** | Organisation account (**BRICK IT ALL LLC**) — exempt from the 12-tester personal-account closed-test gate | Play Console Organisation account |
+
+## Building a Signed Release AAB Online
+
+Never build release bundles on a dirty workstation. Run the signed release workflow online:
+
+1. Bump `versionCode` and `versionName` in `android/app/build.gradle.kts` when releasing an update (initial Play release uses `versionCode = 100`, `versionName = "0.1.0"`).
+2. Trigger **Actions → Android Play Release AAB** (`workflow_dispatch`) or push a tag `android-v0.1.0`.
+3. Download the `shellzero-android-play-release` artifact (`app-release.aab`, `mapping.txt`, `SHA256SUMS.txt`).
+4. Upload `app-release.aab` (and `mapping.txt` for deobfuscation) in Google Play Console.
+
+### Upload Key
+
+- Generated RSA-4096 PKCS12 (`CN=BRICK IT ALL LLC`, alias `upload`, validity 10,000 days).
+- Public certificate SHA-256 pinned in `android/upload-certificate.sha256` (`0E:4F:59:4C:FB:96:17:45:9C:31:C2:FB:1E:00:C6:66:6F:68:65:2B:68:E1:1C:60:9C:07:61:1F:74:3E:4C:BE`).
+- Keystore passwords stored in macOS Login Keychain (`account: keyrook`, `service: shellzero-play-upload-keystore`) and GitHub Actions encrypted secrets (`SHELLZERO_ANDROID_KEYSTORE_*`); keystore backup at `~/.keyrook/shellzero-upload.p12` (`0600`). Never commit to git or copy to ExFAT external drives.
+
+## Play Console Form Answers
+
+### Create App
+- **App name:** `ShellZero - SSH2 Terminal`
+- **Default language:** English (United States) – `en-US`
+- **App or game:** App
+- **Free or paid:** **Free** (no ads, no in-app purchases, MIT open source)
+
+### App Content
+| Section | Answer |
+| --- | --- |
+| **Privacy policy** | `https://keyrook.com/shellzero/privacy/` |
+| **App access** | **All functionality is available without special access** (no login or account required; local shell, offline multilingual playground, SSH keygen, and SSH2 client work immediately). |
+| **Ads** | **No, my app does not contain ads** |
+| **Content rating (IARC)** | Category: **Utility, Productivity, Communication, or Other** (`All other app types`); all questions **No** → Expected: **Everyone / PEGI 3 / USK 0**. |
+| **Target audience** | **13–15, 16–17, 18 and over**; Appeals to children: **No** |
+| **News / Government / Financial / Health** | **No** |
+| **Advertising ID** | **No** (no `AD_ID` permission, no ad/analytics SDKs) |
+| **Data safety** | See `store-assets/play/data-safety.md` (**No user data collected or shared**) |
+| **Foreground service permissions (`specialUse`)** | See declaration below |
+
+### Foreground Service (`specialUse`) Declaration Text
+
+Use this exact explanation in Play Console → **App content → Foreground service permissions**:
+
+- **Selected type:** `specialUse`
+- **Why this permission is required:**
+  > ShellZero is an interactive SSH2 terminal client for software developers and system administrators. While a user has one or more active remote SSH2 connections open (`kind == "ssh"`), ShellZero runs a `specialUse` foreground service with a persistent notification (showing the live SSH session count and a one-tap "Disconnect All" button) so Android does not kill the TCP/SSH2 socket when the user briefly switches to a browser, documentation, authenticator, or code review app. Standard `WorkManager` / `JobScheduler` cannot hold a live interactive bidirectional PTY socket open. The foreground service is **never** started on cold launch or for local/offline tabs, and stops immediately when the user closes or disconnects the last SSH2 session.
+- **Reviewer video note:** Record a 20-second clip showing: (1) cold launch with local shell tab and NO foreground notification; (2) tapping **SSH**, connecting to an SSH server, granting notification permission, and showing the ongoing `"ShellZero SSH — 1 active SSH session"` notification with **Disconnect All**; (3) switching to another app and returning to the live SSH session; (4) tapping **Disconnect All** and showing the notification immediately disappearing.
+
+### Store Listing & Assets
+- **Category:** Tools
+- **Contact email:** `hello@keyrook.com`
+- **Website:** `https://keyrook.com/shellzero/`
+- **App icon (512×512 PNG):** `store-assets/play/icon-512.png`
+- **Feature graphic (1024×500 PNG):** `store-assets/play/feature-graphic-1024x500.png`
+- **Phone screenshots:** `store-assets/play/screenshots/` (`01-terminal.png` .. `04-ssh-hosts.png`)
+- **Localized listings (13 global Tier-1 languages):** `store-assets/play/listings/` (`en-US`, `ar`, `de-DE`, `es-ES`, `fr-FR`, `hi-IN`, `ja-JP`, `ko-KR`, `pt-BR`, `ru-RU`, `vi`, `zh-CN`, `zh-TW`)

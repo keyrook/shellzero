@@ -1,0 +1,5 @@
+{
+  "title": "ShellZero - SSH2 터미널",
+  "shortDescription": "네이티브 SSH2 & libghostty-vt 터미널. 다국어 IME, Keystore 암호화, 무광고.",
+  "fullDescription": "ShellZero는 libghostty-vt와 Go로 만든 빠르고 개인정보를 존중하는 Android 네이티브 SSH2 터미널입니다. WebView, 계정, 광고, 텔레메트리가 전혀 없습니다.\n\n네이티브 터미널 엔진\n• libghostty-vt 1.1.0 기반 TrueColor, 대체 화면, 리플로우, 스크롤백 검색\n• tmux, btop, htop, lazygit, neovim 테두리를 선명하게 그리는 기하학적 박스 드로잉\n• Unicode Mode 2027 그래핌 클러스터, 한글/CJK 전각, Emoji ZWJ, UAX #9 BiDi RTL 완벽 지원\n\n막힘없는 다국어 입력\n• 한글 조합, 한중일 후보 바, 음성 입력 등 Android 기본 IME를 제한 없이 지원\n• 전송 확인 및 여러 줄 붙여넣기 안전 경고를 갖춘 다국어 입력 바\n• 한 손 퀵 키(IME/RAW 전환, Esc, Tab, 고정 Ctrl/Alt, 방향키) 및 외장 키보드 F1–F12 지원\n\n실전 SSH2 보안\n• 기기에서 서버로 직접 SSH2 연결(클라우드 중계 없음)\n• 기기 내 Ed25519 키 생성 및 파일 선택기를 통한 OpenSSH/PEM 개인 키(암호 문구 키 포함) 가져오기\n• Android Keystore AES-256-GCM 저장 암호화 및 강력한 생체 인증 잠금(선택)\n• 비밀번호, 암호 문구, 2FA 코드는 메모리에만 유지되며 절대 저장되지 않음\n• ProxyJump 배스천, 2FA/PAM 대화형 인증, 엄격한 TOFU known_hosts 검증(MITM 경고)\n• 프라이버시 화면(FLAG_SECURE) 및 세션 로그 내보내기(.txt)\n\n오픈 소스 & 프라이버시\n• Keyrook (BRICK IT ALL LLC) 제작 · MIT 오픈 소스 · 데이터 수집 제로"
+}

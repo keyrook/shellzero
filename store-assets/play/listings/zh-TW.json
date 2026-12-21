@@ -1,0 +1,5 @@
+{
+  "title": "ShellZero - SSH2 終端機",
+  "shortDescription": "原生 SSH2 與 libghostty-vt 終端機。全語言輸入法、Keystore 加密、零追蹤。",
+  "fullDescription": "ShellZero 是一款以 libghostty-vt 與 Go 打造的原生 Android SSH2 終端機 — 無 WebView、免帳號、無廣告、零遙測。\n\n原生終端引擎\n• 採用 libghostty-vt 1.1.0，支援 TrueColor 真彩色、備用畫面、斷行重排與捲動搜尋\n• 像素級幾何繪製 Unicode 框線與方塊字元，tmux、btop、htop、lazygit 與 neovim 清晰俐落\n• 完整支援 Mode 2027 字素叢集、CJK 寬字元、Emoji ZWJ 與 UAX #9 雙向排版\n\n流暢多語言輸入\n• 完整支援 Android 原生輸入法候選字列（注音、倉頡、拼音、日韓文、語音輸入與各國鍵盤）\n• 多語言輸入列搭配傳輸確認與多行貼上安全防護\n• 單手快捷鍵列（IME/RAW 切換、Esc、Tab、黏滯 Ctrl/Alt、方向鍵）與實體鍵盤 F1–F12 支援\n\n實戰級 SSH2 安全\n• 裝置直接連線至 SSH 伺服器，絕不經由雲端中繼\n• 本機產生 Ed25519 金鑰或透過檔案選取器匯入 OpenSSH/PEM 私鑰（支援加密私鑰）\n• 私鑰以 Android Keystore AES-256-GCM 靜態加密，可啟用強生物辨識鎖定\n• 密碼、密碼片語與 2FA 驗證碼僅保留於記憶體中，絕不儲存\n• 支援 ProxyJump 跳板機、嚴格 TOFU known_hosts 驗證與 MITM 警示\n• 可選隱私畫面（禁止截圖）與本機記錄匯出 (.txt)\n\n開源與隱私\n• Keyrook (BRICK IT ALL LLC) 出品，MIT 開源授權，零資料收集"
+}
