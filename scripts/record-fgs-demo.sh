@@ -121,9 +121,9 @@ sleep 0.4
 # Phase 1: Cold launch on local shell — hide IME so full terminal shows, verify NO FGS
 T_PHASE1="$(now_ms)"
 adb shell am start -W -n com.keyrook.shellzero/.MainActivity
-sleep 2.2
+sleep 1.6
 hide_keyboard
-sleep 0.6
+sleep 0.5
 adb exec-out screencap -p > "${OUT_DIR}/01-cold-launch.png"
 
 FGS_BEFORE="$(adb shell dumpsys activity services com.keyrook.shellzero | grep -i 'isForeground=true' || true)"
@@ -133,68 +133,81 @@ if [[ -n "${FGS_BEFORE}" ]]; then
 fi
 
 adb shell cmd statusbar expand-notifications
-sleep 2.0
+sleep 1.8
 adb exec-out screencap -p > "${OUT_DIR}/02-shade-no-fgs.png"
 adb shell cmd statusbar collapse
-sleep 1.4
+sleep 1.2
 
 # Phase 2: User taps SSH -> fills prod-eu-01 -> Allow notifications -> Trust & Save TOFU
 T_PHASE2="$(now_ms)"
 adb shell input tap ${COORD_SSH}
-sleep 1.2
+sleep 1.1
 adb shell input tap ${COORD_LABEL}
-sleep 1.0
+sleep 0.9
 adb shell input text "prod-eu-01"
-sleep 0.25
+sleep 0.2
 adb shell input tap ${COORD_TARGET}
-sleep 0.25
+sleep 0.2
 adb shell input text "deploy@10.0.2.2"
-sleep 0.25
+sleep 0.2
 adb shell input tap ${COORD_PORT}
-sleep 0.25
+sleep 0.2
 adb shell input keyevent 123 67 67 67 67
 adb shell input text "2222"
-sleep 0.25
+sleep 0.2
 adb shell input tap ${COORD_PW}
-sleep 0.25
+sleep 0.2
 adb shell input text "demo2026"
-sleep 0.6
+sleep 0.5
 adb exec-out screencap -p > "${OUT_DIR}/03-ssh-sheet-filled.png"
 
-# Tap Connect SSH and confirm GrantPermissionsActivity appears (retry tap once if needed)
-for attempt in 1 2; do
-  adb shell input tap ${COORD_CONNECT}
-  for _ in $(seq 1 25); do
-    if adb shell dumpsys window 2>/dev/null | grep -q 'GrantPermissionsActivity'; then
-      break 2
-    fi
-    sleep 0.1
-  done
+# Tap Connect SSH ONCE (never double-tap, or a second tap lands on the Verify SSH Host Key scrim!)
+# Note: openSsh() connects to localhost in ~50ms so Verify SSH Host Key opens immediately underneath,
+# while Android 15 PermissionController launches GrantPermissionsActivity on top ~1.5-3.5s later.
+adb shell input tap ${COORD_CONNECT}
+GRANT_SEEN=0
+for _ in $(seq 1 80); do
+  if adb shell dumpsys window 2>/dev/null | grep -Eq 'mCurrentFocus=.*GrantPermissionsActivity'; then
+    GRANT_SEEN=1
+    break
+  fi
+  sleep 0.1
 done
 
-# Let permission dialog finish animating, then tap Allow (retry once if still present)
-sleep 0.9
-for attempt in 1 2; do
-  adb shell input tap ${COORD_ALLOW}
-  for _ in $(seq 1 20); do
-    if ! adb shell dumpsys window 2>/dev/null | grep -q 'GrantPermissionsActivity'; then
-      break 2
+if [[ "${GRANT_SEEN}" -eq 1 ]]; then
+  # Let Android 15 notification permission dialog animate & stay legible, then tap Allow
+  sleep 0.9
+  for attempt in 1 2; do
+    if ! adb shell dumpsys window 2>/dev/null | grep -Eq 'mCurrentFocus=.*GrantPermissionsActivity'; then
+      break
     fi
-    sleep 0.1
+    adb shell input tap ${COORD_ALLOW}
+    for _ in $(seq 1 25); do
+      if ! adb shell dumpsys window 2>/dev/null | grep -Eq 'mCurrentFocus=.*GrantPermissionsActivity'; then
+        break 2
+      fi
+      sleep 0.1
+    done
   done
-done
+fi
 
-# Hold Verify SSH Host Key (TOFU) briefly so reviewer sees fingerprint verification, then Trust & Save
-sleep 1.0
+# Hold Verify SSH Host Key (TOFU) so reviewer sees SHA-256 fingerprint verification, then Trust & Save
+sleep 1.1
 adb exec-out screencap -p > "${OUT_DIR}/04-tofu-verify.png"
 adb shell input tap ${COORD_TRUST}
 
 # Wait (fast 100ms dumpsys poll) for live SSH2 foreground service promotion
 FGS_ACTIVE=""
-for _ in $(seq 1 40); do
+for i in $(seq 1 60); do
   FGS_ACTIVE="$(adb shell dumpsys activity services com.keyrook.shellzero | grep -i 'isForeground=true' || true)"
   if [[ -n "${FGS_ACTIVE}" ]]; then
     break
+  fi
+  if [[ "${i}" -eq 25 ]]; then
+    if trust_fb="$(find_node_once "=Trust & Save" "Trust & Save" 2>/dev/null)"; then
+      echo "Retrying Trust & Save at live coordinates ${trust_fb}"
+      adb shell input tap ${trust_fb}
+    fi
   fi
   sleep 0.1
 done
@@ -205,7 +218,7 @@ fi
 
 # Phase 3: Live SSH2 session active -> hide keyboard -> run docker ps -> show FGS notification
 T_PHASE3="$(now_ms)"
-sleep 0.6
+sleep 0.7
 hide_keyboard
 adb shell input text "docker"
 adb shell input keyevent 62
@@ -215,9 +228,19 @@ sleep 1.8
 adb exec-out screencap -p > "${OUT_DIR}/05-ssh-connected.png"
 
 adb shell cmd statusbar expand-notifications
-sleep 1.0
-adb shell input swipe "${NOTIF_X}" "${NOTIF_Y}" "${NOTIF_X}" "$((NOTIF_Y + 260))" 260
-sleep 2.4
+sleep 0.9
+DISCONNECT_COORDS="$(find_node_once "=Disconnect All" "Disconnect All" 2>/dev/null || true)"
+if [[ -z "${DISCONNECT_COORDS}" ]]; then
+  if live_notif="$(find_node_once "ShellZero SSH" "active SSH session" 2>/dev/null)"; then
+    NOTIF_X="$(echo "${live_notif}" | awk '{print $1}')"
+    NOTIF_Y="$(echo "${live_notif}" | awk '{print $2}')"
+  fi
+  adb shell input swipe "${NOTIF_X}" "${NOTIF_Y}" "${NOTIF_X}" "$((NOTIF_Y + 260))" 260
+  sleep 0.7
+  DISCONNECT_COORDS="$(find_node_once "=Disconnect All" "Disconnect All" 2>/dev/null || echo "${COORD_DISCONNECT}")"
+fi
+echo "Resolved DISCONNECT_COORDS=${DISCONNECT_COORDS}"
+sleep 1.4
 adb exec-out screencap -p > "${OUT_DIR}/06-fgs-notification.png"
 adb shell cmd statusbar collapse
 sleep 0.8
@@ -225,22 +248,22 @@ sleep 0.8
 # Phase 4: Switch to Home screen -> wait -> return to live SSH2 session & run uptime
 T_PHASE4="$(now_ms)"
 adb shell input keyevent 3
-sleep 2.4
+sleep 2.2
 adb exec-out screencap -p > "${OUT_DIR}/07-home-backgrounded.png"
 adb shell am start -W -n com.keyrook.shellzero/.MainActivity
 sleep 0.8
 hide_keyboard
 adb shell input text "uptime"
 adb shell input keyevent 66
-sleep 2.0
+sleep 1.9
 adb exec-out screencap -p > "${OUT_DIR}/08-resumed-alive.png"
 
 # Phase 5: Pull down shade -> tap Disconnect All -> notification immediately vanishes
 T_PHASE5="$(now_ms)"
 adb shell cmd statusbar expand-notifications
-sleep 1.2
-adb shell input tap ${COORD_DISCONNECT}
-sleep 2.4
+sleep 1.0
+adb shell input tap ${DISCONNECT_COORDS}
+sleep 2.2
 adb exec-out screencap -p > "${OUT_DIR}/09-after-disconnect.png"
 adb shell cmd statusbar collapse
 sleep 0.6
