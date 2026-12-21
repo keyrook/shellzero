@@ -353,7 +353,7 @@ async function main() {
 
       if (mappingBytes) {
         await api(
-          `/edits/${edit.id}/apks/${bundle.versionCode}/deobfuscationfiles/proguard?uploadType=media`,
+          `/edits/${edit.id}/apks/${bundle.versionCode}/deobfuscationFiles/proguard?uploadType=media`,
           { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: mappingBytes },
           UPLOAD_BASE,
         );

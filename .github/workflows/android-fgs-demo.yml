@@ -1,0 +1,191 @@
+name: Record Android FGS Demo Video
+
+on:
+  workflow_dispatch:
+
+jobs:
+  record-fgs-demo:
+    name: Record Android 15 Pixel 6 specialUse FGS Demo Video
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: core/go.sum
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Enable KVM for fast hardware-accelerated Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Ensure Android SDK 36 platform and build-tools
+        run: |
+          SDKMGR="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "${SDKMGR}" --licenses >/dev/null || true
+          "${SDKMGR}" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build R8-minified Release APK (ephemeral demo key)
+        run: |
+          keytool -genkeypair -v -keystore /tmp/demo-ephemeral.jks \
+            -alias demo-release -keyalg RSA -keysize 2048 -validity 2 \
+            -storepass demo-pass-1234 -keypass demo-pass-1234 \
+            -dname "CN=ShellZero Demo,O=Keyrook,C=US"
+          SHELLZERO_ANDROID_KEYSTORE=/tmp/demo-ephemeral.jks \
+          SHELLZERO_ANDROID_KEYSTORE_PASS=demo-pass-1234 \
+          SHELLZERO_ANDROID_KEY_ALIAS=demo-release \
+          SHELLZERO_ANDROID_KEY_PASS=demo-pass-1234 \
+          ./scripts/build-android.sh release
+
+      - name: Start neutral demo SSH2 server (10.0.2.2:2222)
+        run: |
+          cat > /tmp/demo_ssh.go <<'EOF'
+          package main
+
+          import (
+          	"bufio"
+          	"crypto/ed25519"
+          	"crypto/rand"
+          	"fmt"
+          	"log"
+          	"net"
+          	"strings"
+
+          	"golang.org/x/crypto/ssh"
+          )
+
+          func main() {
+          	_, priv, err := ed25519.GenerateKey(rand.Reader)
+          	if err != nil {
+          		log.Fatal(err)
+          	}
+          	signer, err := ssh.NewSignerFromKey(priv)
+          	if err != nil {
+          		log.Fatal(err)
+          	}
+          	cfg := &ssh.ServerConfig{
+          		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
+          			if c.User() == "shellzero" && string(pass) == "ci-test-password" {
+          				return &ssh.Permissions{}, nil
+          			}
+          			return nil, fmt.Errorf("unauthorized")
+          		},
+          	}
+          	cfg.AddHostKey(signer)
+          	ln, err := net.Listen("tcp", ":2222")
+          	if err != nil {
+          		log.Fatal(err)
+          	}
+          	log.Printf("demo-ssh listening on %s", ln.Addr())
+          	for {
+          		conn, err := ln.Accept()
+          		if err != nil {
+          			continue
+          		}
+          		go func(c net.Conn) {
+          			defer c.Close()
+          			sc, chans, reqs, err := ssh.NewServerConn(c, cfg)
+          			if err != nil {
+          				return
+          			}
+          			defer sc.Close()
+          			go ssh.DiscardRequests(reqs)
+          			for ch := range chans {
+          				if ch.ChannelType() != "session" {
+          					_ = ch.Reject(ssh.UnknownChannelType, "unknown")
+          					continue
+          				}
+          				channel, requests, err := ch.Accept()
+          				if err != nil {
+          					return
+          				}
+          				go func() {
+          					defer channel.Close()
+          					for req := range requests {
+          						switch req.Type {
+          						case "pty-req", "env", "window-change":
+          							if req.WantReply {
+          								_ = req.Reply(true, nil)
+          							}
+          						case "shell":
+          							if req.WantReply {
+          								_ = req.Reply(true, nil)
+          							}
+          							_, _ = channel.Write([]byte("Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-49-generic x86_64)\r\nshellzero@dev-server:~$ "))
+          							r := bufio.NewReader(channel)
+          							var line strings.Builder
+          							for {
+          								b, rerr := r.ReadByte()
+          								if rerr != nil {
+          									return
+          								}
+          								if b == '\r' || b == '\n' {
+          									cmd := strings.TrimSpace(line.String())
+          									line.Reset()
+          									_, _ = channel.Write([]byte("\r\n"))
+          									switch {
+          									case cmd == "uname -a":
+          										_, _ = channel.Write([]byte("Linux dev-server 6.8.0-49-generic #49-Ubuntu SMP x86_64 GNU/Linux\r\n"))
+          									case strings.HasPrefix(cmd, "echo "):
+          										_, _ = channel.Write([]byte(strings.TrimPrefix(cmd, "echo ") + "\r\n"))
+          									case cmd != "":
+          										_, _ = channel.Write([]byte("ok: " + cmd + "\r\n"))
+          									}
+          									_, _ = channel.Write([]byte("shellzero@dev-server:~$ "))
+          								} else if b == 0x7f || b == 0x08 {
+          									if line.Len() > 0 {
+          										s := line.String()
+          										line.Reset()
+          										line.WriteString(s[:len(s)-1])
+          										_, _ = channel.Write([]byte("\b \b"))
+          									}
+          								} else {
+          									line.WriteByte(b)
+          									_, _ = channel.Write([]byte{b})
+          								}
+          							}
+          						default:
+          							if req.WantReply {
+          								_ = req.Reply(false, nil)
+          							}
+          						}
+          					}
+          				}()
+          			}
+          		}(conn)
+          	}
+          }
+          EOF
+          (cd core && go build -o /tmp/demo-ssh /tmp/demo_ssh.go)
+          /tmp/demo-ssh >/tmp/demo-ssh.log 2>&1 &
+          sleep 1
+          cat /tmp/demo-ssh.log
+
+      - name: Boot Android 15 Pixel 6 Emulator and record FGS demo video
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          heap-size: 512M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: false
+          script: bash ./scripts/record-fgs-demo.sh
+
+      - name: Upload FGS Demo MP4 and Verification Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shellzero-fgs-demo
+          path: .tmp/fgs-demo/**
+          retention-days: 14
