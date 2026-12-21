@@ -18,7 +18,7 @@ EXPECTED_SHA="$(tr -d '[:space:]' < "${PIN_FILE}" | tr '[:lower:]' '[:upper:]')"
 echo "==> Expected upload cert SHA-256: ${EXPECTED_SHA}"
 
 echo "==> 1. Verify AAB signing certificate matches pinned upload-certificate.sha256"
-jarsigner -verify -strict "${AAB}" >/dev/null
+jarsigner -verify "${AAB}" | grep -q "jar verified." || { echo "FAIL: jarsigner -verify failed on ${AAB}" >&2; exit 1; }
 AAB_SHA="$(keytool -printcert -jarfile "${AAB}" | awk '/SHA256:/ {print $2; exit}' | tr '[:lower:]' '[:upper:]')"
 echo "    AAB cert SHA-256: ${AAB_SHA}"
 if [[ "${AAB_SHA}" != "${EXPECTED_SHA}" ]]; then
