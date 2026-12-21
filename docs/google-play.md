@@ -2,7 +2,7 @@
 
 This guide documents how **ShellZero** (`com.keyrook.shellzero`) meets Google Play's policies, how signed Release `.aab` bundles are built and verified online on GitHub Actions, and the exact answers for every Play Console form under **BRICK IT ALL LLC** (Organisation account).
 
-> **Important pre-submission gate:** Before uploading to Google Play Console, publish the updated Android-covering privacy policy from `keyrook.com/src/shellzero-privacy.html` to live `https://keyrook.com/shellzero/privacy/`.
+> **Live Play Console Registration:** Registered under **BRICK IT ALL LLC** (`developerId: 7116158950650136655`, App ID `4975763609595918812`). Initial Production release **`0.1.0` (`versionCode = 100`)** submitted for Google Play review on **2026-12-21** (178 countries/regions, 13 localized listings, live privacy policy at `https://keyrook.com/shellzero/privacy/`).
 
 ## Policy & Technical Compliance Summary
 
@@ -60,7 +60,7 @@ Use this exact explanation in Play Console → **App content → Foreground serv
 - **Selected type:** `specialUse`
 - **Why this permission is required:**
   > ShellZero is an interactive SSH2 terminal client for software developers and system administrators. While a user has one or more active remote SSH2 connections open (`kind == "ssh"`), ShellZero runs a `specialUse` foreground service with a persistent notification (showing the live SSH session count and a one-tap "Disconnect All" button) so Android does not kill the TCP/SSH2 socket when the user briefly switches to a browser, documentation, authenticator, or code review app. Standard `WorkManager` / `JobScheduler` cannot hold a live interactive bidirectional PTY socket open. The foreground service is **never** started on cold launch or for local/offline tabs, and stops immediately when the user closes or disconnects the last SSH2 session.
-- **Reviewer video note:** Record a 20-second clip showing: (1) cold launch with local shell tab and NO foreground notification; (2) tapping **SSH**, connecting to an SSH server, granting notification permission, and showing the ongoing `"ShellZero SSH — 1 active SSH session"` notification with **Disconnect All**; (3) switching to another app and returning to the live SSH session; (4) tapping **Disconnect All** and showing the notification immediately disappearing.
+- **Reviewer demo video (live, public, zero-login):** `https://keyrook.com/shellzero/fgs-demo.mp4` (recorded on Android 15 Pixel 6 emulator via `.github/workflows/android-fgs-demo.yml` + `scripts/record-fgs-demo.sh`, demonstrating: cold launch with no FGS notification → user-initiated SSH2 connection + runtime notification prompt + TOFU verification → ongoing `"ShellZero SSH — 1 active SSH session"` notification with **Disconnect All** → backgrounding to Home screen and returning with live SSH session intact → tapping **Disconnect All** and immediate notification removal).
 
 ### Store Listing & Assets
 - **Category:** Tools
