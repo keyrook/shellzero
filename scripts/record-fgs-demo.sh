@@ -45,18 +45,21 @@ root = ET.fromstring(raw[idx:])
 for n in needles:
     exact = n.startswith("=")
     needle = n[1:] if exact else n
-    for node in root.iter("node"):
-        txt = (node.attrib.get("text") or "").lower()
-        desc = (node.attrib.get("content-desc") or "").lower()
-        hint = (node.attrib.get("hint") or "").lower()
-        bounds = node.attrib.get("bounds") or ""
-        matched = (txt == needle or desc == needle or hint == needle) if exact else (needle in txt or needle in desc or needle in hint)
-        if matched:
-            m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
-            if m:
-                x1, y1, x2, y2 = map(int, m.groups())
-                print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}")
-                sys.exit(0)
+    for want_click in ("true", None):
+        for node in root.iter("node"):
+            if want_click is not None and node.attrib.get("clickable") != want_click:
+                continue
+            txt = (node.attrib.get("text") or "").lower()
+            desc = (node.attrib.get("content-desc") or "").lower()
+            hint = (node.attrib.get("hint") or "").lower()
+            bounds = node.attrib.get("bounds") or ""
+            matched = (txt == needle or desc == needle or hint == needle) if exact else (needle in txt or needle in desc or needle in hint)
+            if matched:
+                m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+                if m:
+                    x1, y1, x2, y2 = map(int, m.groups())
+                    print(f"{(x1 + x2) // 2} {(y1 + y2) // 2}")
+                    sys.exit(0)
 sys.exit(1)
 ' "$@"
 }
@@ -157,17 +160,19 @@ tap_node 8 "Connect SSH"
 sleep 1.5
 
 # Handle runtime POST_NOTIFICATIONS permission dialog + SSH2 TOFU Trust & Save (either order)
-for _ in 1 2 3 4; do
-  if coords="$(find_node "Allow" "While using")"; then
+for _ in 1 2 3 4 5; do
+  if coords="$(find_node "=Allow" "While using")"; then
     echo "Granting POST_NOTIFICATIONS at ${coords}"
     adb shell input tap ${coords}
-    sleep 1.2
+    sleep 1.4
   fi
-  if coords="$(find_node "Trust & Save")"; then
+  if coords="$(find_node "=Trust & Save" "Trust & Save")"; then
     echo "Confirming SSH host key TOFU at ${coords}"
     adb shell input tap ${coords}
-    sleep 1.5
+    sleep 1.8
+    break
   fi
+  sleep 0.6
 done
 sleep 2.0
 
