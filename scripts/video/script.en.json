@@ -1,0 +1,44 @@
+{
+  "voiceId": "nPczCjzI2devNBz1zQrb",
+  "model": "eleven_multilingual_v2",
+  "format": "mp3_44100_128",
+  "seed": 11,
+  "music": "Ultra-minimalist, sleek modern Apple Keynote product film instrumental. Deep warm matte sub-bass pulse, crystalline Rhodes electric piano harmonics, airy muted percussive ticks, and subtle atmospheric shimmer in a calm minor-to-major progression around 92 BPM. Clean, restrained, architectural, luxury tech aesthetic. Sparse enough to leave crystal clear room for a calm male voiceover, building gently in the middle and resolving on a single clean resonant chord at the end. No vocals, no EDM drops, no loud drums.",
+  "settings": {
+    "stability": 0.58,
+    "similarity_boost": 0.78,
+    "style": 0.08,
+    "use_speaker_boost": true,
+    "speed": 0.96
+  },
+  "scenes": [
+    {
+      "id": "01",
+      "text": "ShellZero. A native SSH2 terminal built for Android."
+    },
+    {
+      "id": "02",
+      "text": "On launch, it opens a local shell with zero background services running."
+    },
+    {
+      "id": "03",
+      "text": "Only when you connect over SSH does ShellZero ask for notification access and verify the server's Ed25519 host key."
+    },
+    {
+      "id": "04",
+      "text": "Once encrypted, an ongoing notification stays visible in your shade for as long as the session remains active."
+    },
+    {
+      "id": "05",
+      "text": "Switch to any other app and your live socket stays open. Return anytime and run commands without reconnecting."
+    },
+    {
+      "id": "06",
+      "text": "Tap Disconnect All in the shade to close the session and stop the foreground service immediately."
+    },
+    {
+      "id": "07",
+      "text": "ShellZero, by Keyrook."
+    }
+  ]
+}
