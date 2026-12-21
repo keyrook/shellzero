@@ -5,7 +5,7 @@ on:
 
 jobs:
   record-fgs-demo:
-    name: Record Android 15 Pixel 6 specialUse FGS Demo Video
+    name: Record Android 15 Pixel 6 Dark-Mode 1080p FGS Demo Video
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -45,7 +45,7 @@ jobs:
           SHELLZERO_ANDROID_KEY_PASS=demo-pass-1234 \
           ./scripts/build-android.sh release
 
-      - name: Start neutral demo SSH2 server (10.0.2.2:2222)
+      - name: Start realistic ANSI-color DevOps SSH2 server (10.0.2.2:2222)
         run: |
           cat > /tmp/demo_ssh.go <<'EOF'
           package main
@@ -62,6 +62,18 @@ jobs:
           	"golang.org/x/crypto/ssh"
           )
 
+          const prompt = "\x1b[1;32mdeploy@prod-eu-01\x1b[0m:\x1b[1;34m~\x1b[0m$ "
+
+          const motd = "\x1b[1;37mWelcome to Ubuntu 24.04.1 LTS\x1b[0m \x1b[90m(Linux 6.8.0-49 x86_64)\x1b[0m\r\n" +
+          	"\x1b[90m  System load:  \x1b[32m0.14\x1b[90m   Memory: \x1b[36m28%\x1b[90m   IPv4: \x1b[37m10.24.0.14\x1b[0m\r\n\r\n"
+
+          const dockerPsOut = "\x1b[1;90mCONTAINER        STATUS                 PORTS\x1b[0m\r\n" +
+          	"\x1b[37mapi-gateway\x1b[0m      \x1b[32mUp 14 days (healthy)\x1b[0m   \x1b[90m443/tcp\x1b[0m\r\n" +
+          	"\x1b[37mpostgres-16\x1b[0m      \x1b[32mUp 14 days (healthy)\x1b[0m   \x1b[90m5432/tcp\x1b[0m\r\n" +
+          	"\x1b[37mcaddy-edge\x1b[0m       \x1b[32mUp 14 days (healthy)\x1b[0m   \x1b[90m80,443/tcp\x1b[0m\r\n"
+
+          const uptimeOut = "\x1b[36m 12:04:18\x1b[0m up \x1b[1;32m14 days, 6:42\x1b[0m,  1 user,  load average: \x1b[32m0.12, 0.15, 0.14\x1b[0m\r\n"
+
           func main() {
           	_, priv, err := ed25519.GenerateKey(rand.Reader)
           	if err != nil {
@@ -73,7 +85,7 @@ jobs:
           	}
           	cfg := &ssh.ServerConfig{
           		PasswordCallback: func(c ssh.ConnMetadata, pass []byte) (*ssh.Permissions, error) {
-          			if c.User() == "shellzero" && string(pass) == "ci-test-password" {
+          			if (c.User() == "deploy" || c.User() == "shellzero") && (string(pass) == "demo2026" || string(pass) == "ci-test-password") {
           				return &ssh.Permissions{}, nil
           			}
           			return nil, fmt.Errorf("unauthorized")
@@ -119,7 +131,7 @@ jobs:
           							if req.WantReply {
           								_ = req.Reply(true, nil)
           							}
-          							_, _ = channel.Write([]byte("Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-49-generic x86_64)\r\nshellzero@dev-server:~$ "))
+          							_, _ = channel.Write([]byte(motd + prompt))
           							r := bufio.NewReader(channel)
           							var line strings.Builder
           							for {
@@ -132,14 +144,18 @@ jobs:
           									line.Reset()
           									_, _ = channel.Write([]byte("\r\n"))
           									switch {
+          									case cmd == "docker ps":
+          										_, _ = channel.Write([]byte(dockerPsOut))
+          									case cmd == "uptime":
+          										_, _ = channel.Write([]byte(uptimeOut))
           									case cmd == "uname -a":
-          										_, _ = channel.Write([]byte("Linux dev-server 6.8.0-49-generic #49-Ubuntu SMP x86_64 GNU/Linux\r\n"))
+          										_, _ = channel.Write([]byte("Linux prod-eu-01 6.8.0-49-generic #49-Ubuntu SMP x86_64 GNU/Linux\r\n"))
           									case strings.HasPrefix(cmd, "echo "):
           										_, _ = channel.Write([]byte(strings.TrimPrefix(cmd, "echo ") + "\r\n"))
           									case cmd != "":
           										_, _ = channel.Write([]byte("ok: " + cmd + "\r\n"))
           									}
-          									_, _ = channel.Write([]byte("shellzero@dev-server:~$ "))
+          									_, _ = channel.Write([]byte(prompt))
           								} else if b == 0x7f || b == 0x08 {
           									if line.Len() > 0 {
           										s := line.String()
@@ -169,7 +185,7 @@ jobs:
           sleep 1
           cat /tmp/demo-ssh.log
 
-      - name: Boot Android 15 Pixel 6 Emulator and record FGS demo video
+      - name: Boot Android 15 Pixel 6 Emulator and record Dark-Mode 1080p FGS demo video
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -182,7 +198,7 @@ jobs:
           disable-animations: false
           script: bash ./scripts/record-fgs-demo.sh
 
-      - name: Upload FGS Demo MP4 and Verification Screenshots
+      - name: Upload FGS Demo MP4, Timestamps, and Verification Screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
