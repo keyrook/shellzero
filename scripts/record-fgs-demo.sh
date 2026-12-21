@@ -81,9 +81,10 @@ wait_node() {
 }
 
 hide_keyboard() {
-  if adb shell dumpsys input_method 2>/dev/null | grep -q 'mInputShown=true'; then
+  if adb shell dumpsys window InputMethod 2>/dev/null | grep -q 'mHasSurface=true' || \
+     adb shell dumpsys input_method 2>/dev/null | grep -q 'mInputShown=true'; then
     adb shell input keyevent 4
-    sleep 0.35
+    sleep 0.45
   fi
 }
 
@@ -207,34 +208,37 @@ adb shell cmd statusbar expand-notifications
 sleep 1.8
 adb exec-out screencap -p > "${OUT_DIR}/02-shade-no-fgs.png"
 adb shell cmd statusbar collapse
-sleep 0.7
+sleep 1.4
 
 # Phase 2: User taps SSH -> fills prod-eu-01 -> Allow notifications -> Trust & Save TOFU
 T_PHASE2="$(now_ms)"
 adb shell input tap ${COORD_SSH}
-sleep 0.8
+sleep 1.2
 adb shell input tap ${COORD_LABEL}
-sleep 0.7
+sleep 1.0
 adb shell input text "prod-eu-01"
-sleep 0.2
+sleep 0.25
 adb shell input tap ${COORD_TARGET}
-adb shell input text "deploy@10.0.2.2"
 sleep 0.2
+adb shell input text "deploy@10.0.2.2"
+sleep 0.25
 adb shell input tap ${COORD_PORT}
+sleep 0.2
 adb shell input keyevent 123 67 67 67 67
 adb shell input text "2222"
-sleep 0.2
+sleep 0.25
 adb shell input tap ${COORD_PW}
+sleep 0.2
 adb shell input text "demo2026"
-sleep 0.45
+sleep 0.5
 adb exec-out screencap -p > "${OUT_DIR}/03-ssh-sheet-filled.png"
 adb shell input tap ${COORD_CONNECT}
-sleep 1.3
+sleep 1.5
 adb shell input tap ${COORD_ALLOW}
-sleep 1.3
+sleep 1.5
 adb exec-out screencap -p > "${OUT_DIR}/04-tofu-verify.png"
 adb shell input tap ${COORD_TRUST}
-sleep 1.4
+sleep 1.6
 
 # Phase 3: Live SSH2 session active -> hide keyboard -> run docker ps -> show FGS notification
 T_PHASE3="$(now_ms)"
