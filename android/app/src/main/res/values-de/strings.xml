@@ -196,4 +196,106 @@
     <string name="err_ssh_revoked">Server-Hostschlüssel ist in known_hosts widerrufen. Verbindung abgelehnt.</string>
     <string name="err_ssh_cancelled">Authentifizierung abgebrochen.</string>
     <string name="err_ssh_proxyjump_creds">ProxyJump erfordert einen SSH-Schlüssel oder ein Jump-Host-Passwort.</string>
+
+    <!-- v0.2.0 SSH toolbar & reconnect -->
+    <string name="sftp_short">Dateien</string>
+    <string name="tunnels_short">Tunnel</string>
+    <string name="tunnels_count_short">Tunnel (%1$d)</string>
+    <string name="reconnect">Neu verbinden</string>
+    <string name="disconnected_banner">Getrennt · %1$s</string>
+    <string name="disconnected_reason_fmt">Getrennt · %1$s (%2$s)</string>
+    <string name="context_sftp_browser">SFTP-Dateibrowser</string>
+    <string name="context_tunnels">Portweiterleitung (Tunnel)</string>
+
+    <!-- v0.2.0 Native SFTP File Browser -->
+    <string name="sftp_title">SFTP-Dateien · %1$s</string>
+    <string name="sftp_loading">Lade entferntes Verzeichnis…</string>
+    <string name="sftp_empty_dir">Dieses Verzeichnis ist leer.</string>
+    <string name="sftp_no_match">Keine passenden Dateien oder Ordner.</string>
+    <string name="sftp_filter_hint">Dateien filtern…</string>
+    <string name="sftp_upload">Hochladen</string>
+    <string name="sftp_new_folder">Neuer Ordner</string>
+    <string name="sftp_refresh_cd">Verzeichnis aktualisieren</string>
+    <string name="sftp_parent_cd">Übergeordnetes Verzeichnis</string>
+    <string name="sftp_toggle_hidden_cd">Versteckte Dateien ein- oder ausblenden</string>
+    <string name="sftp_truncated_note">Erste %1$d Einträge angezeigt.</string>
+    <string name="sftp_action_preview">Schnellansicht</string>
+    <string name="sftp_action_download">Auf Gerät speichern…</string>
+    <string name="sftp_action_share">Datei teilen…</string>
+    <string name="sftp_action_rename">Umbenennen</string>
+    <string name="sftp_action_open_dir">Ordner öffnen</string>
+    <string name="sftp_preview_truncated">Zeige erste %1$s von %2$s</string>
+    <string name="sftp_preview_binary">Binärdatei (%1$s) — Textvorschau nicht verfügbar. Nutze stattdessen Speichern oder Teilen.</string>
+    <string name="sftp_mkdir_title">Entfernten Ordner erstellen</string>
+    <string name="sftp_mkdir_hint">Ordnername</string>
+    <string name="sftp_rename_title">Element umbenennen</string>
+    <string name="sftp_rename_hint">Neuer Name</string>
+    <string name="sftp_delete_title">Vom Server löschen?</string>
+    <string name="sftp_delete_msg">%1$s dauerhaft vom entfernten Server löschen?</string>
+    <string name="sftp_delete_dir_note">Aus Sicherheitsgründen können nur leere Ordner gelöscht werden.</string>
+    <string name="sftp_transfer_downloading">Lade %1$s herunter (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_uploading">Lade %1$s hoch (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_preparing">Bereite %1$s vor…</string>
+    <string name="sftp_download_saved">%1$s gespeichert</string>
+    <string name="sftp_upload_done">%1$s hochgeladen (%2$s)</string>
+    <string name="sftp_mkdir_done">Ordner %1$s erstellt</string>
+    <string name="sftp_rename_done">Umbenannt in %1$s</string>
+    <string name="sftp_delete_done">%1$s gelöscht</string>
+    <string name="sftp_file_read_failed">Ausgewählte Datei konnte nicht gelesen werden</string>
+    <string name="sftp_file_save_failed">Heruntergeladene Datei konnte nicht gespeichert werden</string>
+    <string name="sftp_invalid_name">Gib einen gültigen Namen ohne Schrägstriche ein</string>
+    <string name="sftp_session_ended">SSH-Sitzung geschlossen</string>
+
+    <!-- v0.2.0 SSH Port Forwarding (Tunnels) -->
+    <string name="tunnels_title">Portweiterleitung · %1$s</string>
+    <string name="tunnels_desc">Lokale (-L) und SOCKS5- (-D) Tunnel binden sicher ausschließlich an Loopback (127.0.0.1).</string>
+    <string name="tunnels_active_section">Aktive Tunnel</string>
+    <string name="tunnels_saved_section">Im Serverprofil gespeichert</string>
+    <string name="tunnels_add_section">Neuen Tunnel starten</string>
+    <string name="tunnels_empty">Noch keine aktiven Portweiterleitungen. Starte unten einen lokalen (-L), entfernten (-R) oder SOCKS5- (-D) Tunnel.</string>
+    <string name="tunnel_kind_local">Lokal (-L)</string>
+    <string name="tunnel_kind_remote">Remote (-R)</string>
+    <string name="tunnel_kind_dynamic">SOCKS5 (-D)</string>
+    <string name="tunnel_bind_port_hint">Lokaler Port (z. B. 8080)</string>
+    <string name="tunnel_remote_bind_port_hint">Entfernter Port (z. B. 9000)</string>
+    <string name="tunnel_socks_port_hint">SOCKS5-Port (z. B. 1080)</string>
+    <string name="tunnel_target_host_hint">Zielhost (z. B. 127.0.0.1)</string>
+    <string name="tunnel_target_port_hint">Zielport (z. B. 80)</string>
+    <string name="tunnel_save_auto">Für diesen Server speichern &amp; automatisch starten</string>
+    <string name="tunnel_start">Tunnel starten</string>
+    <string name="tunnel_stop">Stoppen</string>
+    <string name="tunnel_open_http">Öffnen</string>
+    <string name="tunnel_copy_addr">Kopieren</string>
+    <string name="tunnel_copied_addr">%1$s kopiert</string>
+    <string name="tunnel_started_toast">Tunnel auf %1$s gestartet</string>
+    <string name="tunnel_stopped_toast">Tunnel gestoppt</string>
+    <string name="tunnel_invalid_input">Gib gültige Ports (1–65535) und einen Zielhost ein</string>
+    <string name="tunnel_stats_fmt">%1$d aktiv · ↑ %2$s · ↓ %3$s</string>
+    <string name="tunnel_autostart_badge">Autostart</string>
+
+    <!-- v0.2.0 Known Hosts, Host Search, SSH Config Import & Keep Screen On -->
+    <string name="known_hosts_title">Vertrauenswürdige SSH-Hosts</string>
+    <string name="known_hosts_sub">Geprüfte Fingerabdrücke in ~/.ssh/known_hosts verwalten</string>
+    <string name="known_hosts_desc">ShellZero prüft jeden SSH-Server gegen diese gespeicherten Fingerabdrücke, um Man-in-the-Middle-Angriffe zu verhindern.</string>
+    <string name="known_hosts_empty">Noch keine vertrauenswürdigen SSH-Hostschlüssel gespeichert.</string>
+    <string name="known_hosts_filter_hint">Vertrauenswürdige Hosts filtern…</string>
+    <string name="known_hosts_hashed_label">Gehashter Host-Eintrag</string>
+    <string name="known_hosts_revoked_badge">WIDERRUFEN</string>
+    <string name="known_hosts_delete_title">Vertrauenswürdigen Hostschlüssel entfernen?</string>
+    <string name="known_hosts_delete_msg">%1$s aus known_hosts entfernen? Bei der nächsten Verbindung musst du den Fingerabdruck erneut bestätigen.</string>
+    <string name="known_hosts_removed_toast">Hostschlüssel aus known_hosts entfernt</string>
+    <string name="known_hosts_copied_fp">Fingerabdruck kopiert</string>
+    <string name="ssh_hosts_filter_hint">Gespeicherte Server durchsuchen…</string>
+    <string name="ssh_hosts_no_match">Keine passenden gespeicherten Server.</string>
+    <string name="ssh_import_btn">Importieren</string>
+    <string name="ssh_import_title">~/.ssh/config importieren</string>
+    <string name="ssh_import_desc">Wähle eine OpenSSH-Konfigurationsdatei oder füge ihren Inhalt ein. Platzhalter-Regeln werden ignoriert; passende SSH-Schlüssel und Tunnel werden automatisch verknüpft.</string>
+    <string name="ssh_import_choose_file">Config-Datei wählen…</string>
+    <string name="ssh_import_paste_hint">Host prod\n  HostName 10.0.0.5\n  User ubuntu\n  Port 22</string>
+    <string name="ssh_import_preview_fmt">%1$d Server zum Import bereit (%2$d Duplikat(e) übersprungen)</string>
+    <string name="ssh_import_none_found">Noch keine konkreten Host-Einträge gefunden.</string>
+    <string name="ssh_import_action">Server importieren</string>
+    <string name="ssh_import_done_toast">%1$d Server importiert</string>
+    <string name="ssh_import_file_too_large">Config-Datei ist zu groß (max. 512 KB)</string>
+    <string name="settings_keep_screen_on">Bildschirm aktiv lassen, solange Terminal geöffnet ist</string>
 </resources>

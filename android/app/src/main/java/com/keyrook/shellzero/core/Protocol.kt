@@ -107,6 +107,48 @@ data class AuthPromptData(
     val questions: List<AuthQuestion>,
 )
 
+data class TunnelSpecData(
+    val id: String = "",
+    val kind: String, // "local" | "remote" | "dynamic"
+    val bindAddr: String = "127.0.0.1",
+    val bindPort: Int,
+    val targetHost: String = "",
+    val targetPort: Int = 0,
+)
+
+data class TunnelStatusData(
+    val id: String,
+    val kind: String,
+    val bindAddr: String,
+    val bindPort: Int,
+    val targetHost: String = "",
+    val targetPort: Int = 0,
+    val active: Boolean = true,
+    val activeConns: Long = 0L,
+    val bytesTx: Long = 0L,
+    val bytesRx: Long = 0L,
+    val error: String = "",
+)
+
+data class SftpEntry(
+    val name: String,
+    val path: String,
+    val size: Long,
+    val isDir: Boolean,
+    val isSymlink: Boolean,
+    val mode: String,
+    val modTime: Long,
+)
+
+data class KnownHostEntry(
+    val line: Int,
+    val hosts: String,
+    val hashed: Boolean,
+    val marker: String,
+    val keyType: String,
+    val fingerprint: String,
+)
+
 data class SshRequestData(
     val sessionId: String,
     val target: String = "",
@@ -115,6 +157,7 @@ data class SshRequestData(
     val port: Int = 0,
     val proxyJump: String = "",
     val keyName: String = "",
+    val forwards: List<TunnelSpecData> = emptyList(),
     val openUi: Boolean = false,
 )
 
@@ -123,7 +166,7 @@ sealed class CoreEvent {
     data class Opened(val sessionId: String, val kind: String, val label: String) : CoreEvent()
     data class Frame(val frame: TerminalFrame) : CoreEvent()
     data class Closed(val sessionId: String, val reason: String) : CoreEvent()
-    data class Error(val sessionId: String, val message: String) : CoreEvent()
+    data class Error(val sessionId: String, val message: String, val reqId: String = "") : CoreEvent()
     data class InputAck(val sessionId: String, val seq: Long, val ok: Boolean, val message: String = "") : CoreEvent()
     data class HostKeyRequired(val prompt: HostKeyPrompt) : CoreEvent()
     data class AuthPrompt(val prompt: AuthPromptData) : CoreEvent()
@@ -135,6 +178,63 @@ sealed class CoreEvent {
     data class Osc52Copy(val sessionId: String, val text: String) : CoreEvent()
     data class SearchResult(val sessionId: String, val total: Int, val selectedIndex: Int) : CoreEvent()
     data class LogExported(val sessionId: String, val text: String, val exportPath: String = "", val exportBytes: Int = 0) : CoreEvent()
+    data class SftpList(
+        val sessionId: String,
+        val reqId: String,
+        val path: String,
+        val entries: List<SftpEntry>,
+        val truncated: Boolean = false,
+    ) : CoreEvent()
+    data class SftpPreview(
+        val sessionId: String,
+        val reqId: String,
+        val path: String,
+        val text: String,
+        val size: Long,
+        val truncated: Boolean,
+        val binary: Boolean,
+    ) : CoreEvent()
+    data class SftpProgress(
+        val sessionId: String,
+        val reqId: String,
+        val op: String,
+        val path: String,
+        val bytesDone: Long,
+        val bytesTotal: Long,
+    ) : CoreEvent()
+    data class SftpTransferOk(
+        val sessionId: String,
+        val reqId: String,
+        val op: String,
+        val path: String,
+        val localPath: String,
+        val bytesTotal: Long,
+    ) : CoreEvent()
+    data class SftpOpOk(
+        val sessionId: String,
+        val reqId: String,
+        val op: String,
+        val path: String,
+    ) : CoreEvent()
+    data class SftpError(
+        val sessionId: String,
+        val reqId: String,
+        val message: String,
+    ) : CoreEvent()
+    data class TunnelList(
+        val sessionId: String,
+        val reqId: String,
+        val tunnels: List<TunnelStatusData>,
+    ) : CoreEvent()
+    data class TunnelError(
+        val sessionId: String,
+        val reqId: String,
+        val message: String,
+    ) : CoreEvent()
+    data class KnownHostsData(
+        val reqId: String,
+        val entries: List<KnownHostEntry>,
+    ) : CoreEvent()
     data class CoreDied(val reason: String) : CoreEvent()
 }
 
@@ -145,7 +245,7 @@ object Protocol {
         val obj = JSONObject(jsonStr)
         return when (obj.optString("type")) {
             "hello_ok" -> CoreEvent.HelloOk(
-                version = obj.optString("version", "0.1.0"),
+                version = obj.optString("version", "0.2.0"),
                 vtVersion = obj.optString("vt_version", "1.1.0"),
                 defaultShell = obj.optString("default_shell", "/system/bin/sh"),
             )
@@ -162,6 +262,7 @@ object Protocol {
             "error" -> CoreEvent.Error(
                 sessionId = obj.optString("id"),
                 message = obj.optString("message", "Unknown error"),
+                reqId = obj.optString("req_id", ""),
             )
             "input_ack" -> CoreEvent.InputAck(
                 sessionId = obj.optString("id"),
@@ -232,6 +333,7 @@ object Protocol {
                         port = req.optInt("port", 0),
                         proxyJump = req.optString("proxy_jump", ""),
                         keyName = req.optString("key_name", ""),
+                        forwards = parseTunnelSpecs(req.optJSONArray("forwards")),
                         openUi = req.optBoolean("open_ui", false),
                     )
                 )
@@ -255,7 +357,127 @@ object Protocol {
                 exportPath = obj.optString("export_path"),
                 exportBytes = obj.optInt("export_bytes", 0),
             )
+            "sftp_list_ok" -> {
+                val arr = obj.optJSONArray("entries") ?: JSONArray()
+                val entries = List(arr.length()) { i ->
+                    val e = arr.optJSONObject(i) ?: JSONObject()
+                    SftpEntry(
+                        name = e.optString("name", ""),
+                        path = e.optString("path", ""),
+                        size = e.optLong("size", 0L),
+                        isDir = e.optBoolean("is_dir", false),
+                        isSymlink = e.optBoolean("is_symlink", false),
+                        mode = e.optString("mode", ""),
+                        modTime = e.optLong("mod_time", 0L),
+                    )
+                }
+                CoreEvent.SftpList(
+                    sessionId = obj.optString("id"),
+                    reqId = obj.optString("req_id", ""),
+                    path = obj.optString("path", "/"),
+                    entries = entries,
+                    truncated = obj.optBoolean("truncated", false),
+                )
+            }
+            "sftp_preview_ok" -> CoreEvent.SftpPreview(
+                sessionId = obj.optString("id"),
+                reqId = obj.optString("req_id", ""),
+                path = obj.optString("path", ""),
+                text = obj.optString("text", ""),
+                size = obj.optLong("size", 0L),
+                truncated = obj.optBoolean("truncated", false),
+                binary = obj.optBoolean("binary", false),
+            )
+            "sftp_progress" -> CoreEvent.SftpProgress(
+                sessionId = obj.optString("id"),
+                reqId = obj.optString("req_id", ""),
+                op = obj.optString("op", ""),
+                path = obj.optString("path", ""),
+                bytesDone = obj.optLong("bytes_done", 0L),
+                bytesTotal = obj.optLong("bytes_total", 0L),
+            )
+            "sftp_transfer_ok" -> CoreEvent.SftpTransferOk(
+                sessionId = obj.optString("id"),
+                reqId = obj.optString("req_id", ""),
+                op = obj.optString("op", ""),
+                path = obj.optString("path", ""),
+                localPath = obj.optString("local_path", ""),
+                bytesTotal = obj.optLong("bytes_total", 0L),
+            )
+            "sftp_op_ok" -> CoreEvent.SftpOpOk(
+                sessionId = obj.optString("id"),
+                reqId = obj.optString("req_id", ""),
+                op = obj.optString("op", ""),
+                path = obj.optString("path", ""),
+            )
+            "sftp_err" -> CoreEvent.SftpError(
+                sessionId = obj.optString("id"),
+                reqId = obj.optString("req_id", ""),
+                message = obj.optString("message", "SFTP error"),
+            )
+            "tunnel_list" -> {
+                val arr = obj.optJSONArray("tunnels") ?: JSONArray()
+                val list = List(arr.length()) { i ->
+                    val t = arr.optJSONObject(i) ?: JSONObject()
+                    TunnelStatusData(
+                        id = t.optString("id", ""),
+                        kind = t.optString("kind", "local"),
+                        bindAddr = t.optString("bind_addr", "127.0.0.1"),
+                        bindPort = t.optInt("bind_port", 0),
+                        targetHost = t.optString("target_host", ""),
+                        targetPort = t.optInt("target_port", 0),
+                        active = t.optBoolean("active", false),
+                        activeConns = t.optLong("active_conns", 0L),
+                        bytesTx = t.optLong("bytes_tx", 0L),
+                        bytesRx = t.optLong("bytes_rx", 0L),
+                        error = t.optString("error", ""),
+                    )
+                }
+                CoreEvent.TunnelList(
+                    sessionId = obj.optString("id"),
+                    reqId = obj.optString("req_id", ""),
+                    tunnels = list,
+                )
+            }
+            "tunnel_err" -> CoreEvent.TunnelError(
+                sessionId = obj.optString("id"),
+                reqId = obj.optString("req_id", ""),
+                message = obj.optString("message", "Port forwarding error"),
+            )
+            "known_hosts_data" -> {
+                val arr = obj.optJSONArray("known_hosts") ?: JSONArray()
+                val list = List(arr.length()) { i ->
+                    val k = arr.optJSONObject(i) ?: JSONObject()
+                    KnownHostEntry(
+                        line = k.optInt("line", 0),
+                        hosts = k.optString("hosts", ""),
+                        hashed = k.optBoolean("hashed", false),
+                        marker = k.optString("marker", ""),
+                        keyType = k.optString("key_type", ""),
+                        fingerprint = k.optString("fingerprint", ""),
+                    )
+                }
+                CoreEvent.KnownHostsData(
+                    reqId = obj.optString("req_id", ""),
+                    entries = list,
+                )
+            }
             else -> null
+        }
+    }
+
+    internal fun parseTunnelSpecs(arr: JSONArray?): List<TunnelSpecData> {
+        if (arr == null) return emptyList()
+        return List(arr.length()) { i ->
+            val o = arr.optJSONObject(i) ?: JSONObject()
+            TunnelSpecData(
+                id = o.optString("id", ""),
+                kind = o.optString("kind", "local"),
+                bindAddr = o.optString("bind_addr", "127.0.0.1").ifBlank { "127.0.0.1" },
+                bindPort = o.optInt("bind_port", 0),
+                targetHost = o.optString("target_host", ""),
+                targetPort = o.optInt("target_port", 0),
+            )
         }
     }
 

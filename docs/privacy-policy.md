@@ -1,6 +1,6 @@
 # ShellZero Privacy Policy
 
-_Last updated: December 21, 2026_
+_Last updated: December 22, 2026_
 
 **ShellZero** (`SSH Terminal - ShellZero` browser extension and `ShellZero` native Android app, `com.keyrook.shellzero`) is an open-source terminal and SSH client published by **Keyrook** (BRICK IT ALL LLC).
 
@@ -18,16 +18,17 @@ _Last updated: December 21, 2026_
 ShellZero for Android stores its configuration strictly in private app-scoped storage on your device (`SharedPreferences` and app-private files), excluded from Android cloud backups and device-to-device transfers (`allowBackup="false"`, `dataExtractionRules`, `fullBackupContent`):
 
 - **SSH private keys:** Generated Ed25519 keys or imported OpenSSH/PEM private keys are encrypted at rest using **Android Keystore AES-256-GCM**. If you enable Biometric Key Lock, keys are bound to `BIOMETRIC_STRONG` hardware authentication via Android's `BiometricPrompt`.
-- **Saved SSH host profiles:** Labels, hostnames, ports, usernames, optional ProxyJump specs, key references, and accent colors — never passwords or passphrases.
-- **Trusted host fingerprints (`known_hosts`):** Saved locally in app-private storage (`home/.ssh/known_hosts`) for TOFU verification and host-key-change (MITM) warnings.
-- **Preferences & snippets:** Selected theme, accent color, font size, cursor style, input mode (IME/RAW), privacy screen setting (`FLAG_SECURE`), OSC 52 opt-in, and your saved command snippets.
+- **Saved SSH host profiles:** Labels, hostnames, ports, usernames, optional ProxyJump specs, optional port-forwarding rules (`-L`/`-R`/`-D`), key references, and accent colors — never passwords or passphrases.
+- **Trusted host fingerprints (`known_hosts`):** Saved locally in app-private storage (`home/.ssh/known_hosts`) for TOFU verification, host-key-change (MITM) warnings, and in-app fingerprint management.
+- **Preferences & snippets:** Selected theme, accent color, font size, cursor style, input mode (IME/RAW), privacy screen setting (`FLAG_SECURE`), keep-screen-awake setting (`FLAG_KEEP_SCREEN_ON`), OSC 52 opt-in, and your saved command snippets.
 
 ### Android permissions & system features
 
 - **Internet (`INTERNET`):** Used exclusively to establish direct SSH2 connections to the hosts you enter. ShellZero makes zero background calls to Keyrook or third-party servers.
 - **Foreground Service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`) & Notifications (`POST_NOTIFICATIONS`):** Started **only while you have an active SSH2 connection** so Android keeps your live remote shell running when you switch apps, with an ongoing notification and one-tap **Disconnect All** control. Not used for local/offline tabs.
 - **Biometrics (Android `BiometricPrompt`):** Used locally only when you enable Biometric Key Lock to seal or unlock encrypted SSH private keys. ShellZero never sees or stores biometric data.
-- **File import & session log export:** Key file import uses Android's Storage Access Framework (`ACTION_OPEN_DOCUMENT`) to read only the specific file you select. Exporting a session log writes a temporary `.txt` file to app-private cache (`cache/exports/`) and shares it solely with the app you pick via `FileProvider`.
+- **File import, SFTP transfers & session log export:** Key file import, `~/.ssh/config` import, and SFTP upload/download use Android's Storage Access Framework (`ACTION_OPEN_DOCUMENT` / `ACTION_CREATE_DOCUMENT`) with zero broad storage permissions — ShellZero accesses only the specific files you choose. Active SFTP transfers and exported logs stage temporarily inside app-private cache (`cache/sftp_stage/`, `cache/exports/`) and are deleted automatically after completion or cancellation.
+- **SSH Port Forwarding (`-L` / `-R` / `-D`):** Local and dynamic SOCKS5 tunnels bind strictly to device loopback (`127.0.0.1` / `::1`) so they are never exposed to external Wi-Fi or LAN networks. As with standard OpenSSH on desktop and Android, other local apps running on your same device can connect to active loopback tunnel ports until you stop the tunnel or close the SSH session.
 
 ### Deleting your data on Android
 

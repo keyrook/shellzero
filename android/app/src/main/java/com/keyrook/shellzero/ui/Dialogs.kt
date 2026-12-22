@@ -236,6 +236,8 @@ object Dialogs {
         onHostsChanged: () -> Unit = {},
         onConnectProfile: (profile: SshHostProfile, password: String, jumpPassword: String) -> Unit,
         onManageKeys: () -> Unit,
+        onImportConfig: () -> Unit = {},
+        onManageKnownHosts: () -> Unit = {},
     ) {
         val hosts = vault.loadHosts().toMutableList()
         val keys = vault.loadKeys()
@@ -247,6 +249,31 @@ object Dialogs {
             setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 12))
         }
 
+        // Action row for Import ~/.ssh/config + Trusted Hosts (known_hosts)
+        val utilRow = row(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(ctx, 8) }
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.ssh_import_btn), filled = false, compact = true) {
+                dlg.dismiss()
+                onImportConfig()
+            }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(ctx, 8) })
+            addView(pillButton(ctx, theme, accent, ctx.getString(R.string.known_hosts_title), filled = false, compact = true) {
+                dlg.dismiss()
+                onManageKnownHosts()
+            })
+        }
+        body.addView(utilRow)
+
+        var currentFilter = ""
+        val filterEt = input(ctx, theme, ctx.getString(R.string.ssh_hosts_filter_hint)).apply {
+            isSingleLine = true
+            visibility = if (hosts.size >= 3) View.VISIBLE else View.GONE
+        }
+        body.addView(filterEt)
+
         // Saved hosts list
         val listBox = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -255,10 +282,27 @@ object Dialogs {
 
         fun rebuildHostList() {
             listBox.removeAllViews()
+            filterEt.visibility = if (hosts.size >= 3 || currentFilter.isNotEmpty()) View.VISIBLE else View.GONE
             if (hosts.isEmpty()) {
                 listBox.addView(mutedText(ctx, theme, ctx.getString(R.string.ssh_hosts_empty)))
             } else {
-                for (h in hosts) {
+                val q = currentFilter.trim().lowercase(Locale.ROOT)
+                val filtered = if (q.isEmpty()) {
+                    hosts
+                } else {
+                    hosts.filter { h ->
+                        h.label.lowercase(Locale.ROOT).contains(q) ||
+                            h.host.lowercase(Locale.ROOT).contains(q) ||
+                            h.user.lowercase(Locale.ROOT).contains(q) ||
+                            h.proxyJump.lowercase(Locale.ROOT).contains(q) ||
+                            h.port.toString().contains(q)
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    listBox.addView(mutedText(ctx, theme, ctx.getString(R.string.ssh_hosts_no_match)))
+                    return
+                }
+                for (h in filtered) {
                     val hostColor = parseColor(h.colorHex, accent)
                     val card = LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -294,8 +338,9 @@ object Dialogs {
                         })
                         val keyTag = keys.firstOrNull { it.id == h.keyId }?.name?.let { " · $it" } ?: ""
                         val jumpTag = if (h.proxyJump.isNotBlank()) " · ↷ ${h.proxyJump}" else ""
+                        val tunTag = if (h.tunnels.isNotEmpty()) " · ⇄ ${h.tunnels.size}" else ""
                         addView(TextView(ctx).apply {
-                            text = "${h.user}@${h.host}:${h.port}$keyTag$jumpTag"
+                            text = "${h.user}@${h.host}:${h.port}$keyTag$jumpTag$tunTag"
                             setTextColor(theme.muted)
                             textSize = 12f
                             typeface = Typeface.MONOSPACE
@@ -370,6 +415,14 @@ object Dialogs {
             }
         }
         rebuildHostList()
+        filterEt.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                currentFilter = s?.toString().orEmpty()
+                rebuildHostList()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         body.addView(listBox)
 
         // Quick Connect / Add Server form
@@ -1470,6 +1523,7 @@ object Dialogs {
         onToggleBiometricLock: (enable: Boolean, onResult: (Boolean) -> Unit) -> Unit,
         onExportLog: () -> Unit,
         onOpenPrivacyPolicy: () -> Unit = {},
+        onManageKnownHosts: () -> Unit = {},
     ) {
         var s = current
         val dlg = createKeyrookDialog(ctx)
@@ -1479,9 +1533,9 @@ object Dialogs {
 
         val appVersion = try {
             @Suppress("DEPRECATION")
-            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1.0"
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.2.0"
         } catch (_: Throwable) {
-            "0.1.0"
+            "0.2.0"
         }
 
         // Rebuild sheet content IN PLACE on theme/accent/cursor change so there is ZERO
@@ -1683,10 +1737,49 @@ object Dialogs {
                     onSettingsChanged(s)
                 }
             }
+            val keepAwakeCb = CheckBox(ctx).apply {
+                text = ctx.getString(R.string.settings_keep_screen_on)
+                setTextColor(theme.fg)
+                textSize = 14f
+                minimumHeight = dp(ctx, 48)
+                isChecked = s.keepScreenOn
+                setOnCheckedChangeListener { _, checked ->
+                    s = s.copy(keepScreenOn = checked)
+                    onSettingsChanged(s)
+                }
+            }
             body.addView(rawCb)
             body.addView(bioCb)
             body.addView(osc52Cb)
             body.addView(privacyScreenCb)
+            body.addView(keepAwakeCb)
+
+            val knownHostsCard = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                minimumHeight = dp(ctx, 48)
+                setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
+                background = cardBg(ctx, theme, theme.border, KeyrookTokens.RADIUS_CONTROL_DP)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(ctx, 10) }
+                addView(TextView(ctx).apply {
+                    text = ctx.getString(R.string.known_hosts_title)
+                    setTextColor(KeyrookTokens.actionText(theme.isLight))
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                })
+                addView(TextView(ctx).apply {
+                    text = ctx.getString(R.string.known_hosts_sub)
+                    setTextColor(theme.muted)
+                    textSize = 12f
+                })
+                setOnClickListener {
+                    dlg.dismiss()
+                    onManageKnownHosts()
+                }
+            }
+            body.addView(knownHostsCard)
 
             val privacyCard = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1753,14 +1846,17 @@ object Dialogs {
 
     // --- Unified Keyrook Sheet Chrome ---
 
-    private fun createKeyrookDialog(ctx: Context): Dialog = Dialog(ctx).apply {
+    internal fun createKeyrookDialog(ctx: Context, onDismiss: (() -> Unit)? = null): Dialog = Dialog(ctx).apply {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         val set = activeDialogs.getOrPut(ctx) { Collections.newSetFromMap(WeakHashMap()) }
         set.add(this)
-        setOnDismissListener { activeDialogs[ctx]?.remove(this) }
+        setOnDismissListener {
+            activeDialogs[ctx]?.remove(this)
+            onDismiss?.invoke()
+        }
     }
 
-    private fun presentKeyrookSheet(dlg: Dialog, content: View) {
+    internal fun presentKeyrookSheet(dlg: Dialog, content: View) {
         dlg.setContentView(
             content,
             ViewGroup.LayoutParams(
@@ -1780,7 +1876,7 @@ object Dialogs {
         }
     }
 
-    private fun buildSheetFrame(
+    internal fun buildSheetFrame(
         ctx: Context,
         theme: TerminalTheme,
         title: String,
@@ -1908,7 +2004,7 @@ object Dialogs {
         return card
     }
 
-    private fun footerRow(ctx: Context, theme: TerminalTheme): LinearLayout =
+    internal fun footerRow(ctx: Context, theme: TerminalTheme): LinearLayout =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -1920,13 +2016,13 @@ object Dialogs {
             )
         }
 
-    private fun row(ctx: Context): LinearLayout =
+    internal fun row(ctx: Context): LinearLayout =
         LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
 
-    private fun weight1(): LinearLayout.LayoutParams =
+    internal fun weight1(): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
-    private fun sectionLabel(ctx: Context, theme: TerminalTheme, t: String): TextView =
+    internal fun sectionLabel(ctx: Context, theme: TerminalTheme, t: String): TextView =
         TextView(ctx).apply {
             text = t
             setTextColor(theme.muted)
@@ -1935,21 +2031,21 @@ object Dialogs {
             setPadding(0, dp(ctx, 12), 0, dp(ctx, 6))
         }
 
-    private fun bodyText(ctx: Context, theme: TerminalTheme, t: String): TextView =
+    internal fun bodyText(ctx: Context, theme: TerminalTheme, t: String): TextView =
         TextView(ctx).apply {
             text = t
             setTextColor(theme.fg)
             textSize = 14f
         }
 
-    private fun mutedText(ctx: Context, theme: TerminalTheme, t: String): TextView =
+    internal fun mutedText(ctx: Context, theme: TerminalTheme, t: String): TextView =
         TextView(ctx).apply {
             text = t
             setTextColor(theme.muted)
             textSize = 14f
         }
 
-    private fun input(ctx: Context, theme: TerminalTheme, hintText: String, ltr: Boolean = false): EditText =
+    internal fun input(ctx: Context, theme: TerminalTheme, hintText: String, ltr: Boolean = false): EditText =
         EditText(ctx).apply {
             hint = hintText
             setHintTextColor(theme.muted)
@@ -1988,14 +2084,14 @@ object Dialogs {
             }
         }
 
-    private fun cardBg(ctx: Context, theme: TerminalTheme, strokeColor: Int, radiusDp: Int): GradientDrawable =
+    internal fun cardBg(ctx: Context, theme: TerminalTheme, strokeColor: Int, radiusDp: Int): GradientDrawable =
         GradientDrawable().apply {
             cornerRadius = dp(ctx, radiusDp).toFloat()
             setColor(theme.bg)
             setStroke(dp(ctx, 1), strokeColor)
         }
 
-    private fun iconButton(
+    internal fun iconButton(
         ctx: Context,
         iconRes: Int,
         tint: Int,
@@ -2010,7 +2106,7 @@ object Dialogs {
         setOnClickListener { onClick() }
     }
 
-    private fun pillButton(
+    internal fun pillButton(
         ctx: Context,
         theme: TerminalTheme,
         accent: Int,
@@ -2055,6 +2151,6 @@ object Dialogs {
         fallback
     }
 
-    private fun dp(ctx: Context, v: Int): Int =
+    internal fun dp(ctx: Context, v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
 }

@@ -204,4 +204,106 @@
     <string name="err_ssh_revoked">مفتاح مضيف الخادم مُلغى في known_hosts. تم رفض الاتصال.</string>
     <string name="err_ssh_cancelled">تم إلغاء المصادقة.</string>
     <string name="err_ssh_proxyjump_creds">يتطلب ProxyJump مفتاح SSH أو كلمة مرور لمضيف القفز.</string>
+
+    <!-- v0.2.0 SSH toolbar & reconnect -->
+    <string name="sftp_short">الملفات</string>
+    <string name="tunnels_short">الأنفاق</string>
+    <string name="tunnels_count_short">الأنفاق (%1$d)</string>
+    <string name="reconnect">إعادة الاتصال</string>
+    <string name="disconnected_banner">غير متصل · %1$s</string>
+    <string name="disconnected_reason_fmt">غير متصل · %1$s (%2$s)</string>
+    <string name="context_sftp_browser">متصفح ملفات SFTP</string>
+    <string name="context_tunnels">إعادة توجيه المنافذ (الأنفاق)</string>
+
+    <!-- v0.2.0 Native SFTP File Browser -->
+    <string name="sftp_title">ملفات SFTP · %1$s</string>
+    <string name="sftp_loading">جارٍ تحميل المجلد البعيد…</string>
+    <string name="sftp_empty_dir">هذا المجلد فارغ.</string>
+    <string name="sftp_no_match">لا توجد ملفات أو مجلدات مطابقة.</string>
+    <string name="sftp_filter_hint">تصفية الملفات…</string>
+    <string name="sftp_upload">رفع</string>
+    <string name="sftp_new_folder">مجلد جديد</string>
+    <string name="sftp_refresh_cd">تحديث المجلد</string>
+    <string name="sftp_parent_cd">المجلد الأعلى</string>
+    <string name="sftp_toggle_hidden_cd">إظهار أو إخفاء الملفات المخفية</string>
+    <string name="sftp_truncated_note">عرض أول %1$d عنصر.</string>
+    <string name="sftp_action_preview">معاينة سريعة</string>
+    <string name="sftp_action_download">حفظ في الجهاز…</string>
+    <string name="sftp_action_share">مشاركة الملف…</string>
+    <string name="sftp_action_rename">إعادة التسمية</string>
+    <string name="sftp_action_open_dir">فتح المجلد</string>
+    <string name="sftp_preview_truncated">عرض أول %1$s من أصل %2$s</string>
+    <string name="sftp_preview_binary">ملف ثنائي (%1$s) — المعاينة النصية غير متوفرة. استخدم الحفظ أو المشاركة بدلًا من ذلك.</string>
+    <string name="sftp_mkdir_title">إنشاء مجلد بعيد</string>
+    <string name="sftp_mkdir_hint">اسم المجلد</string>
+    <string name="sftp_rename_title">إعادة تسمية العنصر</string>
+    <string name="sftp_rename_hint">الاسم الجديد</string>
+    <string name="sftp_delete_title">حذف من الخادم؟</string>
+    <string name="sftp_delete_msg">حذف %1$s نهائيًا من الخادم البعيد؟</string>
+    <string name="sftp_delete_dir_note">لا يمكن حذف سوى المجلدات الفارغة بأمان.</string>
+    <string name="sftp_transfer_downloading">جارٍ تنزيل %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_uploading">جارٍ رفع %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_preparing">جارٍ تحضير %1$s…</string>
+    <string name="sftp_download_saved">تم حفظ %1$s</string>
+    <string name="sftp_upload_done">تم رفع %1$s (%2$s)</string>
+    <string name="sftp_mkdir_done">تم إنشاء المجلد %1$s</string>
+    <string name="sftp_rename_done">تمت إعادة التسمية إلى %1$s</string>
+    <string name="sftp_delete_done">تم حذف %1$s</string>
+    <string name="sftp_file_read_failed">تعذر قراءة الملف المحدد</string>
+    <string name="sftp_file_save_failed">تعذر حفظ الملف المُنزّل</string>
+    <string name="sftp_invalid_name">أدخل اسمًا صالحًا بدون شرطات مائلة</string>
+    <string name="sftp_session_ended">أُغلقت جلسة SSH</string>
+
+    <!-- v0.2.0 SSH Port Forwarding (Tunnels) -->
+    <string name="tunnels_title">إعادة توجيه المنافذ · %1$s</string>
+    <string name="tunnels_desc">ترتبط الأنفاق المحلية (-L) وSOCKS5 (-D) بأمان بالواجهة المحلية (127.0.0.1) فقط.</string>
+    <string name="tunnels_active_section">الأنفاق النشطة</string>
+    <string name="tunnels_saved_section">المحفوظة في ملف الخادم</string>
+    <string name="tunnels_add_section">بدء نفق جديد</string>
+    <string name="tunnels_empty">لا توجد أنفاق نشطة بعد. ابدأ نفقًا محليًا (-L) أو بعيدًا (-R) أو SOCKS5 (-D) أدناه.</string>
+    <string name="tunnel_kind_local">محلي (-L)</string>
+    <string name="tunnel_kind_remote">بعيد (-R)</string>
+    <string name="tunnel_kind_dynamic">SOCKS5 (-D)</string>
+    <string name="tunnel_bind_port_hint">المنفذ المحلي (مثل 8080)</string>
+    <string name="tunnel_remote_bind_port_hint">المنفذ البعيد (مثل 9000)</string>
+    <string name="tunnel_socks_port_hint">منفذ SOCKS5 (مثل 1080)</string>
+    <string name="tunnel_target_host_hint">المضيف الهدف (مثل 127.0.0.1)</string>
+    <string name="tunnel_target_port_hint">المنفذ الهدف (مثل 80)</string>
+    <string name="tunnel_save_auto">حفظ وتشغيل تلقائي لهذا الخادم</string>
+    <string name="tunnel_start">بدء النفق</string>
+    <string name="tunnel_stop">إيقاف</string>
+    <string name="tunnel_open_http">فتح</string>
+    <string name="tunnel_copy_addr">نسخ</string>
+    <string name="tunnel_copied_addr">تم نسخ %1$s</string>
+    <string name="tunnel_started_toast">بدأ النفق على %1$s</string>
+    <string name="tunnel_stopped_toast">تم إيقاف النفق</string>
+    <string name="tunnel_invalid_input">أدخل أرقام منافذ صالحة (1–65535) ومضيفًا هدفًا</string>
+    <string name="tunnel_stats_fmt">%1$d نشط · ↑ %2$s · ↓ %3$s</string>
+    <string name="tunnel_autostart_badge">تشغيل تلقائي</string>
+
+    <!-- v0.2.0 Known Hosts, Host Search, SSH Config Import & Keep Screen On -->
+    <string name="known_hosts_title">مضيفو SSH الموثوقون</string>
+    <string name="known_hosts_sub">إدارة البصمات الموثّقة في ~/.ssh/known_hosts</string>
+    <string name="known_hosts_desc">يتحقق ShellZero من كل خادم SSH مقابل هذه البصمات المحفوظة لمنع هجمات الوسيط.</string>
+    <string name="known_hosts_empty">لا توجد مفاتيح مضيف SSH موثوقة محفوظة بعد.</string>
+    <string name="known_hosts_filter_hint">تصفية المضيفين الموثوقين…</string>
+    <string name="known_hosts_hashed_label">إدخال مضيف مُعمّى</string>
+    <string name="known_hosts_revoked_badge">ملغى</string>
+    <string name="known_hosts_delete_title">إزالة مفتاح المضيف الموثوق؟</string>
+    <string name="known_hosts_delete_msg">إزالة %1$s من known_hosts؟ سيُطلب منك التحقق من بصمته في الاتصال التالي.</string>
+    <string name="known_hosts_removed_toast">تمت إزالة مفتاح المضيف من known_hosts</string>
+    <string name="known_hosts_copied_fp">تم نسخ البصمة</string>
+    <string name="ssh_hosts_filter_hint">البحث في الخوادم المحفوظة…</string>
+    <string name="ssh_hosts_no_match">لا توجد خوادم محفوظة مطابقة.</string>
+    <string name="ssh_import_btn">استيراد</string>
+    <string name="ssh_import_title">استيراد ~/.ssh/config</string>
+    <string name="ssh_import_desc">اختر ملف إعدادات OpenSSH أو الصق محتواه. يتم تجاهل قواعد البدل وربط مفاتيح SSH والأنفاق المطابقة تلقائيًا.</string>
+    <string name="ssh_import_choose_file">اختيار ملف config…</string>
+    <string name="ssh_import_paste_hint">Host prod\n  HostName 10.0.0.5\n  User ubuntu\n  Port 22</string>
+    <string name="ssh_import_preview_fmt">%1$d خادم جاهز للاستيراد (تخطي %2$d مكرر)</string>
+    <string name="ssh_import_none_found">لم يتم العثور على إدخالات Host محددة بعد.</string>
+    <string name="ssh_import_action">استيراد الخوادم</string>
+    <string name="ssh_import_done_toast">تم استيراد %1$d خادم</string>
+    <string name="ssh_import_file_too_large">ملف الإعدادات كبير جدًا (الحد الأقصى 512 كيلوبايت)</string>
+    <string name="settings_keep_screen_on">إبقاء الشاشة مضاءة أثناء فتح الطرفية</string>
 </resources>

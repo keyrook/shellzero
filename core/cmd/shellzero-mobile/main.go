@@ -28,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
@@ -38,7 +39,7 @@ import (
 )
 
 const (
-	coreVersion    = "0.1.0"
+	coreVersion    = "0.2.0"
 	maxFrameBytes  = 4 * 1024 * 1024 // 4 MiB safety cap
 	frameCoalesce  = 16 * time.Millisecond
 	maxOSC52Bytes  = 512 * 1024
@@ -80,9 +81,19 @@ type Incoming struct {
 	ScrollTag         string `json:"scroll_tag,omitempty"` // "top", "bottom", "delta"
 	Delta             int32  `json:"delta,omitempty"`
 	Action            string `json:"action,omitempty"` // search: "start"|"next"|"prev"|"clear"
-	Query             string `json:"query,omitempty"`
-	Comment           string `json:"comment,omitempty"`
-	ExportPath        string `json:"export_path,omitempty"`
+	Query             string                `json:"query,omitempty"`
+	Comment           string                `json:"comment,omitempty"`
+	ExportPath        string                `json:"export_path,omitempty"`
+	ReqID             string                `json:"req_id,omitempty"`
+	Path              string                `json:"path,omitempty"`
+	NewPath           string                `json:"new_path,omitempty"`
+	LocalPath         string                `json:"local_path,omitempty"`
+	MaxBytes          int                   `json:"max_bytes,omitempty"`
+	IsDir             bool                  `json:"is_dir,omitempty"`
+	TunnelID          string                `json:"tunnel_id,omitempty"`
+	Tunnel            *sshclient.TunnelSpec `json:"tunnel,omitempty"`
+	Line              int                   `json:"line,omitempty"`
+	Marker            string                `json:"marker,omitempty"`
 }
 
 // CompactCell is a space-efficient cell payload for native Kotlin/Swift canvas drawing.
@@ -158,9 +169,21 @@ type Outgoing struct {
 	Modes         *FrameModes     `json:"modes,omitempty"`
 	Title         string          `json:"title,omitempty"`
 	Grid          [][]CompactCell `json:"grid,omitempty"`
-	SearchTotal   int             `json:"search_total,omitempty"`
-	SearchIndex   *int            `json:"search_index,omitempty"`
-	SSHRequest    *sshCLIRequest  `json:"ssh_request,omitempty"`
+	SearchTotal   int                        `json:"search_total,omitempty"`
+	SearchIndex   *int                       `json:"search_index,omitempty"`
+	SSHRequest    *sshCLIRequest             `json:"ssh_request,omitempty"`
+	ReqID         string                     `json:"req_id,omitempty"`
+	Op            string                     `json:"op,omitempty"`
+	Path          string                     `json:"path,omitempty"`
+	LocalPath     string                     `json:"local_path,omitempty"`
+	Entries       []SFTPEntry                `json:"entries,omitempty"`
+	Size          int64                      `json:"size,omitempty"`
+	Truncated     *bool                      `json:"truncated,omitempty"`
+	Binary        *bool                      `json:"binary,omitempty"`
+	BytesDone     int64                      `json:"bytes_done,omitempty"`
+	BytesTotal    int64                      `json:"bytes_total,omitempty"`
+	Tunnels       []sshclient.TunnelStatus   `json:"tunnels,omitempty"`
+	KnownHosts    []sshclient.KnownHostEntry `json:"known_hosts,omitempty"`
 }
 
 type liveTransport interface {
@@ -180,9 +203,16 @@ type mobileSession struct {
 	label      string
 	term       *vt.Terminal
 	transport  liveTransport
+	sshClient  *sshclient.Client
+	tunnels    *sshclient.TunnelManager
 	playground *playgroundShell
 	sendFn     func(Outgoing)
 	onEOF      func(id string, gen uint64, reason string)
+	ctx        context.Context
+	cancel     context.CancelFunc
+
+	sftpMu     sync.Mutex
+	sftpClient *sftp.Client
 
 	mu         sync.Mutex
 	dirty      bool
@@ -214,6 +244,17 @@ func newMobileSession(
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var (
+		sshCl *sshclient.Client
+		tMgr  *sshclient.TunnelManager
+	)
+	if cl, ok := tr.(*sshclient.Client); ok && cl != nil {
+		sshCl = cl
+		if rawConn := cl.SSHClient(); rawConn != nil {
+			tMgr = sshclient.NewTunnelManager(rawConn)
+		}
+	}
 	s := &mobileSession{
 		id:         id,
 		gen:        gen,
@@ -221,9 +262,13 @@ func newMobileSession(
 		label:      label,
 		term:       term,
 		transport:  tr,
+		sshClient:  sshCl,
+		tunnels:    tMgr,
 		playground: pg,
 		sendFn:     sendFn,
 		onEOF:      onEOF,
+		ctx:        ctx,
+		cancel:     cancel,
 		dirtyCh:    make(chan struct{}, 1),
 		writeCh:    make(chan writeItem, 256),
 		stopCh:     make(chan struct{}),
@@ -640,8 +685,23 @@ func (s *mobileSession) close() {
 	close(s.stopCh)
 	s.mu.Unlock()
 
+	if s.cancel != nil {
+		s.cancel()
+	}
+	// Close the underlying SSH/PTY transport FIRST so stalled SFTP or remote
+	// cancel-tcpip-forward channels immediately unblock instead of delaying teardown.
 	if s.transport != nil {
 		_ = s.transport.Close()
+	}
+	if s.tunnels != nil {
+		s.tunnels.CloseAll()
+	}
+	s.sftpMu.Lock()
+	sc := s.sftpClient
+	s.sftpClient = nil
+	s.sftpMu.Unlock()
+	if sc != nil {
+		_ = sc.Close()
 	}
 	_ = s.term.Close()
 }
@@ -854,6 +914,7 @@ type daemon struct {
 	sessions    map[string]*mobileSession
 	inFlight    map[string]inFlightAttempt
 	authWaiters map[string]chan authResponse
+	sftpCancels map[string]context.CancelFunc
 }
 
 func newDaemon() *daemon {
@@ -861,6 +922,7 @@ func newDaemon() *daemon {
 		sessions:    make(map[string]*mobileSession),
 		inFlight:    make(map[string]inFlightAttempt),
 		authWaiters: make(map[string]chan authResponse),
+		sftpCancels: make(map[string]context.CancelFunc),
 	}
 }
 
@@ -990,6 +1052,12 @@ func (d *daemon) closeAll() {
 			cancels = append(cancels, att.cancel)
 		}
 		delete(d.inFlight, k)
+	}
+	for k, c := range d.sftpCancels {
+		if c != nil {
+			cancels = append(cancels, c)
+		}
+		delete(d.sftpCancels, k)
 	}
 	all := make([]*mobileSession, 0, len(d.sessions))
 	for k, s := range d.sessions {
@@ -1189,6 +1257,45 @@ func (d *daemon) handle(msg Incoming) {
 			PublicKey:   info.PublicKey,
 			Encrypted:   &enc,
 		})
+
+	case "sftp_list":
+		d.handleSFTPList(msg)
+
+	case "sftp_preview":
+		d.handleSFTPPreview(msg)
+
+	case "sftp_download":
+		d.handleSFTPDownload(msg)
+
+	case "sftp_upload":
+		d.handleSFTPUpload(msg)
+
+	case "sftp_mkdir":
+		d.handleSFTPMkdir(msg)
+
+	case "sftp_rename":
+		d.handleSFTPRename(msg)
+
+	case "sftp_delete":
+		d.handleSFTPDelete(msg)
+
+	case "sftp_cancel":
+		d.cancelSFTP(msg.ReqID)
+
+	case "tunnel_start":
+		d.handleTunnelStart(msg)
+
+	case "tunnel_stop":
+		d.handleTunnelStop(msg)
+
+	case "tunnel_list":
+		d.handleTunnelList(msg)
+
+	case "known_hosts_list":
+		d.handleKnownHostsList(msg)
+
+	case "known_hosts_remove":
+		d.handleKnownHostsRemove(msg)
 
 	case "close":
 		d.closeSession(msg.ID)

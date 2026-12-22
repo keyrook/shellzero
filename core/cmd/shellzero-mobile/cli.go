@@ -33,14 +33,15 @@ import (
 )
 
 type sshCLIRequest struct {
-	Target    string `json:"target,omitempty"`
-	User      string `json:"user,omitempty"`
-	Host      string `json:"host,omitempty"`
-	Port      int    `json:"port,omitempty"`
-	ProxyJump string `json:"proxy_jump,omitempty"`
-	KeyName   string `json:"key_name,omitempty"`
-	ListOnly  bool   `json:"list_only,omitempty"`
-	OpenUI    bool   `json:"open_ui,omitempty"`
+	Target    string                 `json:"target,omitempty"`
+	User      string                 `json:"user,omitempty"`
+	Host      string                 `json:"host,omitempty"`
+	Port      int                    `json:"port,omitempty"`
+	ProxyJump string                 `json:"proxy_jump,omitempty"`
+	KeyName   string                 `json:"key_name,omitempty"`
+	Forwards  []sshclient.TunnelSpec `json:"forwards,omitempty"`
+	ListOnly  bool                   `json:"list_only,omitempty"`
+	OpenUI    bool                   `json:"open_ui,omitempty"`
 }
 
 type savedHostSummary struct {
@@ -125,7 +126,7 @@ func isStdoutTTY(w io.Writer) bool {
 func printToolsHelp(w io.Writer) {
 	fmt.Fprint(w, strings.Join([]string{
 		"ShellZero built-in CLI tools (macOS / Ubuntu style):",
-		"  ssh         Connect via native SSH2 (ssh user@host, ssh -p 2222 -J bastion host, ssh <alias>)",
+		"  ssh         Connect via native SSH2 (ssh user@host, ssh -p 2222 -J bastion -L 8080:localhost:80 host)",
 		"  hosts       List saved SSH hosts and keys (or: ssh --list / ssh --ui)",
 		"  ssh-keygen  Generate Ed25519 keys (-t ed25519 -C comment -f path) or inspect (-lf file)",
 		"  curl        HTTP/HTTPS client (-X -H -d --json -I -i -L -s -S -v -o -u -k -m -f -w)",
@@ -220,8 +221,59 @@ func parseSSHCommandArgs(args []string) (sshCLIRequest, bool, error) {
 			req.KeyName = strings.TrimSpace(v)
 		case strings.HasPrefix(a, "-i") && len(a) > 2:
 			req.KeyName = strings.TrimSpace(a[2:])
+		case a == "-L":
+			v, ni, err := expectVal("L", i)
+			if err != nil {
+				return req, false, err
+			}
+			i = ni
+			spec, err := sshclient.ParseForwardSpec("local", v)
+			if err != nil {
+				return req, false, err
+			}
+			req.Forwards = append(req.Forwards, spec)
+		case strings.HasPrefix(a, "-L") && len(a) > 2:
+			spec, err := sshclient.ParseForwardSpec("local", a[2:])
+			if err != nil {
+				return req, false, err
+			}
+			req.Forwards = append(req.Forwards, spec)
+		case a == "-R":
+			v, ni, err := expectVal("R", i)
+			if err != nil {
+				return req, false, err
+			}
+			i = ni
+			spec, err := sshclient.ParseForwardSpec("remote", v)
+			if err != nil {
+				return req, false, err
+			}
+			req.Forwards = append(req.Forwards, spec)
+		case strings.HasPrefix(a, "-R") && len(a) > 2:
+			spec, err := sshclient.ParseForwardSpec("remote", a[2:])
+			if err != nil {
+				return req, false, err
+			}
+			req.Forwards = append(req.Forwards, spec)
+		case a == "-D":
+			v, ni, err := expectVal("D", i)
+			if err != nil {
+				return req, false, err
+			}
+			i = ni
+			spec, err := sshclient.ParseForwardSpec("dynamic", v)
+			if err != nil {
+				return req, false, err
+			}
+			req.Forwards = append(req.Forwards, spec)
+		case strings.HasPrefix(a, "-D") && len(a) > 2:
+			spec, err := sshclient.ParseForwardSpec("dynamic", a[2:])
+			if err != nil {
+				return req, false, err
+			}
+			req.Forwards = append(req.Forwards, spec)
 		case strings.HasPrefix(a, "-"):
-			return req, false, fmt.Errorf("unsupported option: %s (supported: -p, -l, -J, -i, --list, --ui, --help)", a)
+			return req, false, fmt.Errorf("unsupported option: %s (supported: -p, -l, -J, -i, -L, -R, -D, --list, --ui, --help)", a)
 		default:
 			positional = append(positional, a)
 		}
@@ -303,7 +355,9 @@ func runCLISSH(args []string, stdout, stderr io.Writer) int {
 	req, showHelp, err := parseSSHCommandArgs(args)
 	if showHelp {
 		fmt.Fprint(stdout, strings.Join([]string{
-			"usage: ssh [-p port] [-l user] [-J jump_host] [-i saved_key_name] [user@]host",
+			"usage: ssh [-p port] [-l user] [-J jump_host] [-i saved_key_name]",
+			"           [-L [bind:]port:host:hostport] [-R [bind:]port:host:hostport]",
+			"           [-D [bind:]port] [user@]host",
 			"       ssh <saved_host_alias>",
 			"       ssh --list          List saved SSH hosts",
 			"       ssh --ui            Open SSH Hosts dialog",

@@ -207,4 +207,106 @@
     <string name="err_ssh_revoked">Server host key is revoked in known_hosts. Connection refused.</string>
     <string name="err_ssh_cancelled">Authentication cancelled.</string>
     <string name="err_ssh_proxyjump_creds">ProxyJump requires an SSH key or jump-host password.</string>
+
+    <!-- v0.2.0 SSH toolbar & reconnect -->
+    <string name="sftp_short">Files</string>
+    <string name="tunnels_short">Tunnels</string>
+    <string name="tunnels_count_short">Tunnels (%1$d)</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="disconnected_banner">Disconnected · %1$s</string>
+    <string name="disconnected_reason_fmt">Disconnected · %1$s (%2$s)</string>
+    <string name="context_sftp_browser">SFTP File Browser</string>
+    <string name="context_tunnels">Port Forwarding (Tunnels)</string>
+
+    <!-- v0.2.0 Native SFTP File Browser -->
+    <string name="sftp_title">SFTP Files · %1$s</string>
+    <string name="sftp_loading">Loading remote directory…</string>
+    <string name="sftp_empty_dir">This directory is empty.</string>
+    <string name="sftp_no_match">No matching files or folders.</string>
+    <string name="sftp_filter_hint">Filter files…</string>
+    <string name="sftp_upload">Upload</string>
+    <string name="sftp_new_folder">New Folder</string>
+    <string name="sftp_refresh_cd">Refresh directory</string>
+    <string name="sftp_parent_cd">Parent directory</string>
+    <string name="sftp_toggle_hidden_cd">Show or hide dotfiles</string>
+    <string name="sftp_truncated_note">Showing first %1$d items.</string>
+    <string name="sftp_action_preview">Quick View</string>
+    <string name="sftp_action_download">Save to Device…</string>
+    <string name="sftp_action_share">Share File…</string>
+    <string name="sftp_action_rename">Rename</string>
+    <string name="sftp_action_open_dir">Open Folder</string>
+    <string name="sftp_preview_truncated">Showing first %1$s of %2$s</string>
+    <string name="sftp_preview_binary">Binary file (%1$s) — text preview unavailable. Use Save to Device or Share instead.</string>
+    <string name="sftp_mkdir_title">Create Remote Folder</string>
+    <string name="sftp_mkdir_hint">Folder name</string>
+    <string name="sftp_rename_title">Rename Item</string>
+    <string name="sftp_rename_hint">New name</string>
+    <string name="sftp_delete_title">Delete from server?</string>
+    <string name="sftp_delete_msg">Permanently delete %1$s on the remote server?</string>
+    <string name="sftp_delete_dir_note">Only empty directories can be deleted safely.</string>
+    <string name="sftp_transfer_downloading">Downloading %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_uploading">Uploading %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_preparing">Preparing %1$s…</string>
+    <string name="sftp_download_saved">Saved %1$s</string>
+    <string name="sftp_upload_done">Uploaded %1$s (%2$s)</string>
+    <string name="sftp_mkdir_done">Created folder %1$s</string>
+    <string name="sftp_rename_done">Renamed to %1$s</string>
+    <string name="sftp_delete_done">Deleted %1$s</string>
+    <string name="sftp_file_read_failed">Could not read selected file</string>
+    <string name="sftp_file_save_failed">Could not save downloaded file</string>
+    <string name="sftp_invalid_name">Enter a valid name without slashes</string>
+    <string name="sftp_session_ended">SSH session closed</string>
+
+    <!-- v0.2.0 SSH Port Forwarding (Tunnels) -->
+    <string name="tunnels_title">Port Forwarding · %1$s</string>
+    <string name="tunnels_desc">Local (-L) and SOCKS5 (-D) tunnels bind safely to loopback (127.0.0.1) only.</string>
+    <string name="tunnels_active_section">Active Tunnels</string>
+    <string name="tunnels_saved_section">Saved on Host Profile</string>
+    <string name="tunnels_add_section">Start New Tunnel</string>
+    <string name="tunnels_empty">No active port forwards yet. Start a Local (-L), Remote (-R), or SOCKS5 (-D) tunnel below.</string>
+    <string name="tunnel_kind_local">Local (-L)</string>
+    <string name="tunnel_kind_remote">Remote (-R)</string>
+    <string name="tunnel_kind_dynamic">SOCKS5 (-D)</string>
+    <string name="tunnel_bind_port_hint">Local port (e.g. 8080)</string>
+    <string name="tunnel_remote_bind_port_hint">Remote port (e.g. 9000)</string>
+    <string name="tunnel_socks_port_hint">SOCKS5 port (e.g. 1080)</string>
+    <string name="tunnel_target_host_hint">Target host (e.g. 127.0.0.1)</string>
+    <string name="tunnel_target_port_hint">Target port (e.g. 80)</string>
+    <string name="tunnel_save_auto">Save &amp; auto-start for this server</string>
+    <string name="tunnel_start">Start Tunnel</string>
+    <string name="tunnel_stop">Stop</string>
+    <string name="tunnel_open_http">Open</string>
+    <string name="tunnel_copy_addr">Copy</string>
+    <string name="tunnel_copied_addr">Copied %1$s</string>
+    <string name="tunnel_started_toast">Tunnel started on %1$s</string>
+    <string name="tunnel_stopped_toast">Tunnel stopped</string>
+    <string name="tunnel_invalid_input">Enter valid ports (1–65535) and target host</string>
+    <string name="tunnel_stats_fmt">%1$d active · ↑ %2$s · ↓ %3$s</string>
+    <string name="tunnel_autostart_badge">Auto-start</string>
+
+    <!-- v0.2.0 Known Hosts, Host Search, SSH Config Import & Keep Screen On -->
+    <string name="known_hosts_title">Trusted SSH Hosts</string>
+    <string name="known_hosts_sub">Manage verified fingerprints in ~/.ssh/known_hosts</string>
+    <string name="known_hosts_desc">ShellZero verifies every SSH server against these saved fingerprints to block man-in-the-middle attacks.</string>
+    <string name="known_hosts_empty">No trusted SSH host keys saved yet.</string>
+    <string name="known_hosts_filter_hint">Filter trusted hosts…</string>
+    <string name="known_hosts_hashed_label">Hashed host entry</string>
+    <string name="known_hosts_revoked_badge">REVOKED</string>
+    <string name="known_hosts_delete_title">Remove trusted host key?</string>
+    <string name="known_hosts_delete_msg">Remove %1$s from known_hosts? You will be asked to verify its fingerprint on the next connection.</string>
+    <string name="known_hosts_removed_toast">Removed host key from known_hosts</string>
+    <string name="known_hosts_copied_fp">Copied fingerprint</string>
+    <string name="ssh_hosts_filter_hint">Search saved servers…</string>
+    <string name="ssh_hosts_no_match">No matching saved servers.</string>
+    <string name="ssh_import_btn">Import</string>
+    <string name="ssh_import_title">Import ~/.ssh/config</string>
+    <string name="ssh_import_desc">Choose an OpenSSH config file or paste its contents. Wildcard rules are ignored; matching SSH keys and port forwards are linked automatically.</string>
+    <string name="ssh_import_choose_file">Choose config file…</string>
+    <string name="ssh_import_paste_hint">Host prod\n  HostName 10.0.0.5\n  User ubuntu\n  Port 22</string>
+    <string name="ssh_import_preview_fmt">%1$d server(s) ready to import (%2$d duplicate(s) skipped)</string>
+    <string name="ssh_import_none_found">No concrete Host entries found yet.</string>
+    <string name="ssh_import_action">Import Servers</string>
+    <string name="ssh_import_done_toast">Imported %1$d server(s)</string>
+    <string name="ssh_import_file_too_large">Config file is too large (max 512 KB)</string>
+    <string name="settings_keep_screen_on">Keep screen awake while terminal is open</string>
 </resources>

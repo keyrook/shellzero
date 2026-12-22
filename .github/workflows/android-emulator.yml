@@ -60,7 +60,7 @@ jobs:
       - name: Start local mock SSH2 server (reachable from emulator at 10.0.2.2:2222)
         run: |
           (cd core && go build -o /tmp/mock-ssh ./cmd/mock-ssh)
-          /tmp/mock-ssh :2222 >/tmp/mock-ssh.log 2>&1 &
+          /tmp/mock-ssh 127.0.0.1:2222 >/tmp/mock-ssh.log 2>&1 &
           sleep 1
           cat /tmp/mock-ssh.log
 

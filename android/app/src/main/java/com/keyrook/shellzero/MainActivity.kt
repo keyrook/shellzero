@@ -52,13 +52,16 @@ import com.keyrook.shellzero.core.SshHostProfile
 import com.keyrook.shellzero.core.SshRequestData
 import com.keyrook.shellzero.core.StoredSshKey
 import com.keyrook.shellzero.core.TerminalFrame
+import com.keyrook.shellzero.core.TunnelSpecData
 import com.keyrook.shellzero.core.VaultStore
 import com.keyrook.shellzero.ui.Dialogs
 import com.keyrook.shellzero.ui.KeyrookTokens
 import com.keyrook.shellzero.ui.QuickKeysBar
+import com.keyrook.shellzero.ui.SftpBrowserDialog
 import com.keyrook.shellzero.ui.TerminalTheme
 import com.keyrook.shellzero.ui.TerminalView
 import com.keyrook.shellzero.ui.Themes
+import com.keyrook.shellzero.ui.TunnelsAndHostsDialogs
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
@@ -72,6 +75,9 @@ data class TerminalTab(
     var rawMode: Boolean = false,
     var lastFrame: TerminalFrame? = null,
     var sshProfile: SshHostProfile? = null,
+    var lastDisconnectReason: String = "",
+    var activeTunnelCount: Int = 0,
+    var pendingForwards: List<TunnelSpecData> = emptyList(),
     var composeDraft: String = "",
     var composeSelStart: Int = 0,
     var composeSelEnd: Int = 0,
@@ -86,6 +92,17 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     private lateinit var rootLayout: LinearLayout
     private lateinit var topBar: LinearLayout
     private lateinit var tabsRow: LinearLayout
+    private lateinit var sshBar: LinearLayout
+    private lateinit var sshBarInfoTv: TextView
+    private lateinit var sshFilesBtn: LinearLayout
+    private lateinit var sshFilesIcon: ImageView
+    private lateinit var sshFilesLabel: TextView
+    private lateinit var sshTunnelsBtn: LinearLayout
+    private lateinit var sshTunnelsIcon: ImageView
+    private lateinit var sshTunnelsLabel: TextView
+    private lateinit var reconnectBanner: LinearLayout
+    private lateinit var reconnectTextTv: TextView
+    private lateinit var reconnectBtn: TextView
     private lateinit var searchBar: LinearLayout
     private lateinit var searchInput: EditText
     private lateinit var searchCountTv: TextView
@@ -130,6 +147,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     // Always cleared on Opened, Error, CoreDied, host-key cancel, or tab close.
     private val pendingAuthAttempts = mutableMapOf<String, PendingAuthAttempt>()
     private var pendingPemFileCallback: ((fileName: String, content: String) -> Unit)? = null
+    private var pendingSftpUploadCallback: ((fileName: String, stageFile: File) -> Unit)? = null
+    private var pendingSftpSaveFile: File? = null
+    private var pendingSftpSaveName: String = ""
+    private var pendingConfigFileCallback: ((content: String) -> Unit)? = null
 
     private val notifPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
@@ -180,6 +201,169 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             }
         }
 
+    private val sftpUploadPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val cb = pendingSftpUploadCallback
+            pendingSftpUploadCallback = null
+            if (uri == null || cb == null) return@registerForActivityResult
+            val engine = service?.engine ?: return@registerForActivityResult
+            Thread({
+                var stageFile: File? = null
+                try {
+                    var displayName = "upload.bin"
+                    var declaredSize = -1L
+                    contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (nameIdx >= 0) {
+                                val candidate = cursor.getString(nameIdx).orEmpty().trim()
+                                if (candidate.isNotEmpty()) displayName = candidate
+                            }
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                                declaredSize = cursor.getLong(sizeIdx)
+                            }
+                        }
+                    }
+                    val usableBytes = cacheDir.usableSpace
+                    if (declaredSize > MAX_SFTP_UPLOAD_BYTES ||
+                        (declaredSize > 0L && declaredSize + MIN_CACHE_HEADROOM_BYTES > usableBytes) ||
+                        usableBytes < MIN_CACHE_HEADROOM_BYTES
+                    ) {
+                        throw IllegalStateException("Upload file exceeds 256 MB limit or available cache space")
+                    }
+                    val ext = displayName.substringAfterLast('.', "").takeIf { displayName.contains('.') }.orEmpty()
+                    val outFile = engine.createSftpStageFile("up", ext)
+                    stageFile = outFile
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        outFile.outputStream().use { output ->
+                            val buf = ByteArray(32 * 1024)
+                            var copied = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                copied += n
+                                if (copied > MAX_SFTP_UPLOAD_BYTES) {
+                                    throw IllegalStateException("Upload file exceeds 256 MB limit")
+                                }
+                                output.write(buf, 0, n)
+                            }
+                            output.flush()
+                        }
+                    } ?: throw IllegalStateException("openInputStream returned null")
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            cb(displayName, outFile)
+                        } else {
+                            runCatching { outFile.delete() }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    stageFile?.let { runCatching { it.delete() } }
+                    Log.w("ShellZero", "Failed reading upload file", t)
+                    runOnUiThread {
+                        Toast.makeText(this, getString(R.string.sftp_file_read_failed), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, "shellzero-sftp-upload-stage").apply {
+                isDaemon = true
+                start()
+            }
+        }
+
+    private val sftpSaveDocumentPicker =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+            val src = pendingSftpSaveFile
+            val fileName = pendingSftpSaveName
+            pendingSftpSaveFile = null
+            pendingSftpSaveName = ""
+            if (src == null) return@registerForActivityResult
+            if (uri == null) {
+                runCatching { src.delete() }
+                return@registerForActivityResult
+            }
+            Thread({
+                try {
+                    contentResolver.openOutputStream(uri)?.use { output ->
+                        src.inputStream().use { input ->
+                            val buf = ByteArray(32 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                output.write(buf, 0, n)
+                            }
+                            output.flush()
+                        }
+                    } ?: throw IllegalStateException("openOutputStream returned null")
+                    runOnUiThread {
+                        Toast.makeText(this, getString(R.string.sftp_download_saved, fileName), Toast.LENGTH_SHORT).show()
+                    }
+                } catch (t: Throwable) {
+                    Log.w("ShellZero", "Failed saving downloaded SFTP file", t)
+                    runOnUiThread {
+                        Toast.makeText(this, getString(R.string.sftp_file_save_failed), Toast.LENGTH_LONG).show()
+                    }
+                } finally {
+                    runCatching { src.delete() }
+                }
+            }, "shellzero-sftp-download-save").apply {
+                isDaemon = true
+                start()
+            }
+        }
+
+    private val sshConfigFilePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val cb = pendingConfigFileCallback
+            pendingConfigFileCallback = null
+            if (uri == null || cb == null) return@registerForActivityResult
+            Thread({
+                try {
+                    var tooLarge = false
+                    val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                        val out = ByteArrayOutputStream()
+                        val chunk = ByteArray(4096)
+                        var total = 0
+                        while (true) {
+                            val n = stream.read(chunk)
+                            if (n < 0) break
+                            total += n
+                            if (total > MAX_SSH_CONFIG_BYTES) {
+                                tooLarge = true
+                                break
+                            }
+                            out.write(chunk, 0, n)
+                        }
+                        if (tooLarge) null else out.toByteArray()
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        when {
+                            tooLarge -> Toast.makeText(this, getString(R.string.ssh_import_file_too_large), Toast.LENGTH_LONG).show()
+                            bytes == null -> Toast.makeText(this, getString(R.string.key_file_read_failed), Toast.LENGTH_LONG).show()
+                            else -> cb(String(bytes, Charsets.UTF_8))
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.w("ShellZero", "Failed reading ssh config file", t)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(this, getString(R.string.key_file_read_failed), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }, "shellzero-ssh-config-read").apply {
+                isDaemon = true
+                start()
+            }
+        }
+
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val svc = (binder as ShellZeroService.LocalBinder).getService()
@@ -189,6 +373,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     pendingAuthAttempts.clear()
                     for (t in tabs) {
                         t.connected = false
+                        t.activeTunnelCount = 0
+                        t.lastDisconnectReason = ""
                     }
                     rebuildTabsUi()
                 }
@@ -200,6 +386,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             }
             svc.engine.addListener(this@MainActivity)
             svc.engine.syncSavedHostIndex(vault.loadHosts(), vault.loadKeys())
+            svc.engine.cleanupStaleSftpStaging()
             svc.engine.ensureStarted()
             if (tabs.isEmpty()) {
                 val existingLive = svc.liveSessionList()
@@ -239,11 +426,14 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                             Toast.LENGTH_LONG
                         ).show()
                     }
-                    // Request fresh frames from the surviving service sessions.
+                    // Request fresh frames and active tunnel counts from surviving service sessions.
                     val cols = terminalView.currentCols()
                     val rows = terminalView.currentRows()
                     for (t in tabs) {
                         svc.engine.resize(t.id, cols, rows, 0, 0)
+                        if (t.kind == "ssh") {
+                            svc.engine.tunnelList(t.id, UUID.randomUUID().toString())
+                        }
                     }
                 } else {
                     val hadMissingRestoreTab = pendingRestoreTabId != null
@@ -299,6 +489,13 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 quickKeysBar.setComposeOpenState(true)
                 composeInput.requestFocus()
             }
+            savedInstanceState.getString(STATE_PENDING_SFTP_SAVE_PATH)?.takeIf { it.isNotEmpty() }?.let { p ->
+                val f = File(p)
+                if (f.isFile) {
+                    pendingSftpSaveFile = f
+                    pendingSftpSaveName = savedInstanceState.getString(STATE_PENDING_SFTP_SAVE_NAME).orEmpty()
+                }
+            }
         }
 
         // Start & bind normally; ShellZeroService promotes itself to foreground ONLY
@@ -318,6 +515,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             outState.putInt(STATE_COMPOSE_SEL_START, composeInput.selectionStart.coerceAtLeast(0))
             outState.putInt(STATE_COMPOSE_SEL_END, composeInput.selectionEnd.coerceAtLeast(0))
         }
+        pendingSftpSaveFile?.let { f ->
+            outState.putString(STATE_PENDING_SFTP_SAVE_PATH, f.absolutePath)
+            outState.putString(STATE_PENDING_SFTP_SAVE_NAME, pendingSftpSaveName)
+        }
     }
 
     override fun onResume() {
@@ -332,6 +533,12 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         pendingAuthAttempts.clear()
         pendingKeyInspects.clear()
         pendingPemFileCallback = null
+        pendingSftpUploadCallback = null
+        pendingConfigFileCallback = null
+        if (isFinishing) {
+            pendingSftpSaveFile?.let { runCatching { it.delete() } }
+            pendingSftpSaveFile = null
+        }
         service?.onDisconnectAllListener = null
         service?.onForegroundBlockedListener = null
         service?.engine?.removeListener(this)
@@ -395,6 +602,114 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
         }
         rootLayout.addView(topDivider)
+
+        // 1b. Contextual SSH Session Bar (visible ONLY when active tab is a live SSH2 connection)
+        sshBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(10), dp(4), dp(8), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(42)
+            )
+        }
+        val sshDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(KeyrookTokens.GREEN_500)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) }
+        }
+        sshBarInfoTv = TextView(this).apply {
+            textSize = 12.5f
+            typeface = Typeface.MONOSPACE
+            textDirection = View.TEXT_DIRECTION_LTR
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        sshFilesIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kr_folder)
+            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(5) }
+        }
+        sshFilesLabel = TextView(this).apply {
+            text = getString(R.string.sftp_short)
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            includeFontPadding = false
+        }
+        sshFilesBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply {
+                marginStart = dp(6)
+            }
+            addView(sshFilesIcon)
+            addView(sshFilesLabel)
+            setOnClickListener { openSftpBrowserForActiveTab() }
+        }
+        sshTunnelsIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kr_tunnel)
+            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(5) }
+        }
+        sshTunnelsLabel = TextView(this).apply {
+            text = getString(R.string.tunnels_short)
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            includeFontPadding = false
+        }
+        sshTunnelsBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)).apply {
+                marginStart = dp(6)
+            }
+            addView(sshTunnelsIcon)
+            addView(sshTunnelsLabel)
+            setOnClickListener { openTunnelsForActiveTab() }
+        }
+        sshBar.addView(sshDot)
+        sshBar.addView(sshBarInfoTv)
+        sshBar.addView(sshFilesBtn)
+        sshBar.addView(sshTunnelsBtn)
+        rootLayout.addView(sshBar)
+
+        // 1c. Contextual Reconnect Banner (visible ONLY when active tab is disconnected)
+        reconnectBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(12), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val reconDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(KeyrookTokens.RED_500)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) }
+        }
+        reconnectTextTv = TextView(this).apply {
+            textSize = 13f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        reconnectBtn = makeActionPill(getString(R.string.reconnect), accentHighlight = true) {
+            activeTab()?.let { reconnectTab(it) }
+        }
+        reconnectBanner.addView(reconDot)
+        reconnectBanner.addView(reconnectTextTv)
+        reconnectBanner.addView(reconnectBtn)
+        rootLayout.addView(reconnectBanner)
 
         // 2. Inline Scrollback Search Bar (hidden by default)
         searchBar = LinearLayout(this).apply {
@@ -745,6 +1060,57 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             }
             tabsRow.addView(pill)
         }
+        updateContextBars()
+    }
+
+    private fun updateContextBars() {
+        if (!::sshBar.isInitialized || !::reconnectBanner.isInitialized) return
+        val tab = activeTab()
+        if (tab == null) {
+            sshBar.visibility = View.GONE
+            reconnectBanner.visibility = View.GONE
+            return
+        }
+        if (!tab.connected) {
+            sshBar.visibility = View.GONE
+            val reason = tab.lastDisconnectReason.trim()
+            reconnectTextTv.text = if (reason.isNotEmpty() && reason != "eof" && reason != "closed") {
+                getString(R.string.disconnected_reason_fmt, tab.label, reason.take(48))
+            } else {
+                getString(R.string.disconnected_banner, tab.label)
+            }
+            reconnectBanner.visibility = View.VISIBLE
+            return
+        }
+        reconnectBanner.visibility = View.GONE
+        if (tab.kind == "ssh") {
+            val prof = tab.sshProfile
+            val jumpSuffix = if (prof != null && prof.proxyJump.isNotBlank()) " · ↷ ${prof.proxyJump}" else ""
+            sshBarInfoTv.text = if (prof != null) "${prof.user}@${prof.host}:${prof.port}$jumpSuffix" else tab.label
+            sshTunnelsLabel.text = if (tab.activeTunnelCount > 0) {
+                getString(R.string.tunnels_count_short, tab.activeTunnelCount)
+            } else {
+                getString(R.string.tunnels_short)
+            }
+            val accent = Themes.resolveAccent(theme, settings.accentHex)
+            val radiusPx = dp(KeyrookTokens.RADIUS_CONTROL_DP).toFloat()
+            val hasTunnels = tab.activeTunnelCount > 0
+            sshTunnelsBtn.background = GradientDrawable().apply {
+                cornerRadius = radiusPx
+                if (hasTunnels) {
+                    setColor(accent)
+                } else {
+                    setColor(theme.surface)
+                    setStroke(dp(1), theme.border)
+                }
+            }
+            val tunFg = if (hasTunnels) KeyrookTokens.contrastTextOn(accent) else theme.fg
+            sshTunnelsIcon.setColorFilter(tunFg)
+            sshTunnelsLabel.setTextColor(tunFg)
+            sshBar.visibility = View.VISIBLE
+        } else {
+            sshBar.visibility = View.GONE
+        }
     }
 
     private fun showNewTabMenu() {
@@ -802,6 +1168,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         trustFingerprint: String = "",
         replaceHostKey: Boolean = false,
         reuseSessionId: String? = null,
+        initialForwards: List<TunnelSpecData> = emptyList(),
     ) {
         maybeRequestNotificationPermission()
 
@@ -819,6 +1186,11 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 tab.sshProfile = profile
                 tab.label = profile.label.ifBlank { "${profile.user}@${profile.host}" }
                 tab.connected = true
+                tab.lastDisconnectReason = ""
+                tab.activeTunnelCount = 0
+                if (initialForwards.isNotEmpty()) {
+                    tab.pendingForwards = initialForwards
+                }
                 service?.registerSshProfile(tab.id, profile)
                 pendingAuthAttempts[tab.id] = PendingAuthAttempt(
                     profile = profile,
@@ -1224,7 +1596,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         service?.engine?.syncSavedHostIndex(vault.loadHosts(), vault.loadKeys())
     }
 
-    private fun openSshDialog(prefill: Dialogs.SshPrefill? = null) {
+    private fun openSshDialog(
+        prefill: Dialogs.SshPrefill? = null,
+        initialForwards: List<TunnelSpecData> = emptyList(),
+    ) {
         Dialogs.showSshHostsDialog(
             ctx = this,
             theme = theme,
@@ -1233,9 +1608,107 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             prefill = prefill,
             onHostsChanged = { syncHostIndex() },
             onConnectProfile = { profile, pw, jumpPw ->
-                openSshTab(profile, pw, jumpPassword = jumpPw)
+                openSshTab(profile, pw, jumpPassword = jumpPw, initialForwards = initialForwards)
             },
-            onManageKeys = { openKeysDialog() }
+            onManageKeys = { openKeysDialog() },
+            onImportConfig = { openSshConfigImportDialog() },
+            onManageKnownHosts = { openKnownHostsDialog() },
+        )
+    }
+
+    private fun openSshConfigImportDialog() {
+        TunnelsAndHostsDialogs.showSshConfigImportDialog(
+            ctx = this,
+            theme = theme,
+            accentHex = settings.accentHex,
+            vault = vault,
+            onPickConfigFile = { onLoaded ->
+                pendingConfigFileCallback = onLoaded
+                sshConfigFilePicker.launch(arrayOf("*/*"))
+            },
+            onImported = {
+                syncHostIndex()
+                openSshDialog()
+            },
+        )
+    }
+
+    private fun openKnownHostsDialog() {
+        val engine = service?.engine ?: return
+        TunnelsAndHostsDialogs.showKnownHostsDialog(
+            ctx = this,
+            theme = theme,
+            accentHex = settings.accentHex,
+            engine = engine,
+        )
+    }
+
+    private fun openSftpBrowserForActiveTab() {
+        val tab = activeTab() ?: return
+        val engine = service?.engine ?: return
+        if (tab.kind != "ssh" || !tab.connected) return
+        SftpBrowserDialog.show(
+            ctx = this,
+            theme = theme,
+            accentHex = settings.accentHex,
+            engine = engine,
+            sessionId = tab.id,
+            sessionLabel = tab.label,
+            onPickUploadFile = { onReady ->
+                pendingSftpUploadCallback = onReady
+                sftpUploadPicker.launch(arrayOf("*/*"))
+            },
+            onSaveDownloadedFile = { fileName, stageFile ->
+                pendingSftpSaveFile?.let { runCatching { it.delete() } }
+                pendingSftpSaveFile = stageFile
+                pendingSftpSaveName = fileName
+                sftpSaveDocumentPicker.launch(fileName)
+            },
+            onShareDownloadedFile = { fileName, stageFile ->
+                shareDownloadedSftpFile(fileName, stageFile)
+            },
+        )
+    }
+
+    private fun shareDownloadedSftpFile(fileName: String, stageFile: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", stageFile)
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "*/*"
+                putExtra(Intent.EXTRA_SUBJECT, fileName)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, fileName))
+        } catch (_: ActivityNotFoundException) {
+            runCatching { stageFile.delete() }
+            Toast.makeText(this, getString(R.string.no_share_app_toast), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openTunnelsForActiveTab() {
+        val tab = activeTab() ?: return
+        val engine = service?.engine ?: return
+        if (tab.kind != "ssh" || !tab.connected) return
+        TunnelsAndHostsDialogs.showTunnelsDialog(
+            ctx = this,
+            theme = theme,
+            accentHex = settings.accentHex,
+            engine = engine,
+            vault = vault,
+            sessionId = tab.id,
+            sessionLabel = tab.label,
+            hostProfile = tab.sshProfile,
+            onTunnelsCountChanged = { count ->
+                tab.activeTunnelCount = count
+                updateContextBars()
+            },
+            onOpenUrl = { url -> openUrlSafely(url) },
+            onProfileUpdated = { updated ->
+                tab.sshProfile = updated
+                service?.registerSshProfile(tab.id, updated)
+                syncHostIndex()
+            },
         )
     }
 
@@ -1251,7 +1724,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             val needsJumpPw = matchedHost.proxyJump.isNotBlank() &&
                 (matchedHost.jumpAuthPassword || (matchedHost.jumpKeyId.isEmpty() && matchedHost.keyId.isEmpty()))
             if (!needsTargetPw && !needsJumpPw) {
-                openSshTab(matchedHost, "", "")
+                openSshTab(matchedHost, "", "", initialForwards = req.forwards)
             } else {
                 Dialogs.showPasswordPrompt(
                     ctx = this,
@@ -1261,7 +1734,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     showTargetPassword = needsTargetPw,
                     showJumpPassword = needsJumpPw,
                 ) { pw, jumpPw ->
-                    openSshTab(matchedHost, pw, jumpPassword = jumpPw)
+                    openSshTab(matchedHost, pw, jumpPassword = jumpPw, initialForwards = req.forwards)
                 }
             }
             return
@@ -1284,7 +1757,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     proxyJump = req.proxyJump,
                     colorHex = settings.accentHex.ifBlank { "#3465CE" },
                 )
-                openSshTab(profile, "", "")
+                openSshTab(profile, "", "", initialForwards = req.forwards)
                 return
             }
         }
@@ -1295,12 +1768,13 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             else -> req.target
         }
         openSshDialog(
-            Dialogs.SshPrefill(
+            prefill = Dialogs.SshPrefill(
                 target = targetStr,
                 port = if (req.port in 1..65535) req.port else 22,
                 proxyJump = req.proxyJump,
                 keyName = req.keyName,
-            )
+            ),
+            initialForwards = req.forwards,
         )
     }
 
@@ -1390,6 +1864,9 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
             },
             onOpenPrivacyPolicy = {
                 openUrlSafely(PRIVACY_POLICY_URL)
+            },
+            onManageKnownHosts = {
+                openKnownHostsDialog()
             },
         )
     }
@@ -1516,12 +1993,17 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
     }
 
     private fun showTerminalContextMenu(rowText: String, detectedUrl: String?) {
+        val tab = activeTab()
         val items = mutableListOf(
             Dialogs.ActionSheetItem("paste", getString(R.string.context_paste_clipboard)),
             Dialogs.ActionSheetItem("select_copy", getString(R.string.context_select_copy)),
             Dialogs.ActionSheetItem("copy_line", getString(R.string.context_copy_line), rowText.trim().take(64).ifEmpty { null }),
             Dialogs.ActionSheetItem("export_log", getString(R.string.export_log)),
         )
+        if (tab != null && tab.kind == "ssh" && tab.connected) {
+            items.add(0, Dialogs.ActionSheetItem("tunnels", getString(R.string.context_tunnels), null, R.drawable.ic_kr_tunnel))
+            items.add(0, Dialogs.ActionSheetItem("sftp", getString(R.string.context_sftp_browser), null, R.drawable.ic_kr_folder))
+        }
         if (detectedUrl != null) {
             items.add(0, Dialogs.ActionSheetItem("open_url", getString(R.string.context_open_url, detectedUrl.take(42)), detectedUrl))
         }
@@ -1533,6 +2015,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         ) { id ->
             when (id) {
                 "open_url" -> if (detectedUrl != null) openUrlSafely(detectedUrl)
+                "sftp" -> openSftpBrowserForActiveTab()
+                "tunnels" -> openTunnelsForActiveTab()
                 "paste" -> pasteFromClipboard()
                 "select_copy" -> {
                     val screenText = terminalView.visibleScreenText()
@@ -1590,10 +2074,26 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         window.setBackgroundDrawable(ColorDrawable(theme.bg))
         rootLayout.setBackgroundColor(theme.bg)
         topBar.setBackgroundColor(theme.bar)
+        sshBar.setBackgroundColor(theme.bar)
+        reconnectBanner.setBackgroundColor(theme.surface)
         searchBar.setBackgroundColor(theme.bar)
         composeBar.setBackgroundColor(theme.bar)
         topDivider.setBackgroundColor(theme.border)
         bottomDivider.setBackgroundColor(theme.border)
+        sshBarInfoTv.setTextColor(theme.muted)
+        sshFilesIcon.setColorFilter(theme.fg)
+        sshFilesLabel.setTextColor(theme.fg)
+        sshFilesBtn.background = GradientDrawable().apply {
+            cornerRadius = controlRadius
+            setColor(theme.surface)
+            setStroke(dp(1), theme.border)
+        }
+        reconnectTextTv.setTextColor(theme.fg)
+        reconnectBtn.setTextColor(accentFg)
+        reconnectBtn.background = GradientDrawable().apply {
+            cornerRadius = controlRadius
+            setColor(accent)
+        }
 
         for (et in listOf(searchInput, composeInput)) {
             et.setTextColor(theme.fg)
@@ -1657,6 +2157,11 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        if (settings.keepScreenOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
 
         @Suppress("DEPRECATION")
         window.statusBarColor = theme.bar
@@ -1681,6 +2186,10 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     t.kind = event.kind
                     if (event.label.isNotBlank()) t.label = event.label
                     t.connected = true
+                    t.lastDisconnectReason = ""
+                    if (event.kind == "ssh") {
+                        startConfiguredTunnelsForTab(t)
+                    }
                     rebuildTabsUi()
                 }
             }
@@ -1702,6 +2211,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 pendingAuthAttempts.remove(event.sessionId)
                 val t = tabs.firstOrNull { it.id == event.sessionId } ?: return
                 t.connected = false
+                t.activeTunnelCount = 0
+                t.lastDisconnectReason = formatCoreError(event.reason)
                 rebuildTabsUi()
                 Toast.makeText(this, getString(R.string.ssh_reconnect_prompt, event.reason), Toast.LENGTH_SHORT).show()
             }
@@ -1710,6 +2221,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                 pendingKeyInspects.clear()
                 for (t in tabs) {
                     t.connected = false
+                    t.activeTunnelCount = 0
+                    t.lastDisconnectReason = event.reason
                 }
                 rebuildTabsUi()
                 Toast.makeText(this, getString(R.string.core_restarted_toast), Toast.LENGTH_LONG).show()
@@ -1753,6 +2266,8 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     val t = tabs.firstOrNull { it.id == event.sessionId }
                     if (t != null) {
                         t.connected = false
+                        t.activeTunnelCount = 0
+                        t.lastDisconnectReason = formatCoreError(event.message)
                         rebuildTabsUi()
                     }
                 }
@@ -1799,6 +2314,7 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                         val t = tabs.firstOrNull { it.id == prompt.sessionId }
                         if (t != null) {
                             t.connected = false
+                            t.pendingForwards = emptyList()
                             rebuildTabsUi()
                         }
                     }
@@ -1934,6 +2450,57 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
                     Toast.makeText(this, getString(R.string.no_share_app_toast), Toast.LENGTH_SHORT).show()
                 }
             }
+            is CoreEvent.TunnelList -> {
+                val t = tabs.firstOrNull { it.id == event.sessionId }
+                if (t != null) {
+                    t.activeTunnelCount = event.tunnels.count { it.active }
+                    if (t.id == activeTabId) {
+                        updateContextBars()
+                    }
+                }
+            }
+            is CoreEvent.TunnelError -> {
+                if (event.sessionId == activeTabId) {
+                    Toast.makeText(this, event.message, Toast.LENGTH_LONG).show()
+                }
+            }
+            is CoreEvent.SftpList,
+            is CoreEvent.SftpPreview,
+            is CoreEvent.SftpProgress,
+            is CoreEvent.SftpTransferOk,
+            is CoreEvent.SftpOpOk,
+            is CoreEvent.SftpError,
+            is CoreEvent.KnownHostsData -> Unit
+        }
+    }
+
+    private fun startConfiguredTunnelsForTab(tab: TerminalTab) {
+        val engine = service?.engine ?: return
+        val autoRules = tab.sshProfile?.tunnels?.filter { it.autoStart }.orEmpty()
+        for (rule in autoRules) {
+            engine.tunnelStart(
+                sessionId = tab.id,
+                reqId = UUID.randomUUID().toString(),
+                spec = TunnelSpecData(
+                    id = rule.id,
+                    kind = rule.kind,
+                    bindAddr = rule.bindAddr,
+                    bindPort = rule.bindPort,
+                    targetHost = rule.targetHost,
+                    targetPort = rule.targetPort,
+                ),
+            )
+        }
+        if (tab.pendingForwards.isNotEmpty()) {
+            val pending = tab.pendingForwards
+            tab.pendingForwards = emptyList()
+            for (fwd in pending) {
+                engine.tunnelStart(
+                    sessionId = tab.id,
+                    reqId = UUID.randomUUID().toString(),
+                    spec = fwd.copy(id = fwd.id.ifBlank { UUID.randomUUID().toString() }),
+                )
+            }
         }
     }
 
@@ -1969,8 +2536,13 @@ class MainActivity : AppCompatActivity(), CoreEngine.Listener {
         private const val STATE_COMPOSE_DRAFT = "compose_draft"
         private const val STATE_COMPOSE_SEL_START = "compose_sel_start"
         private const val STATE_COMPOSE_SEL_END = "compose_sel_end"
+        private const val STATE_PENDING_SFTP_SAVE_PATH = "pending_sftp_save_path"
+        private const val STATE_PENDING_SFTP_SAVE_NAME = "pending_sftp_save_name"
         private const val AUTH_ATTEMPT_TTL_MS = 300_000L
         private const val MAX_KEY_FILE_BYTES = 64 * 1024
+        private const val MAX_SSH_CONFIG_BYTES = 512 * 1024
+        private const val MAX_SFTP_UPLOAD_BYTES = 256L * 1024 * 1024
+        private const val MIN_CACHE_HEADROOM_BYTES = 32L * 1024 * 1024
         private const val PRIVACY_POLICY_URL = "https://keyrook.com/shellzero/privacy/"
 
         internal fun resolveSavedHostMatch(req: SshRequestData, hosts: List<SshHostProfile>): SshHostProfile? {

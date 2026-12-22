@@ -4,9 +4,12 @@ import com.keyrook.shellzero.core.CompactCell
 import com.keyrook.shellzero.core.CoreEngine
 import com.keyrook.shellzero.core.CoreEvent
 import com.keyrook.shellzero.core.Protocol
+import com.keyrook.shellzero.core.SshConfigParser
 import com.keyrook.shellzero.core.SshHostProfile
 import com.keyrook.shellzero.core.SshRequestData
+import com.keyrook.shellzero.core.StoredSshKey
 import com.keyrook.shellzero.ui.KeyrookTokens
+import com.keyrook.shellzero.ui.SftpBrowserDialog
 import com.keyrook.shellzero.ui.TerminalView
 import com.keyrook.shellzero.ui.Themes
 import org.junit.Assert.assertEquals
@@ -362,5 +365,123 @@ class ProtocolTest {
             null,
             MainActivity.resolveSavedHostMatch(SshRequestData(sessionId = "loc-1", host = "prod", proxyJump = "ops@bastion"), hosts)
         )
+    }
+
+    @Test
+    fun parsesV020SftpTunnelAndKnownHostsEvents() {
+        val sftpList = Protocol.parseEvent(
+            """{"type":"sftp_list_ok","id":"ssh-1","req_id":"r1","path":"/home/ops","truncated":false,"entries":[{"name":"logs","path":"/home/ops/logs","size":4096,"is_dir":true,"is_symlink":false,"mode":"rwxr-xr-x","mod_time":1700000000},{"name":"app.conf","path":"/home/ops/app.conf","size":512,"is_dir":false,"is_symlink":true,"mode":"rw-r--r--","mod_time":1700000100}]}"""
+        ) as CoreEvent.SftpList
+        assertEquals("/home/ops", sftpList.path)
+        assertEquals(2, sftpList.entries.size)
+        assertTrue(sftpList.entries[0].isDir)
+        assertTrue(sftpList.entries[1].isSymlink)
+
+        val preview = Protocol.parseEvent(
+            """{"type":"sftp_preview_ok","id":"ssh-1","req_id":"r2","path":"/etc/hosts","text":"127.0.0.1 localhost","size":19,"truncated":false,"binary":false}"""
+        ) as CoreEvent.SftpPreview
+        assertEquals("127.0.0.1 localhost", preview.text)
+        assertFalse(preview.binary)
+
+        val tunnels = Protocol.parseEvent(
+            """{"type":"tunnel_list","id":"ssh-1","req_id":"t1","tunnels":[{"id":"tun-1","kind":"local","bind_addr":"127.0.0.1","bind_port":8080,"target_host":"127.0.0.1","target_port":80,"active":true,"active_conns":2,"bytes_tx":1024,"bytes_rx":4096}]}"""
+        ) as CoreEvent.TunnelList
+        assertEquals(1, tunnels.tunnels.size)
+        assertEquals(8080, tunnels.tunnels[0].bindPort)
+        assertEquals(4096L, tunnels.tunnels[0].bytesRx)
+
+        val kh = Protocol.parseEvent(
+            """{"type":"known_hosts_data","req_id":"k1","known_hosts":[{"line":1,"hosts":"prod.example.com","hashed":false,"marker":"","key_type":"ssh-ed25519","fingerprint":"SHA256:xyz"}]}"""
+        ) as CoreEvent.KnownHostsData
+        assertEquals(1, kh.entries.size)
+        assertEquals("SHA256:xyz", kh.entries[0].fingerprint)
+
+        val sshWithForwards = Protocol.parseEvent(
+            """{"type":"ssh_request","id":"loc-1","ssh_request":{"host":"prod","forwards":[{"kind":"local","bind_addr":"127.0.0.1","bind_port":8080,"target_host":"localhost","target_port":80},{"kind":"dynamic","bind_addr":"127.0.0.1","bind_port":1080}]}}"""
+        ) as CoreEvent.SshRequest
+        assertEquals(2, sshWithForwards.request.forwards.size)
+        assertEquals("dynamic", sshWithForwards.request.forwards[1].kind)
+        assertEquals(1080, sshWithForwards.request.forwards[1].bindPort)
+    }
+
+    @Test
+    fun parsesOpenSshConfigWithDefaultsKeysAndForwards() {
+        val cfg = """
+            Host prod-eu
+              HostName 10.0.1.5
+              IdentityFile ~/.ssh/prod_key
+              ProxyJump ops@bastion.example.com
+              LocalForward 8080 127.0.0.1:80
+              LocalForward 0.0.0.0:9999 127.0.0.1:80
+              DynamicForward 1080
+
+            Host direct-box
+              HostName 10.0.1.9
+              ProxyJump none
+
+            Host staging-*
+              HostName 10.0.2.10
+
+            Host db-read
+              HostName db.internal
+              User postgres
+              Port 5432
+              RemoteForward 9000 127.0.0.1:3000
+
+            # Global defaults at bottom (OpenSSH first-match-wins)
+            Host *
+              User ubuntu
+              Port 2222
+              ProxyJump default-bastion.internal
+        """.trimIndent()
+
+        val keys = listOf(
+            StoredSshKey(
+                id = "key-prod-1",
+                name = "prod_key",
+                keyType = "ssh-ed25519",
+                fingerprint = "SHA256:abc",
+                publicKey = "ssh-ed25519 AAAA",
+                encryptedPrivatePem = "blob",
+            )
+        )
+        val hosts = SshConfigParser.parse(cfg, keys)
+        assertEquals(3, hosts.size)
+
+        val prod = hosts[0]
+        assertEquals("prod-eu", prod.label)
+        assertEquals("10.0.1.5", prod.host)
+        assertEquals("ubuntu", prod.user)
+        assertEquals(2222, prod.port)
+        assertEquals("key-prod-1", prod.keyId)
+        assertEquals("ops@bastion.example.com", prod.proxyJump)
+        // Unsafe 0.0.0.0 LocalForward must be filtered out; imported forwards default autoStart=false.
+        assertEquals(2, prod.tunnels.size)
+        assertEquals("local", prod.tunnels[0].kind)
+        assertEquals(8080, prod.tunnels[0].bindPort)
+        assertFalse(prod.tunnels[0].autoStart)
+        assertEquals("dynamic", prod.tunnels[1].kind)
+        assertEquals(1080, prod.tunnels[1].bindPort)
+        assertFalse(prod.tunnels[1].autoStart)
+
+        // Explicit `ProxyJump none` must NOT be overridden by Host * fallback!
+        val direct = hosts[1]
+        assertEquals("direct-box", direct.label)
+        assertEquals("", direct.proxyJump)
+
+        val db = hosts[2]
+        assertEquals("db-read", db.label)
+        assertEquals("postgres", db.user)
+        assertEquals(5432, db.port)
+        assertEquals("default-bastion.internal", db.proxyJump)
+        assertEquals(1, db.tunnels.size)
+        assertEquals("remote", db.tunnels[0].kind)
+        assertFalse(db.tunnels[0].autoStart)
+
+        assertEquals("/home", SftpBrowserDialog.parentRemotePath("/home/ops"))
+        assertEquals("/", SftpBrowserDialog.parentRemotePath("/home"))
+        assertEquals("/home/ops/app.log", SftpBrowserDialog.joinRemotePath("/home/ops", "app.log"))
+        assertEquals("[::1]:8080", com.keyrook.shellzero.ui.TunnelsAndHostsDialogs.formatHostPort("::1", 8080))
+        assertEquals("127.0.0.1:8080", com.keyrook.shellzero.ui.TunnelsAndHostsDialogs.formatHostPort("127.0.0.1", 8080))
     }
 }

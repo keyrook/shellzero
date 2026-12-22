@@ -194,4 +194,106 @@
     <string name="err_ssh_revoked">Khóa máy chủ đã bị thu hồi trong known_hosts. Từ chối kết nối.</string>
     <string name="err_ssh_cancelled">Đã hủy xác thực.</string>
     <string name="err_ssh_proxyjump_creds">ProxyJump cần khóa SSH hoặc mật khẩu cho máy chủ trung gian.</string>
+
+    <!-- v0.2.0 SSH toolbar & reconnect -->
+    <string name="sftp_short">Tệp</string>
+    <string name="tunnels_short">Tunnel</string>
+    <string name="tunnels_count_short">Tunnel (%1$d)</string>
+    <string name="reconnect">Kết nối lại</string>
+    <string name="disconnected_banner">Đã ngắt kết nối · %1$s</string>
+    <string name="disconnected_reason_fmt">Đã ngắt kết nối · %1$s (%2$s)</string>
+    <string name="context_sftp_browser">Trình duyệt tệp SFTP</string>
+    <string name="context_tunnels">Chuyển tiếp cổng (Tunnel)</string>
+
+    <!-- v0.2.0 Native SFTP File Browser -->
+    <string name="sftp_title">Tệp SFTP · %1$s</string>
+    <string name="sftp_loading">Đang tải thư mục từ xa…</string>
+    <string name="sftp_empty_dir">Thư mục này trống.</string>
+    <string name="sftp_no_match">Không có tệp hoặc thư mục phù hợp.</string>
+    <string name="sftp_filter_hint">Lọc tệp…</string>
+    <string name="sftp_upload">Tải lên</string>
+    <string name="sftp_new_folder">Thư mục mới</string>
+    <string name="sftp_refresh_cd">Làm mới thư mục</string>
+    <string name="sftp_parent_cd">Thư mục cha</string>
+    <string name="sftp_toggle_hidden_cd">Hiện hoặc ẩn tệp chấm</string>
+    <string name="sftp_truncated_note">Đang hiển thị %1$d mục đầu tiên.</string>
+    <string name="sftp_action_preview">Xem nhanh</string>
+    <string name="sftp_action_download">Lưu về máy…</string>
+    <string name="sftp_action_share">Chia sẻ tệp…</string>
+    <string name="sftp_action_rename">Đổi tên</string>
+    <string name="sftp_action_open_dir">Mở thư mục</string>
+    <string name="sftp_preview_truncated">Hiển thị %1$s đầu tiên trong tổng %2$s</string>
+    <string name="sftp_preview_binary">Tệp nhị phân (%1$s) — không hỗ trợ xem trước văn bản. Hãy chọn Lưu về máy hoặc Chia sẻ.</string>
+    <string name="sftp_mkdir_title">Tạo thư mục từ xa</string>
+    <string name="sftp_mkdir_hint">Tên thư mục</string>
+    <string name="sftp_rename_title">Đổi tên mục</string>
+    <string name="sftp_rename_hint">Tên mới</string>
+    <string name="sftp_delete_title">Xóa khỏi máy chủ?</string>
+    <string name="sftp_delete_msg">Xóa vĩnh viễn %1$s trên máy chủ từ xa?</string>
+    <string name="sftp_delete_dir_note">Để an toàn, chỉ có thể xóa thư mục trống.</string>
+    <string name="sftp_transfer_downloading">Đang tải xuống %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_uploading">Đang tải lên %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_preparing">Đang chuẩn bị %1$s…</string>
+    <string name="sftp_download_saved">Đã lưu %1$s</string>
+    <string name="sftp_upload_done">Đã tải lên %1$s (%2$s)</string>
+    <string name="sftp_mkdir_done">Đã tạo thư mục %1$s</string>
+    <string name="sftp_rename_done">Đã đổi tên thành %1$s</string>
+    <string name="sftp_delete_done">Đã xóa %1$s</string>
+    <string name="sftp_file_read_failed">Không thể đọc tệp đã chọn</string>
+    <string name="sftp_file_save_failed">Không thể lưu tệp đã tải xuống</string>
+    <string name="sftp_invalid_name">Nhập tên hợp lệ không chứa dấu gạch chéo</string>
+    <string name="sftp_session_ended">Phiên SSH đã đóng</string>
+
+    <!-- v0.2.0 SSH Port Forwarding (Tunnels) -->
+    <string name="tunnels_title">Chuyển tiếp cổng · %1$s</string>
+    <string name="tunnels_desc">Tunnel nội bộ (-L) và SOCKS5 (-D) chỉ lắng nghe an toàn trên loopback (127.0.0.1).</string>
+    <string name="tunnels_active_section">Tunnel đang chạy</string>
+    <string name="tunnels_saved_section">Đã lưu trên cấu hình máy chủ</string>
+    <string name="tunnels_add_section">Bật tunnel mới</string>
+    <string name="tunnels_empty">Chưa có chuyển tiếp cổng nào đang chạy. Bật tunnel nội bộ (-L), từ xa (-R) hoặc SOCKS5 (-D) bên dưới.</string>
+    <string name="tunnel_kind_local">Nội bộ (-L)</string>
+    <string name="tunnel_kind_remote">Từ xa (-R)</string>
+    <string name="tunnel_kind_dynamic">SOCKS5 (-D)</string>
+    <string name="tunnel_bind_port_hint">Cổng nội bộ (vd: 8080)</string>
+    <string name="tunnel_remote_bind_port_hint">Cổng từ xa (vd: 9000)</string>
+    <string name="tunnel_socks_port_hint">Cổng SOCKS5 (vd: 1080)</string>
+    <string name="tunnel_target_host_hint">Máy chủ đích (vd: 127.0.0.1)</string>
+    <string name="tunnel_target_port_hint">Cổng đích (vd: 80)</string>
+    <string name="tunnel_save_auto">Lưu &amp; tự bật khi kết nối máy chủ này</string>
+    <string name="tunnel_start">Bật Tunnel</string>
+    <string name="tunnel_stop">Dừng</string>
+    <string name="tunnel_open_http">Mở</string>
+    <string name="tunnel_copy_addr">Sao chép</string>
+    <string name="tunnel_copied_addr">Đã sao chép %1$s</string>
+    <string name="tunnel_started_toast">Đã bật tunnel tại %1$s</string>
+    <string name="tunnel_stopped_toast">Đã dừng tunnel</string>
+    <string name="tunnel_invalid_input">Nhập số cổng hợp lệ (1–65535) và máy chủ đích</string>
+    <string name="tunnel_stats_fmt">%1$d kết nối · ↑ %2$s · ↓ %3$s</string>
+    <string name="tunnel_autostart_badge">Tự bật</string>
+
+    <!-- v0.2.0 Known Hosts, Host Search, SSH Config Import & Keep Screen On -->
+    <string name="known_hosts_title">Máy chủ SSH tin cậy</string>
+    <string name="known_hosts_sub">Quản lý vân tay đã xác minh trong ~/.ssh/known_hosts</string>
+    <string name="known_hosts_desc">ShellZero đối chiếu mọi máy chủ SSH với các vân tay đã lưu này để ngăn chặn tấn công trung gian (MITM).</string>
+    <string name="known_hosts_empty">Chưa có khóa máy chủ SSH tin cậy nào được lưu.</string>
+    <string name="known_hosts_filter_hint">Lọc máy chủ tin cậy…</string>
+    <string name="known_hosts_hashed_label">Mục máy chủ đã băm</string>
+    <string name="known_hosts_revoked_badge">ĐÃ THU HỒI</string>
+    <string name="known_hosts_delete_title">Xóa khóa máy chủ tin cậy?</string>
+    <string name="known_hosts_delete_msg">Xóa %1$s khỏi known_hosts? Bạn sẽ được hỏi xác minh lại vân tay ở lần kết nối tiếp theo.</string>
+    <string name="known_hosts_removed_toast">Đã xóa khóa máy chủ khỏi known_hosts</string>
+    <string name="known_hosts_copied_fp">Đã sao chép vân tay</string>
+    <string name="ssh_hosts_filter_hint">Tìm máy chủ đã lưu…</string>
+    <string name="ssh_hosts_no_match">Không tìm thấy máy chủ đã lưu phù hợp.</string>
+    <string name="ssh_import_btn">Nhập</string>
+    <string name="ssh_import_title">Nhập ~/.ssh/config</string>
+    <string name="ssh_import_desc">Chọn tệp cấu hình OpenSSH hoặc dán nội dung. Các mục ký tự đại diện được bỏ qua; khóa SSH và tunnel khớp tên sẽ tự động liên kết.</string>
+    <string name="ssh_import_choose_file">Chọn tệp config…</string>
+    <string name="ssh_import_paste_hint">Host prod\n  HostName 10.0.0.5\n  User ubuntu\n  Port 22</string>
+    <string name="ssh_import_preview_fmt">%1$d máy chủ sẵn sàng nhập (bỏ qua %2$d trùng lặp)</string>
+    <string name="ssh_import_none_found">Chưa tìm thấy mục Host cụ thể nào.</string>
+    <string name="ssh_import_action">Nhập máy chủ</string>
+    <string name="ssh_import_done_toast">Đã nhập %1$d máy chủ</string>
+    <string name="ssh_import_file_too_large">Tệp config quá lớn (tối đa 512 KB)</string>
+    <string name="settings_keep_screen_on">Giữ màn hình luôn sáng khi mở terminal</string>
 </resources>

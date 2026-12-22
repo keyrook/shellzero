@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.keyrook.shellzero.core.CoreEngine
 import com.keyrook.shellzero.core.CoreEvent
 import com.keyrook.shellzero.core.TerminalFrame
+import com.keyrook.shellzero.core.TunnelSpecData
 import com.keyrook.shellzero.core.VaultStore
 import com.keyrook.shellzero.ui.TerminalView
 import org.junit.Assert.assertEquals
@@ -208,6 +209,86 @@ class AndroidCoreInstrumentedTest {
             }
             val txt = frameText(frameEv.frame)
             assertTrue("Expected multilingual SSH banner:\n$txt", txt.contains("Tiếng Việt") && txt.contains("中文"))
+
+            // 2b. Verify live SFTP list, preview, mkdir, upload, download, rename, delete over the active SSH2 transport!
+            engine.sftpList("ssh-ci", "sftp-l1", "")
+            val listEv = awaitEvent<CoreEvent.SftpList>(queue, 15L) {
+                it is CoreEvent.SftpList && it.reqId == "sftp-l1"
+            }
+            assertTrue("Expected README.txt in SFTP root", listEv.entries.any { it.name == "README.txt" })
+            val readmeEntry = listEv.entries.first { it.name == "README.txt" }
+            engine.sftpPreview("ssh-ci", "sftp-p1", readmeEntry.path)
+            val prevEv = awaitEvent<CoreEvent.SftpPreview>(queue, 15L) {
+                it is CoreEvent.SftpPreview && it.reqId == "sftp-p1"
+            }
+            assertFalse(prevEv.binary)
+            assertTrue("Expected UTF-8 SFTP preview", prevEv.text.contains("Tiếng Việt") && prevEv.text.contains("中文"))
+
+            val uploadStage = engine.createSftpStageFile("ci-up", ".txt")
+            uploadStage.writeText("android-v020-sftp-ok", Charsets.UTF_8)
+            val remoteUp = listEv.path.trimEnd('/') + "/ci-upload.txt"
+            engine.sftpUpload("ssh-ci", "sftp-u1", remoteUp, uploadStage)
+            val upOk = awaitEvent<CoreEvent.SftpTransferOk>(queue, 15L) {
+                it is CoreEvent.SftpTransferOk && it.reqId == "sftp-u1"
+            }
+            assertEquals("upload", upOk.op)
+            uploadStage.delete()
+
+            val dlStage = engine.createSftpStageFile("ci-dl", ".txt")
+            engine.sftpDownload("ssh-ci", "sftp-d1", remoteUp, dlStage)
+            val dlOk = awaitEvent<CoreEvent.SftpTransferOk>(queue, 15L) {
+                it is CoreEvent.SftpTransferOk && it.reqId == "sftp-d1"
+            }
+            assertEquals("download", dlOk.op)
+            assertEquals("android-v020-sftp-ok", dlStage.readText(Charsets.UTF_8))
+            dlStage.delete()
+
+            engine.sftpDelete("ssh-ci", "sftp-del1", remoteUp, isDir = false)
+            awaitEvent<CoreEvent.SftpOpOk>(queue, 15L) {
+                it is CoreEvent.SftpOpOk && it.reqId == "sftp-del1"
+            }
+
+            // 2c. Verify live SSH Local (-L) Port Forwarding through mock-ssh -> 127.0.0.1:18080!
+            engine.tunnelStart(
+                sessionId = "ssh-ci",
+                reqId = "tun-1",
+                spec = TunnelSpecData(
+                    id = "ci-loc",
+                    kind = "local",
+                    bindAddr = "127.0.0.1",
+                    bindPort = 0,
+                    targetHost = "127.0.0.1",
+                    targetPort = 18080,
+                ),
+            )
+            val tunEv = awaitEvent<CoreEvent.TunnelList>(queue, 15L) {
+                it is CoreEvent.TunnelList && it.sessionId == "ssh-ci" && it.tunnels.any { t -> t.id == "ci-loc" && t.active }
+            }
+            val boundPort = tunEv.tunnels.first { it.id == "ci-loc" }.bindPort
+            assertTrue("Expected bound local tunnel port > 0", boundPort > 0)
+            // Use raw TCP Socket (Android API 28-36 blocks cleartext HttpURLConnection by default).
+            val body = java.net.Socket().use { sock ->
+                sock.connect(java.net.InetSocketAddress("127.0.0.1", boundPort), 5000)
+                sock.soTimeout = 5000
+                sock.getOutputStream().write("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                sock.getOutputStream().flush()
+                sock.getInputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }
+            assertTrue("Expected SHELLZERO-TUNNEL-OK over SSH -L tunnel, got: $body", body.contains("SHELLZERO-TUNNEL-OK"))
+
+            engine.tunnelStop("ssh-ci", "tun-stop", "ci-loc")
+            val stoppedEv = awaitEvent<CoreEvent.TunnelList>(queue, 10L) {
+                it is CoreEvent.TunnelList && it.reqId == "tun-stop"
+            }
+            assertTrue("Expected 0 tunnels after stop", stoppedEv.tunnels.isEmpty())
+
+            // 2d. Verify Known Hosts management API lists the newly trusted host key.
+            engine.listKnownHosts("kh-list-1")
+            val khEv = awaitEvent<CoreEvent.KnownHostsData>(queue, 10L) {
+                it is CoreEvent.KnownHostsData && it.reqId == "kh-list-1"
+            }
+            assertTrue("Expected saved known_hosts entry", khEv.entries.any { it.fingerprint == prompt.prompt.fingerprint })
+
             engine.closeSession("ssh-ci")
 
             // 3. Second connection must trust saved known_hosts pin with NO TOFU prompt.

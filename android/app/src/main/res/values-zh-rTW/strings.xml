@@ -194,4 +194,106 @@
     <string name="err_ssh_revoked">伺服器主機金鑰已在 known_hosts 中撤銷，已拒絕連線。</string>
     <string name="err_ssh_cancelled">已取消驗證。</string>
     <string name="err_ssh_proxyjump_creds">ProxyJump 需要 SSH 金鑰或跳板機密碼。</string>
+
+    <!-- v0.2.0 SSH toolbar & reconnect -->
+    <string name="sftp_short">檔案</string>
+    <string name="tunnels_short">通道</string>
+    <string name="tunnels_count_short">通道 (%1$d)</string>
+    <string name="reconnect">重新連線</string>
+    <string name="disconnected_banner">已中斷連線 · %1$s</string>
+    <string name="disconnected_reason_fmt">已中斷連線 · %1$s (%2$s)</string>
+    <string name="context_sftp_browser">SFTP 檔案瀏覽器</string>
+    <string name="context_tunnels">連接埠轉發（通道）</string>
+
+    <!-- v0.2.0 Native SFTP File Browser -->
+    <string name="sftp_title">SFTP 檔案 · %1$s</string>
+    <string name="sftp_loading">正在載入遠端目錄…</string>
+    <string name="sftp_empty_dir">此目錄是空的。</string>
+    <string name="sftp_no_match">找不到相符的檔案或資料夾。</string>
+    <string name="sftp_filter_hint">篩選檔案…</string>
+    <string name="sftp_upload">上傳</string>
+    <string name="sftp_new_folder">新增資料夾</string>
+    <string name="sftp_refresh_cd">重新整理目錄</string>
+    <string name="sftp_parent_cd">上層目錄</string>
+    <string name="sftp_toggle_hidden_cd">顯示或隱藏隱藏檔案</string>
+    <string name="sftp_truncated_note">僅顯示前 %1$d 筆項目。</string>
+    <string name="sftp_action_preview">快速檢視</string>
+    <string name="sftp_action_download">儲存到裝置…</string>
+    <string name="sftp_action_share">分享檔案…</string>
+    <string name="sftp_action_rename">重新命名</string>
+    <string name="sftp_action_open_dir">開啟資料夾</string>
+    <string name="sftp_preview_truncated">顯示前 %1$s（共 %2$s）</string>
+    <string name="sftp_preview_binary">二進位檔案 (%1$s) — 無法預覽文字，請改用儲存到裝置或分享。</string>
+    <string name="sftp_mkdir_title">建立遠端資料夾</string>
+    <string name="sftp_mkdir_hint">資料夾名稱</string>
+    <string name="sftp_rename_title">重新命名項目</string>
+    <string name="sftp_rename_hint">新名稱</string>
+    <string name="sftp_delete_title">從伺服器刪除？</string>
+    <string name="sftp_delete_msg">確定永久刪除遠端伺服器上的 %1$s？</string>
+    <string name="sftp_delete_dir_note">為確保安全，僅能刪除空目錄。</string>
+    <string name="sftp_transfer_downloading">正在下載 %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_uploading">正在上傳 %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_preparing">正在準備 %1$s…</string>
+    <string name="sftp_download_saved">已儲存 %1$s</string>
+    <string name="sftp_upload_done">已上傳 %1$s (%2$s)</string>
+    <string name="sftp_mkdir_done">已建立資料夾 %1$s</string>
+    <string name="sftp_rename_done">已重新命名為 %1$s</string>
+    <string name="sftp_delete_done">已刪除 %1$s</string>
+    <string name="sftp_file_read_failed">無法讀取選取的檔案</string>
+    <string name="sftp_file_save_failed">無法儲存已下載的檔案</string>
+    <string name="sftp_invalid_name">請輸入不含斜線的有效名稱</string>
+    <string name="sftp_session_ended">SSH 工作階段已關閉</string>
+
+    <!-- v0.2.0 SSH Port Forwarding (Tunnels) -->
+    <string name="tunnels_title">連接埠轉發 · %1$s</string>
+    <string name="tunnels_desc">本機 (-L) 與 SOCKS5 (-D) 通道為確保安全僅繫結回環位址 (127.0.0.1)。</string>
+    <string name="tunnels_active_section">運作中通道</string>
+    <string name="tunnels_saved_section">已儲存於主機設定檔</string>
+    <string name="tunnels_add_section">啟動新通道</string>
+    <string name="tunnels_empty">目前沒有運作中的連接埠轉發。可在下方啟動本機 (-L)、遠端 (-R) 或 SOCKS5 (-D) 通道。</string>
+    <string name="tunnel_kind_local">本機 (-L)</string>
+    <string name="tunnel_kind_remote">遠端 (-R)</string>
+    <string name="tunnel_kind_dynamic">SOCKS5 (-D)</string>
+    <string name="tunnel_bind_port_hint">本機連接埠（例如 8080）</string>
+    <string name="tunnel_remote_bind_port_hint">遠端連接埠（例如 9000）</string>
+    <string name="tunnel_socks_port_hint">SOCKS5 連接埠（例如 1080）</string>
+    <string name="tunnel_target_host_hint">目標主機（例如 127.0.0.1）</string>
+    <string name="tunnel_target_port_hint">目標連接埠（例如 80）</string>
+    <string name="tunnel_save_auto">儲存並為此伺服器自動啟動</string>
+    <string name="tunnel_start">啟動通道</string>
+    <string name="tunnel_stop">停止</string>
+    <string name="tunnel_open_http">開啟</string>
+    <string name="tunnel_copy_addr">複製</string>
+    <string name="tunnel_copied_addr">已複製 %1$s</string>
+    <string name="tunnel_started_toast">已在 %1$s 啟動通道</string>
+    <string name="tunnel_stopped_toast">通道已停止</string>
+    <string name="tunnel_invalid_input">請輸入有效連接埠 (1–65535) 與目標主機</string>
+    <string name="tunnel_stats_fmt">%1$d 連線 · ↑ %2$s · ↓ %3$s</string>
+    <string name="tunnel_autostart_badge">自動啟動</string>
+
+    <!-- v0.2.0 Known Hosts, Host Search, SSH Config Import & Keep Screen On -->
+    <string name="known_hosts_title">受信任的 SSH 主機</string>
+    <string name="known_hosts_sub">管理 ~/.ssh/known_hosts 中已驗證的指紋</string>
+    <string name="known_hosts_desc">ShellZero 會將每台 SSH 伺服器與這些已儲存指紋比對，以防範中間人攻擊。</string>
+    <string name="known_hosts_empty">尚未儲存受信任的 SSH 主機金鑰。</string>
+    <string name="known_hosts_filter_hint">篩選受信任主機…</string>
+    <string name="known_hosts_hashed_label">已雜湊主機項目</string>
+    <string name="known_hosts_revoked_badge">已撤銷</string>
+    <string name="known_hosts_delete_title">移除受信任主機金鑰？</string>
+    <string name="known_hosts_delete_msg">從 known_hosts 移除 %1$s？下次連線時會再次要求驗證指紋。</string>
+    <string name="known_hosts_removed_toast">已從 known_hosts 移除主機金鑰</string>
+    <string name="known_hosts_copied_fp">已複製指紋</string>
+    <string name="ssh_hosts_filter_hint">搜尋已儲存伺服器…</string>
+    <string name="ssh_hosts_no_match">找不到相符的已儲存伺服器。</string>
+    <string name="ssh_import_btn">匯入</string>
+    <string name="ssh_import_title">匯入 ~/.ssh/config</string>
+    <string name="ssh_import_desc">選擇 OpenSSH config 檔案或貼上內容。會忽略萬用字元規則，並自動連結相符的 SSH 金鑰與通道。</string>
+    <string name="ssh_import_choose_file">選擇 config 檔案…</string>
+    <string name="ssh_import_paste_hint">Host prod\n  HostName 10.0.0.5\n  User ubuntu\n  Port 22</string>
+    <string name="ssh_import_preview_fmt">%1$d 台伺服器準備匯入（已略過 %2$d 筆重複）</string>
+    <string name="ssh_import_none_found">尚未找到具體的 Host 項目。</string>
+    <string name="ssh_import_action">匯入伺服器</string>
+    <string name="ssh_import_done_toast">已匯入 %1$d 台伺服器</string>
+    <string name="ssh_import_file_too_large">設定檔過大（上限 512 KB）</string>
+    <string name="settings_keep_screen_on">開啟終端機時保持螢幕恆亮</string>
 </resources>

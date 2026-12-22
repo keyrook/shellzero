@@ -200,4 +200,106 @@
     <string name="err_ssh_revoked">Ключ хоста сервера отозван в known_hosts. Подключение отклонено.</string>
     <string name="err_ssh_cancelled">Аутентификация отменена.</string>
     <string name="err_ssh_proxyjump_creds">Для ProxyJump требуется SSH-ключ или пароль бастиона.</string>
+
+    <!-- v0.2.0 SSH toolbar & reconnect -->
+    <string name="sftp_short">Файлы</string>
+    <string name="tunnels_short">Туннели</string>
+    <string name="tunnels_count_short">Туннели (%1$d)</string>
+    <string name="reconnect">Переподключить</string>
+    <string name="disconnected_banner">Отключено · %1$s</string>
+    <string name="disconnected_reason_fmt">Отключено · %1$s (%2$s)</string>
+    <string name="context_sftp_browser">Файловый менеджер SFTP</string>
+    <string name="context_tunnels">Проброс портов (Туннели)</string>
+
+    <!-- v0.2.0 Native SFTP File Browser -->
+    <string name="sftp_title">Файлы SFTP · %1$s</string>
+    <string name="sftp_loading">Загрузка удалённого каталога…</string>
+    <string name="sftp_empty_dir">Этот каталог пуст.</string>
+    <string name="sftp_no_match">Подходящих файлов или папок не найдено.</string>
+    <string name="sftp_filter_hint">Фильтр файлов…</string>
+    <string name="sftp_upload">Загрузить</string>
+    <string name="sftp_new_folder">Новая папка</string>
+    <string name="sftp_refresh_cd">Обновить каталог</string>
+    <string name="sftp_parent_cd">Родительский каталог</string>
+    <string name="sftp_toggle_hidden_cd">Показать или скрыть скрытые файлы</string>
+    <string name="sftp_truncated_note">Показаны первые %1$d элементов.</string>
+    <string name="sftp_action_preview">Быстрый просмотр</string>
+    <string name="sftp_action_download">Сохранить на устройство…</string>
+    <string name="sftp_action_share">Поделиться файлом…</string>
+    <string name="sftp_action_rename">Переименовать</string>
+    <string name="sftp_action_open_dir">Открыть папку</string>
+    <string name="sftp_preview_truncated">Показаны первые %1$s из %2$s</string>
+    <string name="sftp_preview_binary">Бинарный файл (%1$s) — текстовый предпросмотр недоступен. Сохраните на устройство или поделитесь им.</string>
+    <string name="sftp_mkdir_title">Создать удалённую папку</string>
+    <string name="sftp_mkdir_hint">Имя папки</string>
+    <string name="sftp_rename_title">Переименовать элемент</string>
+    <string name="sftp_rename_hint">Новое имя</string>
+    <string name="sftp_delete_title">Удалить с сервера?</string>
+    <string name="sftp_delete_msg">Безвозвратно удалить %1$s на удалённом сервере?</string>
+    <string name="sftp_delete_dir_note">В целях безопасности можно удалять только пустые каталоги.</string>
+    <string name="sftp_transfer_downloading">Скачивание %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_uploading">Отправка %1$s (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_preparing">Подготовка %1$s…</string>
+    <string name="sftp_download_saved">Сохранено: %1$s</string>
+    <string name="sftp_upload_done">Отправлено: %1$s (%2$s)</string>
+    <string name="sftp_mkdir_done">Папка %1$s создана</string>
+    <string name="sftp_rename_done">Переименовано в %1$s</string>
+    <string name="sftp_delete_done">Удалено: %1$s</string>
+    <string name="sftp_file_read_failed">Не удалось прочитать выбранный файл</string>
+    <string name="sftp_file_save_failed">Не удалось сохранить скачанный файл</string>
+    <string name="sftp_invalid_name">Введите корректное имя без слэшей</string>
+    <string name="sftp_session_ended">SSH-сессия закрыта</string>
+
+    <!-- v0.2.0 SSH Port Forwarding (Tunnels) -->
+    <string name="tunnels_title">Проброс портов · %1$s</string>
+    <string name="tunnels_desc">Локальные (-L) и SOCKS5 (-D) туннели безопасно привязываются только к loopback (127.0.0.1).</string>
+    <string name="tunnels_active_section">Активные туннели</string>
+    <string name="tunnels_saved_section">Сохранённые в профиле сервера</string>
+    <string name="tunnels_add_section">Запустить новый туннель</string>
+    <string name="tunnels_empty">Активных туннелей пока нет. Запустите локальный (-L), удалённый (-R) или SOCKS5 (-D) туннель ниже.</string>
+    <string name="tunnel_kind_local">Локальный (-L)</string>
+    <string name="tunnel_kind_remote">Удалённый (-R)</string>
+    <string name="tunnel_kind_dynamic">SOCKS5 (-D)</string>
+    <string name="tunnel_bind_port_hint">Локальный порт (напр. 8080)</string>
+    <string name="tunnel_remote_bind_port_hint">Удалённый порт (напр. 9000)</string>
+    <string name="tunnel_socks_port_hint">Порт SOCKS5 (напр. 1080)</string>
+    <string name="tunnel_target_host_hint">Целевой хост (напр. 127.0.0.1)</string>
+    <string name="tunnel_target_port_hint">Целевой порт (напр. 80)</string>
+    <string name="tunnel_save_auto">Сохранить и автозапускать для этого сервера</string>
+    <string name="tunnel_start">Запустить туннель</string>
+    <string name="tunnel_stop">Остановить</string>
+    <string name="tunnel_open_http">Открыть</string>
+    <string name="tunnel_copy_addr">Копировать</string>
+    <string name="tunnel_copied_addr">Скопировано: %1$s</string>
+    <string name="tunnel_started_toast">Туннель запущен на %1$s</string>
+    <string name="tunnel_stopped_toast">Туннель остановлен</string>
+    <string name="tunnel_invalid_input">Укажите корректные порты (1–65535) и целевой хост</string>
+    <string name="tunnel_stats_fmt">%1$d активн. · ↑ %2$s · ↓ %3$s</string>
+    <string name="tunnel_autostart_badge">Автозапуск</string>
+
+    <!-- v0.2.0 Known Hosts, Host Search, SSH Config Import & Keep Screen On -->
+    <string name="known_hosts_title">Доверенные SSH-хосты</string>
+    <string name="known_hosts_sub">Управление проверенными отпечатками в ~/.ssh/known_hosts</string>
+    <string name="known_hosts_desc">ShellZero сверяет каждый SSH-сервер с этими сохранёнными отпечатками для защиты от MITM-атак.</string>
+    <string name="known_hosts_empty">Доверенных ключей SSH-хостов пока нет.</string>
+    <string name="known_hosts_filter_hint">Фильтр доверенных хостов…</string>
+    <string name="known_hosts_hashed_label">Хешированная запись хоста</string>
+    <string name="known_hosts_revoked_badge">ОТОЗВАН</string>
+    <string name="known_hosts_delete_title">Удалить доверенный ключ хоста?</string>
+    <string name="known_hosts_delete_msg">Удалить %1$s из known_hosts? При следующем подключении потребуется заново подтвердить отпечаток.</string>
+    <string name="known_hosts_removed_toast">Ключ хоста удалён из known_hosts</string>
+    <string name="known_hosts_copied_fp">Отпечаток скопирован</string>
+    <string name="ssh_hosts_filter_hint">Поиск сохранённых серверов…</string>
+    <string name="ssh_hosts_no_match">Подходящих серверов не найдено.</string>
+    <string name="ssh_import_btn">Импорт</string>
+    <string name="ssh_import_title">Импорт ~/.ssh/config</string>
+    <string name="ssh_import_desc">Выберите файл OpenSSH config или вставьте его содержимое. Шаблоны с масками пропускаются; совпадающие SSH-ключи и туннели привязываются автоматически.</string>
+    <string name="ssh_import_choose_file">Выбрать файл config…</string>
+    <string name="ssh_import_paste_hint">Host prod\n  HostName 10.0.0.5\n  User ubuntu\n  Port 22</string>
+    <string name="ssh_import_preview_fmt">Готово к импорту: %1$d сервер(ов) (пропущено дублей: %2$d)</string>
+    <string name="ssh_import_none_found">Конкретных записей Host пока не найдено.</string>
+    <string name="ssh_import_action">Импортировать серверы</string>
+    <string name="ssh_import_done_toast">Импортировано серверов: %1$d</string>
+    <string name="ssh_import_file_too_large">Файл config слишком большой (макс. 512 КБ)</string>
+    <string name="settings_keep_screen_on">Не выключать экран, пока открыт терминал</string>
 </resources>

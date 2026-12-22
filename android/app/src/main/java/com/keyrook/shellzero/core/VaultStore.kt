@@ -15,6 +15,16 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+data class SavedTunnelRule(
+    val id: String = UUID.randomUUID().toString(),
+    val kind: String, // "local" | "remote" | "dynamic"
+    val bindAddr: String = "127.0.0.1",
+    val bindPort: Int,
+    val targetHost: String = "",
+    val targetPort: Int = 0,
+    val autoStart: Boolean = true,
+)
+
 data class SshHostProfile(
     val id: String = UUID.randomUUID().toString(),
     val label: String,
@@ -26,6 +36,7 @@ data class SshHostProfile(
     val jumpKeyId: String = "",
     val jumpAuthPassword: Boolean = false,
     val colorHex: String = "#3465CE",
+    val tunnels: List<SavedTunnelRule> = emptyList(),
 )
 
 data class StoredSshKey(
@@ -55,6 +66,7 @@ data class AppSettings(
     val biometricKeyLock: Boolean = false,
     val allowOsc52Clipboard: Boolean = false,
     val privacyScreen: Boolean = false, // WindowManager.LayoutParams.FLAG_SECURE
+    val keepScreenOn: Boolean = false,  // WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 )
 
 /**
@@ -170,6 +182,7 @@ class VaultStore(context: Context) {
                 biometricKeyLock = j.optBoolean("biometricKeyLock", false),
                 allowOsc52Clipboard = j.optBoolean("allowOsc52Clipboard", false),
                 privacyScreen = j.optBoolean("privacyScreen", false),
+                keepScreenOn = j.optBoolean("keepScreenOn", false),
             )
         } catch (_: Throwable) {
             AppSettings()
@@ -186,6 +199,7 @@ class VaultStore(context: Context) {
             .put("biometricKeyLock", s.biometricKeyLock)
             .put("allowOsc52Clipboard", s.allowOsc52Clipboard)
             .put("privacyScreen", s.privacyScreen)
+            .put("keepScreenOn", s.keepScreenOn)
         prefs.edit().putString(K_SETTINGS, j.toString()).apply()
     }
 
@@ -196,6 +210,23 @@ class VaultStore(context: Context) {
             val arr = JSONArray(raw)
             List(arr.length()) { i ->
                 val j = arr.getJSONObject(i)
+                val tArr = j.optJSONArray("tunnels")
+                val parsedTunnels = if (tArr != null) {
+                    List(tArr.length()) { ti ->
+                        val tj = tArr.optJSONObject(ti) ?: JSONObject()
+                        SavedTunnelRule(
+                            id = tj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                            kind = tj.optString("kind", "local"),
+                            bindAddr = tj.optString("bindAddr", "127.0.0.1").ifBlank { "127.0.0.1" },
+                            bindPort = tj.optInt("bindPort", 0),
+                            targetHost = tj.optString("targetHost", ""),
+                            targetPort = tj.optInt("targetPort", 0),
+                            autoStart = tj.optBoolean("autoStart", true),
+                        )
+                    }.filter { it.bindPort in 0..65535 }
+                } else {
+                    emptyList()
+                }
                 SshHostProfile(
                     id = j.optString("id"),
                     label = j.optString("label"),
@@ -209,6 +240,7 @@ class VaultStore(context: Context) {
                     colorHex = j.optString("colorHex", "#3465CE").let {
                         if (it.equals("#296FF2", ignoreCase = true)) "#3465CE" else it
                     },
+                    tunnels = parsedTunnels,
                 )
             }
         } catch (_: Throwable) {
@@ -219,6 +251,19 @@ class VaultStore(context: Context) {
     fun saveHosts(list: List<SshHostProfile>) {
         val arr = JSONArray()
         for (h in list) {
+            val tArr = JSONArray()
+            for (t in h.tunnels) {
+                tArr.put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("kind", t.kind)
+                        .put("bindAddr", t.bindAddr)
+                        .put("bindPort", t.bindPort)
+                        .put("targetHost", t.targetHost)
+                        .put("targetPort", t.targetPort)
+                        .put("autoStart", t.autoStart)
+                )
+            }
             arr.put(
                 JSONObject()
                     .put("id", h.id)
@@ -231,6 +276,7 @@ class VaultStore(context: Context) {
                     .put("jumpKeyId", h.jumpKeyId)
                     .put("jumpAuthPassword", h.jumpAuthPassword)
                     .put("colorHex", h.colorHex)
+                    .put("tunnels", tArr)
             )
         }
         prefs.edit().putString(K_HOSTS, arr.toString()).apply()

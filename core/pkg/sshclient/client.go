@@ -606,6 +606,18 @@ func (c *Client) Resize(cols, rows uint16) error {
 	return c.session.WindowChange(int(rows), int(cols))
 }
 
+// SSHClient returns the underlying *ssh.Client while the session is open,
+// or nil once closed. Callers may open SFTP subsystems or TCP port forwards
+// multiplexed on this same authenticated SSH2 transport.
+func (c *Client) SSHClient() *ssh.Client {
+	c.closeMu.Lock()
+	defer c.closeMu.Unlock()
+	if c.closed {
+		return nil
+	}
+	return c.conn
+}
+
 // Close shuts down the SSH session, jump connection, and agent connection cleanly.
 // Closing the underlying SSH transport first immediately unblocks any stalled
 // Write/Read without waiting on SSH EOF/channel-close round trips or racing on

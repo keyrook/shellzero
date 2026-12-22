@@ -196,4 +196,106 @@
     <string name="err_ssh_revoked">सर्वर होस्ट कुंजी known_hosts में निरस्त की गई है। कनेक्शन अस्वीकृत।</string>
     <string name="err_ssh_cancelled">प्रमाणीकरण रद्द किया गया।</string>
     <string name="err_ssh_proxyjump_creds">ProxyJump के लिए SSH कुंजी या जंप-होस्ट पासवर्ड आवश्यक है।</string>
+
+    <!-- v0.2.0 SSH toolbar & reconnect -->
+    <string name="sftp_short">फ़ाइलें</string>
+    <string name="tunnels_short">टनल</string>
+    <string name="tunnels_count_short">टनल (%1$d)</string>
+    <string name="reconnect">पुनः कनेक्ट</string>
+    <string name="disconnected_banner">डिस्कनेक्ट · %1$s</string>
+    <string name="disconnected_reason_fmt">डिस्कनेक्ट · %1$s (%2$s)</string>
+    <string name="context_sftp_browser">SFTP फ़ाइल ब्राउज़र</string>
+    <string name="context_tunnels">पोर्ट फ़ॉरवर्डिंग (टनल)</string>
+
+    <!-- v0.2.0 Native SFTP File Browser -->
+    <string name="sftp_title">SFTP फ़ाइलें · %1$s</string>
+    <string name="sftp_loading">रिमोट निर्देशिका लोड हो रही है…</string>
+    <string name="sftp_empty_dir">यह निर्देशिका खाली है।</string>
+    <string name="sftp_no_match">कोई मेल खाती फ़ाइल या फ़ोल्डर नहीं।</string>
+    <string name="sftp_filter_hint">फ़ाइलें फ़िल्टर करें…</string>
+    <string name="sftp_upload">अपलोड</string>
+    <string name="sftp_new_folder">नया फ़ोल्डर</string>
+    <string name="sftp_refresh_cd">निर्देशिका रीफ़्रेश करें</string>
+    <string name="sftp_parent_cd">मूल निर्देशिका</string>
+    <string name="sftp_toggle_hidden_cd">छिपी फ़ाइलें दिखाएं या छिपाएं</string>
+    <string name="sftp_truncated_note">पहले %1$d आइटम दिखाए जा रहे हैं।</string>
+    <string name="sftp_action_preview">त्वरित दृश्य</string>
+    <string name="sftp_action_download">डिवाइस में सहेजें…</string>
+    <string name="sftp_action_share">फ़ाइल साझा करें…</string>
+    <string name="sftp_action_rename">नाम बदलें</string>
+    <string name="sftp_action_open_dir">फ़ोल्डर खोलें</string>
+    <string name="sftp_preview_truncated">%2$s में से पहले %1$s दिखाए जा रहे हैं</string>
+    <string name="sftp_preview_binary">बाइनरी फ़ाइल (%1$s) — टेक्स्ट पूर्वावलोकन उपलब्ध नहीं। इसके बजाय सहेजें या साझा करें।</string>
+    <string name="sftp_mkdir_title">रिमोट फ़ोल्डर बनाएं</string>
+    <string name="sftp_mkdir_hint">फ़ोल्डर का नाम</string>
+    <string name="sftp_rename_title">आइटम का नाम बदलें</string>
+    <string name="sftp_rename_hint">नया नाम</string>
+    <string name="sftp_delete_title">सर्वर से हटाएं?</string>
+    <string name="sftp_delete_msg">क्या रिमोट सर्वर से %1$s को स्थायी रूप से हटाएं?</string>
+    <string name="sftp_delete_dir_note">सुरक्षा के लिए केवल खाली फ़ोल्डर ही हटाए जा सकते हैं।</string>
+    <string name="sftp_transfer_downloading">%1$s डाउनलोड हो रहा है (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_uploading">%1$s अपलोड हो रहा है (%2$s / %3$s)…</string>
+    <string name="sftp_transfer_preparing">%1$s तैयार हो रहा है…</string>
+    <string name="sftp_download_saved">%1$s सहेजा गया</string>
+    <string name="sftp_upload_done">%1$s अपलोड किया गया (%2$s)</string>
+    <string name="sftp_mkdir_done">फ़ोल्डर %1$s बनाया गया</string>
+    <string name="sftp_rename_done">%1$s नाम बदला गया</string>
+    <string name="sftp_delete_done">%1$s हटाया गया</string>
+    <string name="sftp_file_read_failed">चयनित फ़ाइल नहीं पढ़ी जा सकी</string>
+    <string name="sftp_file_save_failed">डाउनलोड की गई फ़ाइल सहेजी नहीं जा सकी</string>
+    <string name="sftp_invalid_name">स्लैश के बिना एक वैध नाम दर्ज करें</string>
+    <string name="sftp_session_ended">SSH सत्र बंद हो गया</string>
+
+    <!-- v0.2.0 SSH Port Forwarding (Tunnels) -->
+    <string name="tunnels_title">पोर्ट फ़ॉरवर्डिंग · %1$s</string>
+    <string name="tunnels_desc">लोकल (-L) और SOCKS5 (-D) टनल सुरक्षित रूप से केवल लूपबैक (127.0.0.1) से जुड़ते हैं।</string>
+    <string name="tunnels_active_section">सक्रिय टनल</string>
+    <string name="tunnels_saved_section">सर्वर प्रोफ़ाइल में सहेजे गए</string>
+    <string name="tunnels_add_section">नया टनल शुरू करें</string>
+    <string name="tunnels_empty">अभी कोई सक्रिय पोर्ट फ़ॉरवर्ड नहीं। नीचे लोकल (-L), रिमोट (-R), या SOCKS5 (-D) टनल शुरू करें।</string>
+    <string name="tunnel_kind_local">लोकल (-L)</string>
+    <string name="tunnel_kind_remote">रिमोट (-R)</string>
+    <string name="tunnel_kind_dynamic">SOCKS5 (-D)</string>
+    <string name="tunnel_bind_port_hint">लोकल पोर्ट (जैसे 8080)</string>
+    <string name="tunnel_remote_bind_port_hint">रिमोट पोर्ट (जैसे 9000)</string>
+    <string name="tunnel_socks_port_hint">SOCKS5 पोर्ट (जैसे 1080)</string>
+    <string name="tunnel_target_host_hint">लक्ष्य होस्ट (जैसे 127.0.0.1)</string>
+    <string name="tunnel_target_port_hint">लक्ष्य पोर्ट (जैसे 80)</string>
+    <string name="tunnel_save_auto">इस सर्वर के लिए सहेजें और स्वतः प्रारंभ करें</string>
+    <string name="tunnel_start">टनल शुरू करें</string>
+    <string name="tunnel_stop">रोकें</string>
+    <string name="tunnel_open_http">खोलें</string>
+    <string name="tunnel_copy_addr">कॉपी</string>
+    <string name="tunnel_copied_addr">%1$s कॉपी किया गया</string>
+    <string name="tunnel_started_toast">%1$s पर टनल शुरू हुआ</string>
+    <string name="tunnel_stopped_toast">टनल रोका गया</string>
+    <string name="tunnel_invalid_input">वैध पोर्ट (1–65535) और लक्ष्य होस्ट दर्ज करें</string>
+    <string name="tunnel_stats_fmt">%1$d सक्रिय · ↑ %2$s · ↓ %3$s</string>
+    <string name="tunnel_autostart_badge">ऑटो-स्टार्ट</string>
+
+    <!-- v0.2.0 Known Hosts, Host Search, SSH Config Import & Keep Screen On -->
+    <string name="known_hosts_title">विश्वसनीय SSH होस्ट</string>
+    <string name="known_hosts_sub">~/.ssh/known_hosts में सत्यापित फ़िंगरप्रिंट प्रबंधित करें</string>
+    <string name="known_hosts_desc">ShellZero मैन-इन-द-मिडल हमलों को रोकने के लिए इन सहेजे गए फ़िंगरप्रिंट से हर SSH सर्वर की पुष्टि करता है।</string>
+    <string name="known_hosts_empty">अभी कोई विश्वसनीय SSH होस्ट कुंजी सहेजी नहीं गई है।</string>
+    <string name="known_hosts_filter_hint">विश्वसनीय होस्ट फ़िल्टर करें…</string>
+    <string name="known_hosts_hashed_label">हैश किया गया होस्ट प्रविष्टि</string>
+    <string name="known_hosts_revoked_badge">निरस्त</string>
+    <string name="known_hosts_delete_title">विश्वसनीय होस्ट कुंजी हटाएं?</string>
+    <string name="known_hosts_delete_msg">known_hosts से %1$s हटाएं? अगले कनेक्शन पर आपको इसके फ़िंगरप्रिंट की पुष्टि करनी होगी।</string>
+    <string name="known_hosts_removed_toast">known_hosts से होस्ट कुंजी हटाई गई</string>
+    <string name="known_hosts_copied_fp">फ़िंगरप्रिंट कॉपी किया गया</string>
+    <string name="ssh_hosts_filter_hint">सहेजे गए सर्वर खोजें…</string>
+    <string name="ssh_hosts_no_match">कोई मेल खाता सहेजा गया सर्वर नहीं।</string>
+    <string name="ssh_import_btn">आयात</string>
+    <string name="ssh_import_title">~/.ssh/config आयात करें</string>
+    <string name="ssh_import_desc">OpenSSH config फ़ाइल चुनें या सामग्री पेस्ट करें। वाइल्डकार्ड नियम छोड़े जाते हैं; मेल खाती SSH कुंजियाँ और टनल स्वतः जुड़ जाते हैं।</string>
+    <string name="ssh_import_choose_file">config फ़ाइल चुनें…</string>
+    <string name="ssh_import_paste_hint">Host prod\n  HostName 10.0.0.5\n  User ubuntu\n  Port 22</string>
+    <string name="ssh_import_preview_fmt">%1$d सर्वर आयात के लिए तैयार (%2$d डुप्लिकेट छोड़े गए)</string>
+    <string name="ssh_import_none_found">अभी कोई ठोस Host प्रविष्टि नहीं मिली।</string>
+    <string name="ssh_import_action">सर्वर आयात करें</string>
+    <string name="ssh_import_done_toast">%1$d सर्वर आयात किए गए</string>
+    <string name="ssh_import_file_too_large">Config फ़ाइल बहुत बड़ी है (अधिकतम 512 KB)</string>
+    <string name="settings_keep_screen_on">टर्मिनल खुला होने पर स्क्रीन चालू रखें</string>
 </resources>

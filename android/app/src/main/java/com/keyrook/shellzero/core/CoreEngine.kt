@@ -108,6 +108,7 @@ class CoreEngine(private val context: Context) {
     val knownHostsFile: File = File(sshDir, "known_hosts")
     val savedHostsIndexFile: File = File(sshDir, "shellzero_hosts.json")
     val exportsDir: File = File(context.cacheDir, "exports").apply { mkdirs() }
+    val sftpStageDir: File = File(context.cacheDir, "sftp_stage").apply { mkdirs() }
 
     internal fun ipcDnsQueriesForTest(): Int = ipcDnsQueryCount.get()
 
@@ -285,6 +286,7 @@ class CoreEngine(private val context: Context) {
                                     port = obj.optInt("port", 0),
                                     proxyJump = obj.optString("proxy_jump", ""),
                                     keyName = obj.optString("key_name", ""),
+                                    forwards = Protocol.parseTunnelSpecs(obj.optJSONArray("forwards")),
                                     openUi = obj.optBoolean("open_ui", false),
                                 )
                             )
@@ -881,6 +883,170 @@ class CoreEngine(private val context: Context) {
                 .put("type", "keygen_ed25519")
                 .put("id", requestId)
                 .put("comment", comment)
+        )
+    }
+
+    // --- SFTP over active SSH2 session ---
+
+    fun createSftpStageFile(prefix: String = "sftp", extensionHint: String = ""): File {
+        sftpStageDir.mkdirs()
+        val safeExt = extensionHint.filter { it.isLetterOrDigit() || it == '.' }.take(12)
+        val suffix = if (safeExt.startsWith(".")) safeExt else if (safeExt.isNotEmpty()) ".$safeExt" else ".tmp"
+        return File(sftpStageDir, "${prefix}-${java.util.UUID.randomUUID()}$suffix")
+    }
+
+    fun cleanupStaleSftpStaging(maxAgeMs: Long = 3_600_000L) {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        sftpStageDir.listFiles()?.forEach { f ->
+            if (f.isFile && f.lastModified() < cutoff) {
+                runCatching { f.delete() }
+            }
+        }
+    }
+
+    fun sftpList(sessionId: String, reqId: String, path: String = "") {
+        send(
+            JSONObject()
+                .put("type", "sftp_list")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("path", path)
+        )
+    }
+
+    fun sftpPreview(sessionId: String, reqId: String, path: String, maxBytes: Int = 128 * 1024) {
+        send(
+            JSONObject()
+                .put("type", "sftp_preview")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("path", path)
+                .put("max_bytes", maxBytes)
+        )
+    }
+
+    fun sftpDownload(sessionId: String, reqId: String, remotePath: String, localStageFile: File) {
+        sftpStageDir.mkdirs()
+        send(
+            JSONObject()
+                .put("type", "sftp_download")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("path", remotePath)
+                .put("local_path", localStageFile.absolutePath)
+        )
+    }
+
+    fun sftpUpload(sessionId: String, reqId: String, remotePath: String, localStageFile: File) {
+        send(
+            JSONObject()
+                .put("type", "sftp_upload")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("path", remotePath)
+                .put("local_path", localStageFile.absolutePath)
+        )
+    }
+
+    fun sftpMkdir(sessionId: String, reqId: String, remotePath: String) {
+        send(
+            JSONObject()
+                .put("type", "sftp_mkdir")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("path", remotePath)
+        )
+    }
+
+    fun sftpRename(sessionId: String, reqId: String, oldPath: String, newPath: String) {
+        send(
+            JSONObject()
+                .put("type", "sftp_rename")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("path", oldPath)
+                .put("new_path", newPath)
+        )
+    }
+
+    fun sftpDelete(sessionId: String, reqId: String, remotePath: String, isDir: Boolean) {
+        send(
+            JSONObject()
+                .put("type", "sftp_delete")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("path", remotePath)
+                .put("is_dir", isDir)
+        )
+    }
+
+    fun sftpCancel(reqId: String) {
+        send(
+            JSONObject()
+                .put("type", "sftp_cancel")
+                .put("req_id", reqId)
+        )
+    }
+
+    // --- SSH Port Forwarding (-L / -R / -D) ---
+
+    fun tunnelStart(sessionId: String, reqId: String, spec: TunnelSpecData) {
+        val tObj = JSONObject()
+            .put("id", spec.id)
+            .put("kind", spec.kind)
+            .put("bind_addr", spec.bindAddr)
+            .put("bind_port", spec.bindPort)
+            .put("target_host", spec.targetHost)
+            .put("target_port", spec.targetPort)
+        send(
+            JSONObject()
+                .put("type", "tunnel_start")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("tunnel", tObj)
+        )
+    }
+
+    fun tunnelStop(sessionId: String, reqId: String, tunnelId: String) {
+        send(
+            JSONObject()
+                .put("type", "tunnel_stop")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+                .put("tunnel_id", tunnelId)
+        )
+    }
+
+    fun tunnelList(sessionId: String, reqId: String) {
+        send(
+            JSONObject()
+                .put("type", "tunnel_list")
+                .put("id", sessionId)
+                .put("req_id", reqId)
+        )
+    }
+
+    // --- Known Hosts management ---
+
+    fun listKnownHosts(reqId: String) {
+        send(
+            JSONObject()
+                .put("type", "known_hosts_list")
+                .put("req_id", reqId)
+                .put("known_hosts_path", knownHostsFile.absolutePath)
+        )
+    }
+
+    fun removeKnownHost(reqId: String, line: Int, hosts: String, marker: String, fingerprint: String) {
+        send(
+            JSONObject()
+                .put("type", "known_hosts_remove")
+                .put("req_id", reqId)
+                .put("known_hosts_path", knownHostsFile.absolutePath)
+                .put("line", line)
+                .put("host", hosts)
+                .put("marker", marker)
+                .put("trust_fingerprint", fingerprint)
         )
     }
 
