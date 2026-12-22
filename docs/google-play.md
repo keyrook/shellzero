@@ -2,7 +2,9 @@
 
 This guide documents how **ShellZero** (`com.keyrook.shellzero`) meets Google Play's policies, how signed Release `.aab` bundles are built and verified online on GitHub Actions, and the exact answers for every Play Console form under **BRICK IT ALL LLC** (Organisation account).
 
-> **Live on Google Play:** Published under **BRICK IT ALL LLC** (`developerId: 7116158950650136655`, App ID `4975763609595918812`) at **`https://play.google.com/store/apps/details?id=com.keyrook.shellzero`**. Initial Production release **`0.1.0` (`versionCode = 100`)** approved and live on **2026-12-22** (178 countries/regions, 13 localized listings, promo video `https://www.youtube.com/watch?v=QxUe--BQDZg` attached to all 13 listings via API, live privacy policy at `https://keyrook.com/shellzero/privacy/`).
+> **Live on Google Play:** Published under **BRICK IT ALL LLC** (`developerId: 7116158950650136655`, App ID `4975763609595918812`) at **`https://play.google.com/store/apps/details?id=com.keyrook.shellzero`**.
+> - **`0.2.0` (`versionCode = 200`):** Submitted to **Production** (`status: completed`) on **2026-12-22** via Android Publisher API (edit `15120120109588893633`, signed AAB SHA-256 `c9fb5fcbb89350f285adb4936c8347d07333e5705549b04fec2d4f7ea930a66f`, GitHub Actions run `50959473109`, R8 `mapping.txt` attached, localized release notes across all 13 listings). Adds native SFTP file browser/transfers (SAF, zero storage permissions), SSH port forwarding (`-L`/`-R`/`-D` SOCKS5 + CLI flags), one-tap Reconnect banner, Known Hosts manager, SSH host search, `~/.ssh/config` import, and Keep Screen Awake.
+> - **`0.1.0` (`versionCode = 100`):** Initial Production release approved and live on **2026-12-22** (178 countries/regions, 13 localized listings, promo video `https://www.youtube.com/watch?v=QxUe--BQDZg` attached to all 13 listings via API, live privacy policy at `https://keyrook.com/shellzero/privacy/`).
 
 ## Policy & Technical Compliance Summary
 
