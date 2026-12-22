@@ -64,6 +64,7 @@ function parseArgs(argv) {
     status: 'draft',
     releaseName: null,
     notes: null,
+    notesFile: null,
     commit: false,
     changesNotSentForReview: false,
     help: false,
@@ -85,6 +86,7 @@ function parseArgs(argv) {
       case '--status': flags.status = next().trim(); break;
       case '--release-name': flags.releaseName = next().trim(); break;
       case '--notes': flags.notes = next(); break;
+      case '--notes-file': flags.notesFile = resolve(next()); break;
       case '--commit': flags.commit = true; break;
       case '--changes-not-sent-for-review': flags.changesNotSentForReview = true; break;
       case '-h':
@@ -199,6 +201,7 @@ async function main() {
       '  --status <draft|completed>       Release status on track (default: draft)',
       '  --release-name <name>            Release name (default: versionName from build.gradle.kts)',
       '  --notes <text>                   en-US release notes for --upload-aab',
+      '  --notes-file <json>              Localized release notes map { "en-US": "...", ... } (<= 500 chars each)',
       '  --commit                         Commit the validated edit (omit for dry-run validation)',
       '  --changes-not-sent-for-review    Pass changesNotSentForReview=true on commit',
     ].join('\n'));
@@ -369,7 +372,23 @@ async function main() {
         versionCodes: [String(bundle.versionCode)],
         status: flags.status,
       };
-      if (flags.notes) {
+      if (flags.notesFile) {
+        if (!existsSync(flags.notesFile)) throw new Error(`Notes file not found: ${flags.notesFile}`);
+        const notesMap = JSON.parse(readFileSync(flags.notesFile, 'utf8'));
+        const list = [];
+        for (const [lang, rawText] of Object.entries(notesMap)) {
+          const text = String(rawText ?? '').trim();
+          if (!text) continue;
+          if ([...text].length > 500) {
+            throw new Error(`Release notes for ${lang} exceed 500 chars (${[...text].length})`);
+          }
+          list.push({ language: lang, text });
+        }
+        if (list.length > 0) release.releaseNotes = list;
+      } else if (flags.notes) {
+        if ([...flags.notes].length > 500) {
+          throw new Error(`--notes exceeds 500 chars (${[...flags.notes].length})`);
+        }
         release.releaseNotes = [{ language: DEFAULT_LANGUAGE, text: flags.notes }];
       }
       const trackResp = await api(`/edits/${edit.id}/tracks/${flags.track}`, {
