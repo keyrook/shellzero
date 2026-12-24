@@ -312,14 +312,20 @@ async function main() {
       });
       console.log(`Updated app details (${DEFAULT_LANGUAGE}, ${CONTACT_EMAIL}, ${CONTACT_WEBSITE})`);
 
+      const existingListingsResp = await api(`/edits/${edit.id}/listings`).catch(() => ({ listings: [] }));
+      const existingVideoByLang = new Map(
+        (existingListingsResp.listings ?? []).map((l) => [l.language, l.video]).filter(([, v]) => Boolean(v)),
+      );
+
       for (const item of listings) {
-        const body = flags.videoUrl ? { ...item, video: flags.videoUrl } : item;
+        const video = flags.videoUrl || existingVideoByLang.get(item.language) || '';
+        const body = video ? { ...item, video } : item;
         await api(`/edits/${edit.id}/listings/${encodeURIComponent(item.language)}`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body),
         });
-        console.log(`  Synced listing: ${item.language}${flags.videoUrl ? ' (+video)' : ''}`);
+        console.log(`  Synced listing: ${item.language}${video ? ' (+video)' : ''}`);
       }
 
       await api(
