@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Toleo la kwanza la ShellZero kutoka Keyrook: Terminali ya SSH huria yenye kasi, mteja wa SSH na shell ya ndani ya CLI yenye injini ya WebAssembly VT, Kiputo Kinachoelea cha kioo, dirisha la juu daima, kugawanya skrini, seva zilizopiniwa, Vijisehemu na Makro, kuhamisha kumbukumbu za UTF-8, mandhari 10 na lugha 52 zenye Unicode na IME kamili."
+  "release": "0.2.0",
+  "notes": "ShellZero 0.2.0 ya Keyrook inaongeza Kivinjari Faili cha SFTP ndani ya vipindi hai vya SSH2 (vinjari, tazama kumbukumbu kwa haraka, buruta-na-udondoshe kupakia, pakua, mkdir, badili jina, futa), Uelekezaji wa Mlango wa SSH (-L ndani, -R mbali, -D SOCKS5 yenye vipimo vya TX/RX na kufungamana na 127.0.0.1 loopback), usimamizi wa Wenyeji Wanaoaminika (known_hosts), utafutaji na kupakia upya ~/.ssh/config, na bango la Unganisha Tena — bila ruhusa mpya."
 }

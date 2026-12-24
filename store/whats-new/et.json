@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Keyrooki loodud ShellZero esmaväljalase: kiire avatud lähtekoodiga SSH Terminal, SSH-klient ja kohalik CLI kest WebAssembly VT-emulatsiooni, mattklaasist hõljuva mulli, alati pealmise miniakna, jagatud paanide, kinnitatud serverite, lõikude ja makrode, UTF-8 seansilogi ekspordi, 10 teema ning 52 kasutajaliidese keelega koos täieliku Unicode'i ja IME toega."
+  "release": "0.2.0",
+  "notes": "Keyrooki ShellZero 0.2.0 lisab sisseehitatud SFTP failisirvija aktiivsetele SSH2-seanssidele (sirvimine, logide kiirvaade, lohistades üleslaadimine, allalaadimine, mkdir, ümbernimetamine, kustutamine), SSH pordi suunamise (-L kohalik, -R kaug, -D SOCKS5 reaalajas TX/RX-mõõdikute ja 127.0.0.1 loopback-sidumisega), usaldusväärsete SSH hostide (known_hosts) halduri, hostiotsingu ~/.ssh/config taaslaadimisega ja ühe klõpsuga taasühendamise riba — ilma uute lubadeta."
 }

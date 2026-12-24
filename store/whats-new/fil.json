@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Unang release ng ShellZero mula sa Keyrook: mabilis at open-source na SSH Terminal, SSH client at lokal na CLI shell na may WebAssembly VT emulation, frosted-glass na Lumulutang na Bula, Laging nasa Ibabaw na bintana, mga hatiing panel, naka-pin na server, Mga Snippet at Macro, UTF-8 session log export, 10 tema at 52 wika ng UI na may buong suporta sa Unicode at IME."
+  "release": "0.2.0",
+  "notes": "Nagdadagdag ang ShellZero 0.2.0 ng Keyrook ng built-in na SFTP File Browser sa aktibong SSH2 session (browse, mabilisang silip ng log, drag-and-drop upload, download, mkdir, rename, delete), SSH Port Forwarding (-L lokal, -R remote, -D SOCKS5 na may live TX/RX at 127.0.0.1 loopback binding), Pinagkakatiwalaang SSH Host (known_hosts), paghahanap ng host na may ~/.ssh/config reload, at isang-tap na Reconnect banner — walang dagdag na pahintulot."
 }

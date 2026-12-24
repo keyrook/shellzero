@@ -42,6 +42,18 @@ import {
   shellQuoteArg,
 } from "./setup.js";
 import { HostBridge, PlaygroundSession, base64ToBytes } from "./transport.js";
+import {
+  SFTP_MAX_TRANSFER_BYTES,
+  SFTP_UPLOAD_CHUNK_BYTES,
+  formatBindEndpoint,
+  formatBytes,
+  formatTunnelSummary,
+  formatUnixTime,
+  joinRemotePath,
+  matchesSSHQuery,
+  parentRemotePath,
+  validateTunnelInput,
+} from "./ssh-tools.js";
 
 let activeDoc = document;
 const $ = (id) => activeDoc.getElementById(id) || document.getElementById(id);
@@ -180,6 +192,50 @@ class ShellZeroApp {
     this.setupBrowser = detectBrowser(navigator.userAgent);
     this.setupSource = this._detectInstallSource();
     this._autoPollTimer = null;
+
+    // v0.2.0 SSH Tools state (SFTP, Port Forwarding, Known Hosts, Reconnect)
+    this._clientUid =
+      typeof crypto?.randomUUID === "function"
+        ? crypto.randomUUID().slice(0, 8)
+        : Math.random().toString(36).slice(2, 10);
+    this._reqSeq = 1;
+    this.sshSearchQuery = "";
+    this.reconnectDismissedFor = new Set();
+    this.sessionTunnels = new Map(); // sessionId -> TunnelStatus[]
+    this.sftp = {
+      sessionId: "",
+      path: "/",
+      entries: [],
+      showHidden: false,
+      loading: false,
+      listReqId: "",
+      previewReqId: "",
+      previewPath: "",
+      previewText: "",
+      inlineMode: null, // null | "mkdir" | "rename"
+      inlineTarget: "",
+      armedDeletePath: "",
+      armedDeleteTimer: null,
+      activeDownload: null, // { reqId, path, name, chunks: Uint8Array[], total, received }
+      activeUpload: null, // { reqId, file, path, nextSeq, offset, total, ready }
+      uploadQueue: [],
+    };
+    this.tunnelsModal = {
+      sessionId: "",
+      kind: "local",
+      pollTimer: null,
+    };
+    this.khState = {
+      entries: [],
+      listReqId: "",
+      removeReqId: "",
+      armedKey: "",
+      armedTimer: null,
+    };
+  }
+
+  _nextReqId(prefix = "r") {
+    return `${prefix}${this._clientUid}-${this._reqSeq++}`;
   }
 
   _clipboard() {
@@ -253,6 +309,11 @@ class ShellZeroApp {
     this._renderPinnedSSH();
     this._renderRecentSSH();
     this._renderSnippets();
+    this._syncReconnectBanner();
+    this._syncTunnelKindUI();
+    if (!$("sftp-modal")?.hidden) this._renderSFTPList();
+    if (!$("tunnels-modal")?.hidden) this._renderTunnelsList();
+    if (!$("known-hosts-modal")?.hidden) this._renderKnownHostsList();
     if (!$("settings-modal")?.hidden && this._syncSettingsModalFn) {
       this._syncSettingsModalFn();
     }
@@ -457,6 +518,9 @@ class ShellZeroApp {
       !$("setup-card").hidden ||
       !$("settings-modal").hidden ||
       !$("snippets-modal").hidden ||
+      !$("sftp-modal").hidden ||
+      !$("tunnels-modal").hidden ||
+      !$("known-hosts-modal").hidden ||
       !$("float-launch-card").hidden
     );
   }
@@ -548,11 +612,22 @@ class ShellZeroApp {
       onStatus: (mode, detail) => this._updateHostBadge(mode, detail),
       onHello: (msg) => this._onHostHello(msg),
       onHubSync: (msg) => this._onHubSync(msg),
+      onSSHHostsData: (msg) => this._onSSHHostsData(msg),
       onOpened: (id, kind, label) => this._onRemoteOpened(id, kind, label),
       onOutput: (id, bytes) => this._onRemoteOutput(id, bytes),
       onExit: (id, reason) => this._onRemoteExit(id, reason),
-      onError: (id, message) => this._onRemoteError(id, message),
+      onError: (id, message, reqId) => this._onRemoteError(id, message, reqId),
       onHostKeyPrompt: (prompt) => this._showHostKeyModal(prompt),
+      onSFTPList: (msg) => this._onSFTPList(msg),
+      onSFTPPreview: (msg) => this._onSFTPPreview(msg),
+      onSFTPDownloadChunk: (msg) => this._onSFTPDownloadChunk(msg),
+      onSFTPUploadReady: (msg) => this._onSFTPUploadReady(msg),
+      onSFTPUploadAck: (msg) => this._onSFTPUploadAck(msg),
+      onSFTPOpOk: (msg) => this._onSFTPOpOk(msg),
+      onSFTPErr: (msg) => this._onSFTPErr(msg),
+      onTunnelList: (msg) => this._onTunnelList(msg),
+      onTunnelErr: (msg) => this._onTunnelErr(msg),
+      onKnownHostsData: (msg) => this._onKnownHostsData(msg),
     });
 
     this._bindUI();
@@ -588,7 +663,7 @@ class ShellZeroApp {
       window.addEventListener(
         "wheel",
         (e) => {
-          const scroller = e.target?.closest?.("#more-menu, .modal, .setup-box, .snippet-list");
+          const scroller = e.target?.closest?.("#more-menu, .modal, .setup-box, .snippet-list, .sftp-list, .sftp-preview-body, .tunnels-list, .kh-list");
           if (!scroller) {
             e.preventDefault();
             return;
@@ -950,12 +1025,13 @@ class ShellZeroApp {
     const list = $("ssh-pinned-list");
     if (!wrap || !list) return;
     list.innerHTML = "";
-    if (!this.pinnedSSH.length) {
+    const filtered = this.pinnedSSH.filter((item) => matchesSSHQuery(item, this.sshSearchQuery));
+    if (!filtered.length) {
       wrap.hidden = true;
       return;
     }
     wrap.hidden = false;
-    for (const item of this.pinnedSSH) {
+    for (const item of filtered) {
       const key = this._sshKeyOf(item);
       const chip = activeDoc.createElement("span");
       chip.className = "pinned-chip";
@@ -1013,12 +1089,13 @@ class ShellZeroApp {
     const wrap = $("ssh-recent-wrap");
     const list = $("ssh-recent-list");
     list.innerHTML = "";
-    if (!this.recentSSH.length) {
+    const filtered = this.recentSSH.filter((item) => matchesSSHQuery(item, this.sshSearchQuery));
+    if (!filtered.length) {
       wrap.hidden = true;
       return;
     }
     wrap.hidden = false;
-    for (const item of this.recentSSH) {
+    for (const item of filtered) {
       const key = this._sshKeyOf(item);
       const chip = activeDoc.createElement("span");
       chip.className = "recent-chip";
@@ -1167,6 +1244,8 @@ class ShellZeroApp {
       return;
     }
     pane.ended = false;
+    this.reconnectDismissedFor.delete(pane.sessionId);
+    this._syncReconnectBanner();
     if (pane.kind === "ssh" && pane.lastSSH) {
       const label = pane.lastSSH.alias || `${pane.lastSSH.user || "ssh"}@${pane.lastSSH.host}`;
       pane.term.write(`\x1b[38;2;88;209;235mReconnecting to ${label}...\x1b[0m\r\n`);
@@ -1237,6 +1316,14 @@ class ShellZeroApp {
   _destroyPane(pane) {
     if (!pane) return;
     this.panesBySession.delete(pane.sessionId);
+    this.reconnectDismissedFor.delete(pane.sessionId);
+    this.sessionTunnels.delete(pane.sessionId);
+    if (this.sftp.sessionId === pane.sessionId && !$("sftp-modal")?.hidden) {
+      this._closeSFTPModal();
+    }
+    if (this.tunnelsModal.sessionId === pane.sessionId && !$("tunnels-modal")?.hidden) {
+      this._closeTunnelsModal();
+    }
     if (pane.kind === "local" || pane.kind === "ssh") {
       this.bridge.closeSession(pane.sessionId);
     }
@@ -1261,6 +1348,8 @@ class ShellZeroApp {
     if (tab.activePaneIdx !== idx) {
       tab.activePaneIdx = idx;
       this._syncSplitDOM();
+      this._syncReconnectBanner();
+      this._syncMenuSshBadge();
       this.renderers[0].invalidate();
       this.renderers[1].invalidate();
       this._scheduleRender();
@@ -1285,6 +1374,8 @@ class ShellZeroApp {
     this._syncSplitDOM();
     this._fitVisiblePanes();
     this._renderTabBar();
+    this._syncReconnectBanner();
+    this._syncMenuSshBadge();
     this._scheduleRender();
     this.browserIME.focus();
   }
@@ -1339,17 +1430,28 @@ class ShellZeroApp {
 
   _populateSSHHosts(hosts) {
     const select = $("ssh-alias-select");
+    if (!select) return;
+    const prev = select.value;
     select.innerHTML = "";
     const defOpt = activeDoc.createElement("option");
     defOpt.value = "";
     defOpt.textContent = t("ssh_custom_host");
     select.appendChild(defOpt);
-    for (const h of hosts || []) {
+    const filtered = (hosts || []).filter((h) => matchesSSHQuery(h, this.sshSearchQuery));
+    for (const h of filtered) {
       const opt = activeDoc.createElement("option");
       opt.value = h.Alias;
       opt.textContent = `${h.Alias} (${h.User ? h.User + "@" : ""}${h.HostName}:${h.Port || 22})`;
       select.appendChild(opt);
     }
+    if (prev && [...select.options].some((o) => o.value === prev)) {
+      select.value = prev;
+    }
+  }
+
+  _onSSHHostsData(msg) {
+    this._populateSSHHosts(msg.ssh_hosts);
+    this._showToast(t("toast_ssh_reloaded", { count: (msg.ssh_hosts || []).length }));
   }
 
   _onHubSync(msg) {
@@ -1458,11 +1560,14 @@ class ShellZeroApp {
     if (!ref) return;
     ref.pane.kind = kind;
     ref.pane.ended = false;
+    this.reconnectDismissedFor.delete(sessionId);
     ref.pane.title = label || kind;
     if (ref.tab.panes[0] === ref.pane) {
       ref.tab.title = ref.pane.title;
       this._renderTabBar();
     }
+    this._syncReconnectBanner();
+    this._syncMenuSshBadge();
   }
 
   _onRemoteOutput(sessionId, bytes) {
@@ -1494,23 +1599,50 @@ class ShellZeroApp {
     const ref = this.panesBySession.get(sessionId);
     if (!ref) return;
     ref.pane.ended = true;
+    this.reconnectDismissedFor.delete(sessionId);
+    this.sessionTunnels.delete(sessionId);
+    if (this.sftp.sessionId === sessionId && !$("sftp-modal")?.hidden) {
+      this._closeSFTPModal();
+    }
+    if (this.tunnelsModal.sessionId === sessionId && !$("tunnels-modal")?.hidden) {
+      this._closeTunnelsModal();
+    }
     const hint =
       ref.pane.kind === "ssh" || ref.pane.kind === "local" ? " — press Enter to reconnect" : "";
     ref.pane.term.write(`\r\n\x1b[38;2;139;148;158m[session ended: ${reason}${hint}]\x1b[0m\r\n`);
-    if (ref.tab.id === this.activeTabId) this._scheduleRender();
+    if (ref.tab.id === this.activeTabId) {
+      this._syncReconnectBanner();
+      this._syncMenuSshBadge();
+      this._scheduleRender();
+    }
   }
 
-  _onRemoteError(sessionId, message) {
+  _onRemoteError(sessionId, message, reqId = "") {
+    if (reqId && (reqId === this.khState.listReqId || reqId === this.khState.removeReqId)) {
+      if (reqId === this.khState.removeReqId) this.khState.removeReqId = "";
+      const errEl = $("kh-error");
+      if (errEl) {
+        errEl.textContent = message;
+        errEl.hidden = false;
+      }
+      return;
+    }
+    // Never mark a live terminal pane ended on request-scoped errors (e.g. another view's Known Hosts / reload request).
+    if (reqId && !sessionId) {
+      return;
+    }
     const ref = sessionId ? this.panesBySession.get(sessionId) : null;
-    const pane = ref ? ref.pane : this._activePane();
+    const pane = ref ? ref.pane : !reqId ? this._activePane() : null;
     if (pane) {
       if (pane.kind === "ssh" || pane.kind === "local") {
         pane.ended = true;
+        this.reconnectDismissedFor.delete(pane.sessionId);
       }
       pane.term.write(`\r\n\x1b[38;2;248;81;73m[error: ${message}]\x1b[0m\r\n`);
       if (pane.ended) {
         pane.term.write(`\x1b[38;2;139;148;158m[press Enter to retry]\x1b[0m\r\n`);
       }
+      this._syncReconnectBanner();
       this._scheduleRender();
     }
   }
@@ -3014,6 +3146,33 @@ class ShellZeroApp {
       }
     });
     $("btn-snippets").addEventListener("click", () => this._openSnippetsModal());
+    $("btn-sftp")?.addEventListener("click", () => this._openSFTPModal());
+    $("btn-tunnels")?.addEventListener("click", () => this._openTunnelsModal());
+    $("btn-known-hosts")?.addEventListener("click", () => this._openKnownHostsModal());
+    $("btn-ssh-known-hosts")?.addEventListener("click", () => {
+      this._hideConnectModal();
+      this._openKnownHostsModal();
+    });
+    $("btn-ssh-reload")?.addEventListener("click", () => {
+      if (!this._requireV020Host("ssh_reload")) return;
+      this.bridge.reloadSSHHosts(this._nextReqId("rel"));
+    });
+    $("ssh-search")?.addEventListener("input", (e) => {
+      this.sshSearchQuery = e.target.value || "";
+      this._renderPinnedSSH();
+      this._renderRecentSSH();
+      this._populateSSHHosts(this.bridge.sshHosts);
+    });
+    $("btn-reconnect-now")?.addEventListener("click", () => {
+      const pane = this._activePane();
+      if (pane && pane.ended) this._reconnectPane(pane);
+    });
+    $("btn-reconnect-dismiss")?.addEventListener("click", () => {
+      const pane = this._activePane();
+      if (pane) this.reconnectDismissedFor.add(pane.sessionId);
+      this._syncReconnectBanner();
+    });
+    this._bindSshToolsUI();
     $("btn-export-log").addEventListener("click", () => {
       this._closeMoreMenu();
       this._exportActiveLog();
@@ -3954,6 +4113,859 @@ class ShellZeroApp {
         }
         this.browserIME.focus();
       });
+    }
+  }
+
+  // =========================================================================
+  // v0.2.0 SSH Tools: Reconnect Banner, SFTP Browser, Port Forwarding & Known Hosts
+  // =========================================================================
+
+  _requireV020Host(cap) {
+    if (!this.bridge.isConnected()) {
+      this._showSetupCard();
+      return false;
+    }
+    if (!this.bridge.supports(cap)) {
+      this._showToast(t("toast_host_upgrade"));
+      this._showConnectModal("host");
+      return false;
+    }
+    return true;
+  }
+
+  _requireActiveSSHPane(cap) {
+    if (!this._requireV020Host(cap)) return null;
+    const pane = this._activePane();
+    if (!pane || pane.kind !== "ssh" || pane.ended) {
+      this._showToast(t("toast_ssh_only"));
+      return null;
+    }
+    return pane;
+  }
+
+  _syncReconnectBanner() {
+    const banner = $("reconnect-banner");
+    if (!banner) return;
+    const pane = this._activePane();
+    const show = Boolean(
+      pane &&
+      pane.kind === "ssh" &&
+      pane.ended &&
+      pane.lastSSH &&
+      !this.reconnectDismissedFor.has(pane.sessionId),
+    );
+    banner.hidden = !show;
+    if (show) {
+      const text = $("reconnect-banner-text");
+      if (text) text.textContent = t("reconnect_dropped");
+    }
+  }
+
+  _syncMenuSshBadge() {
+    const badge = $("menu-tunnels-badge");
+    if (!badge) return;
+    const pane = this._activePane();
+    const list = pane ? this.sessionTunnels.get(pane.sessionId) || [] : [];
+    badge.textContent = list.length > 0 ? String(list.length) : "-L/-R/-D";
+  }
+
+  _bindSshToolsUI() {
+    // SFTP Modal controls
+    $("btn-sftp-close")?.addEventListener("click", () => this._closeSFTPModal());
+    $("sftp-modal")?.addEventListener("mousedown", (e) => {
+      if (e.target === $("sftp-modal")) this._closeSFTPModal();
+    });
+    $("sftp-modal")?.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this._closeSFTPModal();
+      }
+    });
+    $("btn-sftp-up")?.addEventListener("click", () => {
+      const parent = parentRemotePath(this.sftp.path);
+      if (parent !== this.sftp.path) this._requestSFTPList(parent);
+    });
+    $("sftp-path")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        this._requestSFTPList($("sftp-path").value);
+      }
+    });
+    $("btn-sftp-hidden")?.addEventListener("click", () => {
+      this.sftp.showHidden = !this.sftp.showHidden;
+      $("btn-sftp-hidden")?.classList.toggle("btn-accent", this.sftp.showHidden);
+      this._renderSFTPList();
+    });
+    $("btn-sftp-refresh")?.addEventListener("click", () => this._requestSFTPList(this.sftp.path));
+    $("sftp-filter")?.addEventListener("input", () => this._renderSFTPList());
+    $("btn-sftp-mkdir")?.addEventListener("click", () => this._openSFTPInline("mkdir", "", ""));
+    $("btn-sftp-inline-cancel")?.addEventListener("click", () => this._closeSFTPInline());
+    $("sftp-inline-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this._submitSFTPInline();
+    });
+    $("btn-sftp-upload")?.addEventListener("click", () => $("sftp-file-input")?.click());
+    $("sftp-file-input")?.addEventListener("change", (e) => {
+      const files = [...(e.target.files || [])];
+      e.target.value = "";
+      if (files.length) this._enqueueSFTPUploads(files);
+    });
+    $("btn-sftp-cancel")?.addEventListener("click", () => this._cancelActiveSFTPTransfer());
+    $("btn-sftp-preview-back")?.addEventListener("click", () => {
+      $("sftp-preview-view").hidden = true;
+      $("sftp-browser-view").hidden = false;
+    });
+    $("btn-sftp-preview-copy")?.addEventListener("click", () => {
+      this._clipboard()
+        ?.writeText(this.sftp.previewText || "")
+        .then(() => this._showToast(t("toast_copied")))
+        .catch(() => this._showToast(t("toast_clipboard_denied")));
+    });
+    $("btn-sftp-preview-dl")?.addEventListener("click", () => {
+      if (this.sftp.previewPath) this._startSFTPDownload(this.sftp.previewPath);
+    });
+
+    // SFTP drag-and-drop upload inside SFTP modal
+    const sftpBox = $("sftp-modal")?.querySelector(".sftp-modal-box");
+    if (sftpBox) {
+      let sftpDrag = 0;
+      sftpBox.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sftpDrag++;
+        sftpBox.classList.add("is-drop-target");
+      });
+      sftpBox.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      });
+      sftpBox.addEventListener("dragleave", (e) => {
+        e.stopPropagation();
+        sftpDrag = Math.max(0, sftpDrag - 1);
+        if (sftpDrag === 0) sftpBox.classList.remove("is-drop-target");
+      });
+      sftpBox.addEventListener("drop", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sftpDrag = 0;
+        sftpBox.classList.remove("is-drop-target");
+        const files = [...(e.dataTransfer?.files || [])];
+        if (files.length) this._enqueueSFTPUploads(files);
+      });
+    }
+
+    // Port Forwarding Modal controls
+    $("btn-tunnels-close")?.addEventListener("click", () => this._closeTunnelsModal());
+    $("tunnels-modal")?.addEventListener("mousedown", (e) => {
+      if (e.target === $("tunnels-modal")) this._closeTunnelsModal();
+    });
+    $("tunnels-modal")?.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this._closeTunnelsModal();
+      }
+    });
+    for (const btn of $$("[data-tunnel-kind]")) {
+      btn.addEventListener("click", () => {
+        this.tunnelsModal.kind = btn.dataset.tunnelKind || "local";
+        this._syncTunnelKindUI();
+      });
+    }
+    $("tunnel-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this._submitNewTunnel();
+    });
+
+    // Known Hosts Modal controls
+    $("btn-kh-close")?.addEventListener("click", () => this._closeKnownHostsModal());
+    $("btn-kh-refresh")?.addEventListener("click", () => this._requestKnownHosts());
+    $("kh-search")?.addEventListener("input", () => this._renderKnownHostsList());
+    $("known-hosts-modal")?.addEventListener("mousedown", (e) => {
+      if (e.target === $("known-hosts-modal")) this._closeKnownHostsModal();
+    });
+    $("known-hosts-modal")?.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this._closeKnownHostsModal();
+      }
+    });
+  }
+
+  // --- SFTP File Browser ---
+
+  _openSFTPModal() {
+    this._closeMoreMenu();
+    const pane = this._requireActiveSSHPane("sftp");
+    if (!pane) return;
+    this.sftp.sessionId = pane.sessionId;
+    this.sftp.entries = [];
+    this.sftp.path = "";
+    this.sftp.inlineMode = null;
+    this.sftp.armedDeletePath = "";
+    $("sftp-session-label").textContent = pane.title || "";
+    $("sftp-filter").value = "";
+    $("sftp-error").hidden = true;
+    $("sftp-inline-form").hidden = true;
+    $("sftp-preview-view").hidden = true;
+    $("sftp-browser-view").hidden = false;
+    $("sftp-modal").hidden = false;
+    this._requestSFTPList("");
+  }
+
+  _closeSFTPModal() {
+    this._cancelActiveSFTPTransfer();
+    this._closeSFTPInline();
+    if (this.sftp.armedDeleteTimer) {
+      clearTimeout(this.sftp.armedDeleteTimer);
+      this.sftp.armedDeleteTimer = null;
+    }
+    this.sftp.armedDeletePath = "";
+    this.sftp.sessionId = "";
+    $("sftp-modal").hidden = true;
+    this.browserIME.focus();
+  }
+
+  _requestSFTPList(remotePath) {
+    if (!this.sftp.sessionId) return;
+    const reqId = this._nextReqId("sftp-ls-");
+    this.sftp.listReqId = reqId;
+    this.sftp.loading = true;
+    $("sftp-error").hidden = true;
+    this._renderSFTPList();
+    this.bridge.sftpList(this.sftp.sessionId, reqId, remotePath);
+  }
+
+  _onSFTPList(msg) {
+    if (msg.id !== this.sftp.sessionId || msg.req_id !== this.sftp.listReqId) return;
+    this.sftp.loading = false;
+    this.sftp.path = msg.path || "/";
+    this.sftp.entries = Array.isArray(msg.entries) ? msg.entries : [];
+    const pathInput = $("sftp-path");
+    if (pathInput) pathInput.value = this.sftp.path;
+    this._renderSFTPList();
+  }
+
+  _openSFTPInline(mode, initialVal, targetPath) {
+    this.sftp.inlineMode = mode;
+    this.sftp.inlineTarget = targetPath || "";
+    const inp = $("sftp-inline-input");
+    inp.value = initialVal || "";
+    inp.placeholder = mode === "mkdir" ? t("sftp_folder_placeholder") : t("sftp_rename_placeholder");
+    $("sftp-inline-form").hidden = false;
+    inp.focus();
+    inp.select();
+  }
+
+  _closeSFTPInline() {
+    this.sftp.inlineMode = null;
+    this.sftp.inlineTarget = "";
+    const form = $("sftp-inline-form");
+    if (form) form.hidden = true;
+  }
+
+  _submitSFTPInline() {
+    const val = $("sftp-inline-input").value;
+    if (!val || !val.trim() || !this.sftp.sessionId) return;
+    if (this.sftp.inlineMode === "mkdir") {
+      const target = val.startsWith("/") ? val : joinRemotePath(this.sftp.path, val);
+      this.bridge.sftpMkdir(this.sftp.sessionId, this._nextReqId("sftp-mk-"), target);
+    } else if (this.sftp.inlineMode === "rename" && this.sftp.inlineTarget) {
+      const dir = parentRemotePath(this.sftp.inlineTarget);
+      const dst = val.startsWith("/") ? val : joinRemotePath(dir, val);
+      this.bridge.sftpRename(this.sftp.sessionId, this._nextReqId("sftp-rn-"), this.sftp.inlineTarget, dst);
+    }
+    this._closeSFTPInline();
+  }
+
+  _startSFTPPreview(remotePath) {
+    if (!this.sftp.sessionId) return;
+    const reqId = this._nextReqId("sftp-pv-");
+    this.sftp.previewReqId = reqId;
+    this.sftp.previewPath = remotePath;
+    $("sftp-error").hidden = true;
+    this.bridge.sftpPreview(this.sftp.sessionId, reqId, remotePath, 65536);
+  }
+
+  _onSFTPPreview(msg) {
+    if (msg.id !== this.sftp.sessionId || msg.req_id !== this.sftp.previewReqId) return;
+    this.sftp.previewPath = msg.path || this.sftp.previewPath;
+    this.sftp.previewText = msg.binary ? "" : msg.content || "";
+    $("sftp-preview-path").textContent = this.sftp.previewPath;
+    const note = $("sftp-preview-note");
+    const body = $("sftp-preview-body");
+    if (msg.binary) {
+      note.textContent = t("sftp_binary_notice");
+      note.hidden = false;
+      body.textContent = "";
+    } else {
+      if (msg.truncated) {
+        note.textContent = t("sftp_truncated_notice", { size: formatBytes(msg.size) });
+        note.hidden = false;
+      } else {
+        note.hidden = true;
+      }
+      body.textContent = this.sftp.previewText;
+    }
+    $("sftp-browser-view").hidden = true;
+    $("sftp-preview-view").hidden = false;
+  }
+
+  _startSFTPDownload(remotePath) {
+    if (!this.sftp.sessionId) return;
+    if (this.sftp.activeDownload || this.sftp.activeUpload) return;
+    const reqId = this._nextReqId("sftp-dl-");
+    const name = remotePath.split("/").filter(Boolean).pop() || "download";
+    this.sftp.activeDownload = { reqId, path: remotePath, name, chunks: [], total: 0, received: 0 };
+    $("sftp-error").hidden = true;
+    this._showSFTPProgress(t("sftp_downloading", { name }), 0);
+    this.bridge.sftpDownload(this.sftp.sessionId, reqId, remotePath);
+  }
+
+  _onSFTPDownloadChunk(msg) {
+    const dl = this.sftp.activeDownload;
+    if (!dl || msg.id !== this.sftp.sessionId || msg.req_id !== dl.reqId) return;
+    if (msg.data) {
+      const bytes = base64ToBytes(msg.data);
+      dl.chunks.push(bytes);
+      dl.received += bytes.length;
+    }
+    dl.total = msg.total || dl.received;
+    const pct = dl.total > 0 ? Math.min(100, Math.round((dl.received / dl.total) * 100)) : 100;
+    this._showSFTPProgress(`${t("sftp_downloading", { name: dl.name })} (${formatBytes(dl.received)})`, pct);
+
+    if (msg.eof) {
+      const blob = new Blob(dl.chunks, { type: "application/octet-stream" });
+      const fileName = msg.name || dl.name;
+      this.sftp.activeDownload = null;
+      this._hideSFTPProgress();
+      try {
+        const url = URL.createObjectURL(blob);
+        const a = activeDoc.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        activeDoc.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this._showToast(t("toast_sftp_downloaded", { name: fileName }));
+      } catch {
+        this._showToast(t("toast_export_failed"));
+      }
+    }
+  }
+
+  _enqueueSFTPUploads(files) {
+    if (!this.sftp.sessionId) return;
+    // Pin destination directory at enqueue time so navigating folders mid-batch never misdirects queued files.
+    const targetDir = this.sftp.path || "/";
+    for (const file of files) {
+      if (file.size > SFTP_MAX_TRANSFER_BYTES) {
+        this._showToast(t("err_sftp_size"));
+        continue;
+      }
+      this.sftp.uploadQueue.push({ file, remotePath: joinRemotePath(targetDir, file.name) });
+    }
+    if (!this.sftp.activeUpload && !this.sftp.activeDownload) {
+      this._pumpSFTPUploadQueue();
+    }
+  }
+
+  _pumpSFTPUploadQueue() {
+    if (!this.sftp.sessionId || this.sftp.activeUpload || this.sftp.uploadQueue.length === 0) return;
+    const item = this.sftp.uploadQueue.shift();
+    const { file, remotePath } = item;
+    const reqId = this._nextReqId("sftp-up-");
+    this.sftp.activeUpload = {
+      reqId,
+      file,
+      path: remotePath,
+      nextSeq: 0,
+      offset: 0,
+      total: file.size,
+      ready: false,
+    };
+    $("sftp-error").hidden = true;
+    this._showSFTPProgress(t("sftp_uploading", { name: file.name }), 0);
+    this.bridge.sftpUploadStart(this.sftp.sessionId, reqId, remotePath, file.size);
+  }
+
+  _onSFTPUploadReady(msg) {
+    const up = this.sftp.activeUpload;
+    if (!up || msg.id !== this.sftp.sessionId || msg.req_id !== up.reqId) return;
+    up.ready = true;
+    this._sendNextSFTPUploadChunk();
+  }
+
+  _onSFTPUploadAck(msg) {
+    const up = this.sftp.activeUpload;
+    if (!up || msg.id !== this.sftp.sessionId || msg.req_id !== up.reqId) return;
+    const pct = up.total > 0 ? Math.min(100, Math.round((msg.offset / up.total) * 100)) : 100;
+    this._showSFTPProgress(`${t("sftp_uploading", { name: up.file.name })} (${pct}%)`, pct);
+    this._sendNextSFTPUploadChunk();
+  }
+
+  async _sendNextSFTPUploadChunk() {
+    const up = this.sftp.activeUpload;
+    if (!up || !up.ready) return;
+    if (up.offset >= up.total) {
+      this.bridge.sftpUploadFinish(this.sftp.sessionId, up.reqId);
+      return;
+    }
+    const end = Math.min(up.offset + SFTP_UPLOAD_CHUNK_BYTES, up.total);
+    const slice = up.file.slice(up.offset, end);
+    const seq = up.nextSeq++;
+    up.offset = end;
+    try {
+      const ab = await slice.arrayBuffer();
+      if (this.sftp.activeUpload !== up) return;
+      this.bridge.sftpUploadChunk(this.sftp.sessionId, up.reqId, seq, new Uint8Array(ab));
+    } catch {
+      this._cancelActiveSFTPTransfer();
+    }
+  }
+
+  _cancelActiveSFTPTransfer() {
+    if (this.sftp.activeDownload) {
+      this.bridge.sftpCancel(this.sftp.sessionId, this.sftp.activeDownload.reqId);
+      this.sftp.activeDownload = null;
+    }
+    if (this.sftp.activeUpload) {
+      this.bridge.sftpCancel(this.sftp.sessionId, this.sftp.activeUpload.reqId);
+      this.sftp.activeUpload = null;
+    }
+    this.sftp.uploadQueue = [];
+    this._hideSFTPProgress();
+  }
+
+  _onSFTPOpOk(msg) {
+    if (msg.id !== this.sftp.sessionId) return;
+    if (msg.op === "upload" && this.sftp.activeUpload?.reqId === msg.req_id) {
+      const name = this.sftp.activeUpload.file.name;
+      this.sftp.activeUpload = null;
+      this._hideSFTPProgress();
+      this._showToast(t("toast_sftp_uploaded", { name }));
+      if (this.sftp.uploadQueue.length > 0) {
+        this._pumpSFTPUploadQueue();
+      } else {
+        this._requestSFTPList(this.sftp.path);
+      }
+      return;
+    }
+    if (msg.op === "mkdir") this._showToast(t("toast_sftp_created"));
+    else if (msg.op === "rename") this._showToast(t("toast_sftp_renamed"));
+    else if (msg.op === "delete") this._showToast(t("toast_sftp_deleted"));
+    this._requestSFTPList(this.sftp.path);
+  }
+
+  _onSFTPErr(msg) {
+    if (msg.id && msg.id !== this.sftp.sessionId) return;
+    if (this.sftp.activeDownload?.reqId === msg.req_id) {
+      this.sftp.activeDownload = null;
+      this._hideSFTPProgress();
+    }
+    if (this.sftp.activeUpload?.reqId === msg.req_id) {
+      this.sftp.activeUpload = null;
+      this.sftp.uploadQueue = [];
+      this._hideSFTPProgress();
+    }
+    if (msg.req_id === this.sftp.listReqId) {
+      this.sftp.loading = false;
+      this._renderSFTPList();
+    }
+    if (msg.message && msg.message !== "transfer cancelled") {
+      const errEl = $("sftp-error");
+      if (errEl) {
+        errEl.textContent = msg.message;
+        errEl.hidden = false;
+      }
+    }
+  }
+
+  _showSFTPProgress(label, pct) {
+    const box = $("sftp-progress");
+    if (!box) return;
+    box.hidden = false;
+    $("sftp-progress-label").textContent = label;
+    $("sftp-progress-bar").style.width = `${pct}%`;
+  }
+
+  _hideSFTPProgress() {
+    const box = $("sftp-progress");
+    if (box) box.hidden = true;
+  }
+
+  _renderSFTPList() {
+    const list = $("sftp-list");
+    if (!list) return;
+    list.innerHTML = "";
+    if (this.sftp.loading) {
+      const p = activeDoc.createElement("div");
+      p.className = "snippet-empty";
+      p.textContent = t("sftp_loading");
+      list.appendChild(p);
+      return;
+    }
+    const q = ($("sftp-filter")?.value || "").trim().toLowerCase();
+    const visible = this.sftp.entries.filter((e) => {
+      if (!this.sftp.showHidden && e.name.startsWith(".")) return false;
+      if (q && !e.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (visible.length === 0) {
+      const p = activeDoc.createElement("div");
+      p.className = "snippet-empty";
+      p.textContent = t("sftp_empty");
+      list.appendChild(p);
+      return;
+    }
+    for (const item of visible) {
+      const row = activeDoc.createElement("div");
+      row.className = "sftp-row";
+
+      const main = activeDoc.createElement("button");
+      main.type = "button";
+      main.className = "sftp-row-main";
+      main.addEventListener("click", () => {
+        if (item.is_dir) {
+          this._requestSFTPList(item.path);
+        } else {
+          this._startSFTPPreview(item.path);
+        }
+      });
+
+      const ic = activeDoc.createElement("span");
+      ic.className = "sftp-ic";
+      ic.textContent = item.is_dir ? "📁" : item.is_symlink ? "↗" : "📄";
+
+      const info = activeDoc.createElement("span");
+      info.className = "sftp-info";
+      const nameEl = activeDoc.createElement("span");
+      nameEl.className = "sftp-name";
+      nameEl.textContent = item.name;
+      const metaEl = activeDoc.createElement("span");
+      metaEl.className = "sftp-meta";
+      const parts = [];
+      if (!item.is_dir) parts.push(formatBytes(item.size));
+      if (item.mode) parts.push(item.mode);
+      if (item.mod_time) parts.push(formatUnixTime(item.mod_time));
+      metaEl.textContent = parts.join(" · ");
+      info.append(nameEl, metaEl);
+      main.append(ic, info);
+
+      const actions = activeDoc.createElement("div");
+      actions.className = "sftp-row-actions";
+
+      if (!item.is_dir) {
+        const dlBtn = activeDoc.createElement("button");
+        dlBtn.type = "button";
+        dlBtn.className = "btn";
+        dlBtn.textContent = t("sftp_download");
+        dlBtn.addEventListener("click", () => this._startSFTPDownload(item.path));
+        actions.appendChild(dlBtn);
+      }
+
+      const rnBtn = activeDoc.createElement("button");
+      rnBtn.type = "button";
+      rnBtn.className = "btn";
+      rnBtn.textContent = t("sftp_rename");
+      rnBtn.addEventListener("click", () => this._openSFTPInline("rename", item.name, item.path));
+      actions.appendChild(rnBtn);
+
+      const delBtn = activeDoc.createElement("button");
+      delBtn.type = "button";
+      const armed = this.sftp.armedDeletePath === item.path;
+      delBtn.className = `btn${armed ? " btn-danger-soft" : ""}`;
+      delBtn.textContent = armed ? t("sftp_confirm_delete") : t("sftp_delete");
+      delBtn.addEventListener("click", () => {
+        if (this.sftp.armedDeletePath !== item.path) {
+          this.sftp.armedDeletePath = item.path;
+          if (this.sftp.armedDeleteTimer) clearTimeout(this.sftp.armedDeleteTimer);
+          this.sftp.armedDeleteTimer = setTimeout(() => {
+            this.sftp.armedDeletePath = "";
+            this._renderSFTPList();
+          }, 4000);
+          this._renderSFTPList();
+          return;
+        }
+        this.sftp.armedDeletePath = "";
+        this.bridge.sftpDelete(this.sftp.sessionId, this._nextReqId("sftp-del-"), item.path, item.is_dir);
+      });
+      actions.appendChild(delBtn);
+
+      row.append(main, actions);
+      list.appendChild(row);
+    }
+  }
+
+  // --- SSH Port Forwarding (-L / -R / -D) ---
+
+  _openTunnelsModal() {
+    this._closeMoreMenu();
+    const pane = this._requireActiveSSHPane("tunnels");
+    if (!pane) return;
+    this.tunnelsModal.sessionId = pane.sessionId;
+    $("tunnels-session-label").textContent = pane.title || "";
+    $("tunnel-error").hidden = true;
+    $("tunnels-modal").hidden = false;
+    this._syncTunnelKindUI();
+    this._requestTunnelList();
+    if (this.tunnelsModal.pollTimer) clearInterval(this.tunnelsModal.pollTimer);
+    this.tunnelsModal.pollTimer = setInterval(() => {
+      if ($("tunnels-modal").hidden || !this.tunnelsModal.sessionId) return;
+      this._requestTunnelList();
+    }, 2000);
+  }
+
+  _closeTunnelsModal() {
+    if (this.tunnelsModal.pollTimer) {
+      clearInterval(this.tunnelsModal.pollTimer);
+      this.tunnelsModal.pollTimer = null;
+    }
+    this.tunnelsModal.sessionId = "";
+    $("tunnels-modal").hidden = true;
+    this.browserIME.focus();
+  }
+
+  _syncTunnelKindUI() {
+    const k = this.tunnelsModal.kind;
+    for (const btn of $$("[data-tunnel-kind]")) {
+      btn.classList.toggle("active", btn.dataset.tunnelKind === k);
+    }
+    const lbl = $("tunnel-bind-port-label");
+    if (lbl) {
+      lbl.textContent =
+        k === "remote" ? t("tunnel_remote_port") : k === "dynamic" ? t("tunnel_socks_port") : t("tunnel_bind_port");
+    }
+    const isDyn = k === "dynamic";
+    const thWrap = $("tunnel-target-host-wrap");
+    const tpWrap = $("tunnel-target-port-wrap");
+    if (thWrap) thWrap.hidden = isDyn;
+    if (tpWrap) tpWrap.hidden = isDyn;
+  }
+
+  _requestTunnelList() {
+    if (!this.tunnelsModal.sessionId) return;
+    this.bridge.tunnelList(this.tunnelsModal.sessionId, this._nextReqId("tun-ls-"));
+  }
+
+  _submitNewTunnel() {
+    if (!this.tunnelsModal.sessionId) return;
+    const errEl = $("tunnel-error");
+    errEl.hidden = true;
+    const res = validateTunnelInput({
+      kind: this.tunnelsModal.kind,
+      bindPort: $("tunnel-bind-port").value,
+      targetHost: $("tunnel-target-host").value,
+      targetPort: $("tunnel-target-port").value,
+    });
+    if (res.error) {
+      errEl.textContent = res.error === "target_host" ? t("err_tunnel_host") : t("err_tunnel_port");
+      errEl.hidden = false;
+      return;
+    }
+    this.bridge.tunnelStart(this.tunnelsModal.sessionId, this._nextReqId("tun-st-"), res.spec);
+  }
+
+  _onTunnelList(msg) {
+    const list = Array.isArray(msg.tunnels) ? msg.tunnels : [];
+    const prevCount = (this.sessionTunnels.get(msg.id) || []).length;
+    this.sessionTunnels.set(msg.id, list);
+    this._syncMenuSshBadge();
+    if (msg.req_id?.startsWith("tun-st-")) {
+      this._showToast(t("toast_tunnel_started"));
+      if ($("tunnel-bind-port")) $("tunnel-bind-port").value = "";
+      if ($("tunnel-target-port")) $("tunnel-target-port").value = "";
+    } else if (msg.req_id?.startsWith("tun-sp-") && list.length < prevCount) {
+      this._showToast(t("toast_tunnel_stopped"));
+    }
+    if (msg.id === this.tunnelsModal.sessionId && !$("tunnels-modal").hidden) {
+      this._renderTunnelsList();
+    }
+  }
+
+  _onTunnelErr(msg) {
+    if (msg.id && msg.id !== this.tunnelsModal.sessionId) return;
+    const errEl = $("tunnel-error");
+    if (errEl) {
+      errEl.textContent = msg.message || "Tunnel error";
+      errEl.hidden = false;
+    }
+  }
+
+  _renderTunnelsList() {
+    const listEl = $("tunnels-list");
+    if (!listEl) return;
+    listEl.innerHTML = "";
+    const tunnels = this.sessionTunnels.get(this.tunnelsModal.sessionId) || [];
+    if (tunnels.length === 0) {
+      const p = activeDoc.createElement("div");
+      p.className = "snippet-empty";
+      p.textContent = t("tunnels_empty");
+      listEl.appendChild(p);
+      return;
+    }
+    for (const tun of tunnels) {
+      const row = activeDoc.createElement("div");
+      row.className = "tunnel-row";
+
+      const badge = activeDoc.createElement("span");
+      badge.className = "tunnel-badge";
+      badge.textContent = tun.kind === "remote" ? "-R" : tun.kind === "dynamic" ? "-D" : "-L";
+
+      const info = activeDoc.createElement("div");
+      info.className = "tunnel-info";
+      const specEl = activeDoc.createElement("span");
+      specEl.className = "tunnel-spec";
+      specEl.textContent = formatTunnelSummary(tun);
+      const statsEl = activeDoc.createElement("span");
+      statsEl.className = "tunnel-stats";
+      statsEl.textContent = `↑ ${formatBytes(tun.bytes_tx)} · ↓ ${formatBytes(tun.bytes_rx)} · ${tun.active_conns || 0} conn`;
+      info.append(specEl, statsEl);
+
+      const actions = activeDoc.createElement("div");
+      actions.className = "tunnel-row-actions";
+
+      const copyBtn = activeDoc.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn";
+      copyBtn.textContent = t("btn_copy");
+      copyBtn.addEventListener("click", () => {
+        const ep = formatBindEndpoint(tun.bind_addr, tun.bind_port);
+        this._clipboard()
+          ?.writeText(ep)
+          .then(() => this._showToast(t("toast_copied")))
+          .catch(() => {});
+      });
+
+      const stopBtn = activeDoc.createElement("button");
+      stopBtn.type = "button";
+      stopBtn.className = "btn btn-danger-soft";
+      stopBtn.textContent = t("btn_tunnel_stop");
+      stopBtn.addEventListener("click", () => {
+        this.bridge.tunnelStop(this.tunnelsModal.sessionId, this._nextReqId("tun-sp-"), tun.id);
+      });
+
+      actions.append(copyBtn, stopBtn);
+      row.append(badge, info, actions);
+      listEl.appendChild(row);
+    }
+  }
+
+  // --- Trusted SSH Hosts (~/.ssh/known_hosts) ---
+
+  _openKnownHostsModal() {
+    this._closeMoreMenu();
+    if (!this._requireV020Host("known_hosts")) return;
+    this.khState.armedKey = "";
+    $("kh-search").value = "";
+    $("kh-error").hidden = true;
+    $("known-hosts-modal").hidden = false;
+    this._requestKnownHosts();
+  }
+
+  _closeKnownHostsModal() {
+    if (this.khState.armedTimer) {
+      clearTimeout(this.khState.armedTimer);
+      this.khState.armedTimer = null;
+    }
+    this.khState.armedKey = "";
+    $("known-hosts-modal").hidden = true;
+    this.browserIME.focus();
+  }
+
+  _requestKnownHosts() {
+    const reqId = this._nextReqId("kh-ls-");
+    this.khState.listReqId = reqId;
+    $("kh-error").hidden = true;
+    this.bridge.listKnownHosts(reqId);
+  }
+
+  _onKnownHostsData(msg) {
+    this.khState.entries = Array.isArray(msg.known_hosts) ? msg.known_hosts : [];
+    if (msg.req_id && msg.req_id === this.khState.removeReqId) {
+      this.khState.removeReqId = "";
+      this._showToast(t("toast_kh_removed"));
+    }
+    if (!$("known-hosts-modal").hidden) {
+      this._renderKnownHostsList();
+    }
+  }
+
+  _renderKnownHostsList() {
+    const listEl = $("kh-list");
+    if (!listEl) return;
+    listEl.innerHTML = "";
+    const q = ($("kh-search")?.value || "").trim().toLowerCase();
+    const visible = this.khState.entries.filter((e) => {
+      if (!q) return true;
+      return (
+        (e.hosts || "").toLowerCase().includes(q) ||
+        (e.fingerprint || "").toLowerCase().includes(q) ||
+        (e.key_type || "").toLowerCase().includes(q)
+      );
+    });
+    if (visible.length === 0) {
+      const p = activeDoc.createElement("div");
+      p.className = "snippet-empty";
+      p.textContent = t("kh_empty");
+      listEl.appendChild(p);
+      return;
+    }
+    for (const entry of visible) {
+      const rowKey = `${entry.line}:${entry.fingerprint}`;
+      const row = activeDoc.createElement("div");
+      row.className = "kh-row";
+
+      const info = activeDoc.createElement("div");
+      info.className = "kh-info";
+      const hostEl = activeDoc.createElement("span");
+      hostEl.className = "kh-host";
+      hostEl.textContent = entry.hashed ? `${t("kh_hashed")} (#${entry.line})` : entry.hosts;
+      const fpEl = activeDoc.createElement("span");
+      fpEl.className = "kh-fp";
+      fpEl.textContent = `${entry.key_type} · ${entry.fingerprint}`;
+      info.append(hostEl, fpEl);
+
+      const actions = activeDoc.createElement("div");
+      actions.className = "kh-row-actions";
+
+      const copyBtn = activeDoc.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn";
+      copyBtn.textContent = t("btn_copy");
+      copyBtn.addEventListener("click", () => {
+        this._clipboard()
+          ?.writeText(entry.fingerprint || "")
+          .then(() => this._showToast(t("toast_copied")))
+          .catch(() => {});
+      });
+
+      const armed = this.khState.armedKey === rowKey;
+      const rmBtn = activeDoc.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.className = `btn${armed ? " btn-danger-soft" : ""}`;
+      rmBtn.textContent = armed ? t("sftp_confirm_delete") : t("btn_kh_remove");
+      rmBtn.addEventListener("click", () => {
+        if (this.khState.armedKey !== rowKey) {
+          this.khState.armedKey = rowKey;
+          if (this.khState.armedTimer) clearTimeout(this.khState.armedTimer);
+          this.khState.armedTimer = setTimeout(() => {
+            this.khState.armedKey = "";
+            this._renderKnownHostsList();
+          }, 4000);
+          this._renderKnownHostsList();
+          return;
+        }
+        this.khState.armedKey = "";
+        const reqId = this._nextReqId("kh-rm-");
+        this.khState.removeReqId = reqId;
+        this.bridge.removeKnownHost(reqId, entry);
+      });
+
+      actions.append(copyBtn, rmBtn);
+      row.append(info, actions);
+      listEl.appendChild(row);
     }
   }
 }

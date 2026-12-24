@@ -115,6 +115,7 @@ func runWebSocket(addr, token string) error {
 			return
 		}
 		defer conn.Close()
+		conn.SetReadLimit(2 * 1024 * 1024)
 
 		var writeMu sync.Mutex
 		router := hostproto.NewRouter(func(msg hostproto.Outgoing) error {

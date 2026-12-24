@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "A Keyrook által készített ShellZero első kiadása: gyors, nyílt forráskódú SSH Terminál, SSH kliens és helyi CLI shell WebAssembly VT emulációval, mattüveg lebegő buborékkal, mindig felül lévő mini ablakkal, osztott panelekkel, rögzített szerverekkel, parancsrészletekkel és makrókkal, UTF-8 munkamenet-napló exporttal, 10 témával, 52 felületi nyelvvel, teljes Unicode és IME támogatással."
+  "release": "0.2.0",
+  "notes": "A Keyrook ShellZero 0.2.0 verziója beépített SFTP fájlböngészőt ad aktív SSH2 munkamenetekhez (tallózás, naplók gyorsnézete, húzd-és-ejtsd feltöltés, letöltés, mappalétrehozás, átnevezés, törlés), SSH porttovábbítást (-L, -R, -D SOCKS5 élő TX/RX méréssel és 127.0.0.1 kötéssel), megbízható SSH-gazdák (known_hosts) kezelőt, gazdakeresést ~/.ssh/config újratöltéssel és egykattintásos újracsatlakozási sávot — új engedélyek nélkül."
 }

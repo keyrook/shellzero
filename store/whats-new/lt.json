@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Pirmasis Keyrook komandos ShellZero leidimas: greitas atvirojo kodo SSH Terminalas, SSH klientas ir vietinis CLI apvalkalas su WebAssembly VT emuliacija, matinio stiklo plaukiojančiu burbulu, mini langu visada viršuje, padalintomis sritimis, prisegtais serveriais, ruošiniais ir makrokomandomis, UTF-8 seanso žurnalo eksportu, 10 temų ir 52 sąsajos kalbomis su visaverčiu Unicode ir IME palaikymu."
+  "release": "0.2.0",
+  "notes": "Keyrook sukurtas ShellZero 0.2.0 prideda integruotą SFTP failų naršyklę aktyviuose SSH2 seansuose (naršymas, greita žurnalų peržiūra, įkėlimas nuvilkus, atsisiuntimas, mkdir, pervadinimas, trynimas), SSH prievadų persiuntimą (-L vietinis, -R nuotolinis, -D SOCKS5 su TX/RX rodikliais ir 127.0.0.1 loopback susiejimu), patikimų SSH hostų (known_hosts) tvarkyklę, hostų paiešką su ~/.ssh/config perkrovimu ir greito prisijungimo juostą — be jokių naujų leidimų."
 }

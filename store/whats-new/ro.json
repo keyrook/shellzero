@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Lansarea inițială ShellZero de la Keyrook: Terminal SSH rapid și open-source, client SSH și shell CLI local cu emulare VT WebAssembly, bulă plutitoare din sticlă mată, minifereastră mereu deasupra, panouri divizate, servere fixate, Fragmente și Macrocomenzi, export jurnal de sesiune UTF-8, 10 teme și 52 de limbi cu suport complet Unicode și IME."
+  "release": "0.2.0",
+  "notes": "ShellZero 0.2.0 de la Keyrook adaugă navigator SFTP integrat peste sesiuni SSH2 active (navigare, previzualizare jurnale, încărcare drag-and-drop, descărcare, folder nou, redenumire, ștergere), redirecționare porturi SSH (-L local, -R la distanță, -D SOCKS5 cu metrici TX/RX și legare la 127.0.0.1), manager Gazde SSH de încredere (known_hosts), căutare cu reîncărcare ~/.ssh/config și Reconectare rapidă — fără permisiuni noi."
 }

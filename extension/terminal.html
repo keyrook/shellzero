@@ -72,6 +72,15 @@
       <button id="btn-ssh" class="menu-item" type="button" role="menuitem">
         <span data-i18n="menu_ssh">Quick SSH Connect…</span><span class="menu-meta">SSH</span>
       </button>
+      <button id="btn-sftp" class="menu-item" type="button" role="menuitem">
+        <span data-i18n="menu_sftp">SFTP File Browser…</span><span class="menu-meta">SFTP</span>
+      </button>
+      <button id="btn-tunnels" class="menu-item" type="button" role="menuitem">
+        <span data-i18n="menu_tunnels">SSH Port Forwarding…</span><span id="menu-tunnels-badge" class="menu-meta">-L/-R/-D</span>
+      </button>
+      <button id="btn-known-hosts" class="menu-item" type="button" role="menuitem">
+        <span data-i18n="menu_known_hosts">Trusted SSH Hosts…</span><span class="menu-meta">Keys</span>
+      </button>
       <button id="btn-snippets" class="menu-item" type="button" role="menuitem">
         <span data-i18n="menu_snippets">Snippets &amp; Macros…</span><span class="menu-meta">⇧⌘S</span>
       </button>
@@ -131,6 +140,12 @@
         <canvas id="canvas-1"></canvas>
         <button id="btn-close-split" class="pane-close" type="button" title="Close split pane" aria-label="Close split pane" data-i18n-title="tip_close_split" data-i18n-aria="tip_close_split">×</button>
       </div>
+    </div>
+    <div id="reconnect-banner" class="reconnect-banner" hidden>
+      <span class="reconnect-dot"></span>
+      <span id="reconnect-banner-text" class="reconnect-text" data-i18n="reconnect_dropped">SSH session disconnected</span>
+      <button id="btn-reconnect-now" class="btn btn-accent" type="button" data-i18n="btn_reconnect">Reconnect</button>
+      <button id="btn-reconnect-dismiss" class="btn" type="button" title="Cancel" data-i18n-title="btn_cancel">×</button>
     </div>
     <div id="search-bar" class="search-bar" hidden>
       <input id="search-input" type="text" placeholder="Find in screen..." data-i18n-placeholder="search_placeholder" autocomplete="off" spellcheck="false" />
@@ -267,6 +282,11 @@
       </section>
 
       <section id="pane-ssh" class="modal-pane" hidden>
+        <div class="ssh-tools-row">
+          <input id="ssh-search" class="snippet-search" type="text" placeholder="Search pinned or ~/.ssh/config hosts..." data-i18n-placeholder="ssh_search_placeholder" autocomplete="off" spellcheck="false" />
+          <button id="btn-ssh-reload" class="btn" type="button" title="Reload ~/.ssh/config" data-i18n-title="btn_reload_ssh_config">↻</button>
+          <button id="btn-ssh-known-hosts" class="btn" type="button" data-i18n="btn_known_hosts">Trusted Hosts</button>
+        </div>
         <div id="ssh-pinned-wrap" class="recent-wrap" hidden>
           <span class="recent-label" data-i18n="ssh_pinned_label">Pinned servers</span>
           <div id="ssh-pinned-list" class="pinned-list"></div>
@@ -432,6 +452,128 @@
       </form>
 
       <div id="snippet-list" class="snippet-list"></div>
+    </div>
+  </div>
+
+  <!-- SFTP File Browser Modal (v0.2.0) -->
+  <div id="sftp-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide sftp-modal-box">
+      <div class="modal-header">
+        <div class="brand-title-row">
+          <strong data-i18n="sftp_title">SFTP File Browser</strong>
+          <span id="sftp-session-label" class="by-keyrook"></span>
+        </div>
+        <button id="btn-sftp-close" class="icon-btn" type="button" aria-label="Done" data-i18n-aria="btn_done">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+        </button>
+      </div>
+
+      <div id="sftp-progress" class="sftp-progress" hidden>
+        <div class="sftp-progress-top">
+          <span id="sftp-progress-label" class="sftp-progress-label"></span>
+          <button id="btn-sftp-cancel" class="btn" type="button" data-i18n="btn_cancel">Cancel</button>
+        </div>
+        <div class="sftp-progress-track"><div id="sftp-progress-bar" class="sftp-progress-bar"></div></div>
+      </div>
+      <div id="sftp-error" class="error-text" hidden></div>
+
+      <div id="sftp-browser-view" class="sftp-view">
+        <div class="sftp-nav-row">
+          <button id="btn-sftp-up" class="btn" type="button" title="Parent folder" data-i18n-title="sftp_up">..</button>
+          <input id="sftp-path" class="sftp-path-input" type="text" value="/" spellcheck="false" autocomplete="off" />
+          <button id="btn-sftp-hidden" class="btn" type="button" title="Toggle hidden files" data-i18n-title="sftp_hidden">.*</button>
+          <button id="btn-sftp-refresh" class="btn" type="button" title="Refresh" data-i18n-title="sftp_refresh">↻</button>
+        </div>
+
+        <div class="sftp-actions-row">
+          <input id="sftp-filter" class="snippet-search" type="text" placeholder="Filter files..." data-i18n-placeholder="sftp_filter_placeholder" autocomplete="off" spellcheck="false" />
+          <button id="btn-sftp-mkdir" class="btn" type="button" data-i18n="sftp_new_folder">+ Folder</button>
+          <button id="btn-sftp-upload" class="btn btn-accent" type="button" data-i18n="sftp_upload">Upload</button>
+          <input id="sftp-file-input" type="file" multiple hidden />
+        </div>
+
+        <form id="sftp-inline-form" class="sftp-inline-form" hidden>
+          <input id="sftp-inline-input" type="text" autocomplete="off" spellcheck="false" required />
+          <button id="btn-sftp-inline-ok" class="btn btn-accent" type="submit" data-i18n="btn_save">Save</button>
+          <button id="btn-sftp-inline-cancel" class="btn" type="button" data-i18n="btn_cancel">Cancel</button>
+        </form>
+
+        <div id="sftp-list" class="sftp-list"></div>
+        <div class="sftp-drop-hint" data-i18n="sftp_drop_hint">Drop files here to upload via SFTP</div>
+      </div>
+
+      <div id="sftp-preview-view" class="sftp-view" hidden>
+        <div class="sftp-preview-head">
+          <button id="btn-sftp-preview-back" class="btn" type="button" data-i18n="sftp_back">← Back</button>
+          <code id="sftp-preview-path" class="sftp-preview-path"></code>
+          <button id="btn-sftp-preview-copy" class="btn" type="button" data-i18n="btn_copy">Copy</button>
+          <button id="btn-sftp-preview-dl" class="btn btn-accent" type="button" data-i18n="sftp_download">Download</button>
+        </div>
+        <div id="sftp-preview-note" class="hint" hidden></div>
+        <pre id="sftp-preview-body" class="sftp-preview-body"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- SSH Port Forwarding Modal (v0.2.0) -->
+  <div id="tunnels-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div class="brand-title-row">
+          <strong data-i18n="tunnels_title">SSH Port Forwarding</strong>
+          <span id="tunnels-session-label" class="by-keyrook"></span>
+        </div>
+        <button id="btn-tunnels-close" class="icon-btn" type="button" aria-label="Done" data-i18n-aria="btn_done">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+        </button>
+      </div>
+
+      <p class="hint" data-i18n="tunnels_desc">Local (-L) and SOCKS5 (-D) tunnels bind strictly to 127.0.0.1 loopback.</p>
+      <div id="tunnels-list" class="tunnels-list"></div>
+
+      <form id="tunnel-form" class="tunnel-form">
+        <div class="seg seg-full" role="group" aria-label="Tunnel kind">
+          <button type="button" class="seg-btn active" data-tunnel-kind="local" data-i18n="tunnel_kind_local">Local (-L)</button>
+          <button type="button" class="seg-btn" data-tunnel-kind="remote" data-i18n="tunnel_kind_remote">Remote (-R)</button>
+          <button type="button" class="seg-btn" data-tunnel-kind="dynamic" data-i18n="tunnel_kind_dynamic">SOCKS5 (-D)</button>
+        </div>
+        <div class="field-row">
+          <label class="field small">
+            <span id="tunnel-bind-port-label" data-i18n="tunnel_bind_port">Local port</span>
+            <input id="tunnel-bind-port" type="number" min="1" max="65535" placeholder="8080" required />
+          </label>
+          <label id="tunnel-target-host-wrap" class="field grow">
+            <span data-i18n="tunnel_target_host">Target host</span>
+            <input id="tunnel-target-host" type="text" value="127.0.0.1" placeholder="127.0.0.1" />
+          </label>
+          <label id="tunnel-target-port-wrap" class="field small">
+            <span data-i18n="tunnel_target_port">Target port</span>
+            <input id="tunnel-target-port" type="number" min="1" max="65535" placeholder="80" />
+          </label>
+        </div>
+        <div id="tunnel-error" class="error-text" hidden></div>
+        <div class="modal-actions">
+          <button class="btn btn-accent" type="submit" data-i18n="btn_tunnel_start">Start Tunnel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Trusted SSH Hosts (known_hosts) Modal (v0.2.0) -->
+  <div id="known-hosts-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <strong data-i18n="kh_title">Trusted SSH Hosts</strong>
+        <div class="snippet-header-actions">
+          <button id="btn-kh-refresh" class="btn" type="button" title="Refresh" data-i18n-title="sftp_refresh">↻</button>
+          <button id="btn-kh-close" class="icon-btn" type="button" aria-label="Done" data-i18n-aria="btn_done">
+            <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+      <input id="kh-search" class="snippet-search" type="text" placeholder="Filter host or SHA-256 fingerprint..." data-i18n-placeholder="kh_search_placeholder" autocomplete="off" spellcheck="false" />
+      <div id="kh-error" class="error-text" hidden></div>
+      <div id="kh-list" class="kh-list"></div>
     </div>
   </div>
 

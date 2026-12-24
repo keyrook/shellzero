@@ -1,6 +1,7 @@
 // Package hostproto implements ShellZero's JSON message router and Chrome/Edge/Firefox
 // Native Messaging framing used by shellzero-host to bridge browser extensions to
-// real local PTYs and SSH2 connections.
+// real local PTYs, native SSH2 connections, SFTP file operations, SSH port
+// forwarding (-L/-R/-D), and ~/.ssh/known_hosts management.
 package hostproto
 
 import (
@@ -18,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 
@@ -27,46 +29,107 @@ import (
 )
 
 const (
-	HostVersion        = "0.1.0"
-	maxNativeMsgBytes  = 1024 * 1024 // Chrome Native Messaging outbound cap (1 MiB)
+	HostVersion        = "0.2.0"
+	maxNativeMsgBytes  = 1024 * 1024     // Chrome Native Messaging outbound cap (1 MiB)
+	maxNativeSafeBytes = 960 * 1024      // Safe bounded payload ceiling for inventory replies
+	maxInboundMsgBytes = 2 * 1024 * 1024 // Bounded inbound frame cap (2 MiB)
 	outputChunkBytes   = 16 * 1024
 )
 
+var hostCapabilities = []string{"sftp", "tunnels", "known_hosts", "ssh_reload"}
+
+// RouterOptions configures optional path overrides (primarily for testing).
+// Untrusted extension messages can never override these paths.
+type RouterOptions struct {
+	KnownHostsPath string
+	SSHConfigPath  string
+}
+
+// SFTPEntry describes a file or directory on the remote SFTP server.
+type SFTPEntry struct {
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	Size      int64  `json:"size"`
+	IsDir     bool   `json:"is_dir"`
+	IsSymlink bool   `json:"is_symlink"`
+	Mode      string `json:"mode"`
+	ModTime   int64  `json:"mod_time"`
+}
+
 // Incoming is a message sent from the browser extension to shellzero-host.
 type Incoming struct {
-	Type             string `json:"type"`
-	ID               string `json:"id,omitempty"`
-	Cols             uint16 `json:"cols,omitempty"`
-	Rows             uint16 `json:"rows,omitempty"`
-	Shell            string `json:"shell,omitempty"`
-	Data             string `json:"data,omitempty"` // base64 bytes for "input"
-	Alias            string `json:"alias,omitempty"`
-	Host             string `json:"host,omitempty"`
-	Port             int    `json:"port,omitempty"`
-	User             string `json:"user,omitempty"`
-	Password         string `json:"password,omitempty"`
-	KeyPath          string `json:"key_path,omitempty"`
-	KeyPassphrase    string `json:"key_passphrase,omitempty"`
-	TrustFingerprint string `json:"trust_fingerprint,omitempty"`
-	SaveHostKey      bool   `json:"save_host_key,omitempty"`
-	ProxyJump        string `json:"proxy_jump,omitempty"`
+	Type             string                 `json:"type"`
+	ID               string                 `json:"id,omitempty"`
+	ReqID            string                 `json:"req_id,omitempty"`
+	Cols             uint16                 `json:"cols,omitempty"`
+	Rows             uint16                 `json:"rows,omitempty"`
+	Shell            string                 `json:"shell,omitempty"`
+	Data             string                 `json:"data,omitempty"` // base64 bytes for "input" / "sftp_upload_chunk"
+	Alias            string                 `json:"alias,omitempty"`
+	Host             string                 `json:"host,omitempty"`
+	Port             int                    `json:"port,omitempty"`
+	User             string                 `json:"user,omitempty"`
+	Password         string                 `json:"password,omitempty"`
+	KeyPath          string                 `json:"key_path,omitempty"`
+	KeyPassphrase    string                 `json:"key_passphrase,omitempty"`
+	TrustFingerprint string                 `json:"trust_fingerprint,omitempty"`
+	SaveHostKey      bool                   `json:"save_host_key,omitempty"`
+	ProxyJump        string                 `json:"proxy_jump,omitempty"`
+	Tunnels          []sshclient.TunnelSpec `json:"tunnels,omitempty"`
+
+	// SFTP fields
+	Path     string `json:"path,omitempty"`
+	NewPath  string `json:"new_path,omitempty"`
+	IsDir    bool   `json:"is_dir,omitempty"`
+	MaxBytes int    `json:"max_bytes,omitempty"`
+	Seq      int    `json:"seq,omitempty"`
+	Total    int64  `json:"total,omitempty"`
+
+	// Tunnel fields
+	Tunnel   *sshclient.TunnelSpec `json:"tunnel,omitempty"`
+	TunnelID string                `json:"tunnel_id,omitempty"`
+
+	// Known Hosts fields
+	Line   int    `json:"line,omitempty"`
+	Marker string `json:"marker,omitempty"`
 }
 
 // Outgoing is a message sent from shellzero-host to the browser extension.
 type Outgoing struct {
-	Type         string                 `json:"type"`
-	ID           string                 `json:"id,omitempty"`
-	Version      string                 `json:"version,omitempty"`
-	DefaultShell string                 `json:"default_shell,omitempty"`
-	SSHHosts     []config.SSHHostConfig `json:"ssh_hosts,omitempty"`
-	Kind         string                 `json:"kind,omitempty"`
-	Label        string                 `json:"label,omitempty"`
-	Data         string                 `json:"data,omitempty"` // base64 bytes for "output"
-	Reason       string                 `json:"reason,omitempty"`
-	Message      string                 `json:"message,omitempty"`
-	Host         string                 `json:"host,omitempty"`
-	Fingerprint  string                 `json:"fingerprint,omitempty"`
-	KeyType      string                 `json:"key_type,omitempty"`
+	Type         string                   `json:"type"`
+	ID           string                   `json:"id,omitempty"`
+	ReqID        string                   `json:"req_id,omitempty"`
+	Version      string                   `json:"version,omitempty"`
+	Capabilities []string                 `json:"capabilities,omitempty"`
+	DefaultShell string                   `json:"default_shell,omitempty"`
+	SSHHosts     []config.SSHHostConfig   `json:"ssh_hosts,omitempty"`
+	Kind         string                   `json:"kind,omitempty"`
+	Label        string                   `json:"label,omitempty"`
+	Data         string                   `json:"data,omitempty"` // base64 bytes for "output" / "sftp_download_chunk"
+	Reason       string                   `json:"reason,omitempty"`
+	Message      string                   `json:"message,omitempty"`
+	Host         string                   `json:"host,omitempty"`
+	Fingerprint  string                   `json:"fingerprint,omitempty"`
+	KeyType      string                   `json:"key_type,omitempty"`
+
+	// SFTP response fields
+	Path      string      `json:"path,omitempty"`
+	Name      string      `json:"name,omitempty"`
+	Op        string      `json:"op,omitempty"`
+	Entries   []SFTPEntry `json:"entries,omitempty"`
+	Content   string      `json:"content,omitempty"`
+	Truncated *bool       `json:"truncated,omitempty"`
+	Binary    *bool       `json:"binary,omitempty"`
+	Size      int64       `json:"size,omitempty"`
+	Seq       int         `json:"seq,omitempty"`
+	Offset    int64       `json:"offset,omitempty"`
+	Total     int64       `json:"total,omitempty"`
+	EOF       bool        `json:"eof,omitempty"`
+
+	// Tunnel & Known Hosts response fields
+	Tunnels    []sshclient.TunnelStatus   `json:"tunnels,omitempty"`
+	Tunnel     *sshclient.TunnelStatus    `json:"tunnel,omitempty"`
+	KnownHosts []sshclient.KnownHostEntry `json:"known_hosts,omitempty"`
 }
 
 // ReadNativeMessage reads one Chrome/Edge/Firefox Native Messaging frame
@@ -77,7 +140,7 @@ func ReadNativeMessage(r io.Reader) (Incoming, error) {
 	if err := binary.Read(r, binary.LittleEndian, &length); err != nil {
 		return msg, err
 	}
-	if length == 0 || length > maxNativeMsgBytes {
+	if length == 0 || length > maxInboundMsgBytes {
 		return msg, fmt.Errorf("hostproto: invalid message length %d", length)
 	}
 	buf := make([]byte, length)
@@ -113,26 +176,115 @@ type liveTransport interface {
 	Resize(cols, rows uint16) error
 }
 
+type hostSession struct {
+	id        string
+	kind      string
+	tr        liveTransport
+	sshClient *sshclient.Client
+	tunnels   *sshclient.TunnelManager
+	ctx       context.Context
+	cancel    context.CancelFunc
+	sftpMu    sync.Mutex
+	sftpCli   *sftp.Client
+	closeOnce sync.Once
+}
+
+func newHostSession(id, kind string, tr liveTransport, sshCli *sshclient.Client) *hostSession {
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &hostSession{
+		id:        id,
+		kind:      kind,
+		tr:        tr,
+		sshClient: sshCli,
+		ctx:       ctx,
+		cancel:    cancel,
+	}
+	if sshCli != nil && sshCli.SSHClient() != nil {
+		s.tunnels = sshclient.NewTunnelManager(sshCli.SSHClient())
+	}
+	return s
+}
+
+// close terminates transport FIRST so any in-flight remote (-R) listener or SFTP
+// channel unblocks immediately before tunnels and SFTP client teardown.
+func (s *hostSession) close() {
+	s.closeOnce.Do(func() {
+		s.cancel()
+		if s.tr != nil {
+			_ = s.tr.Close()
+		}
+		if s.tunnels != nil {
+			s.tunnels.CloseAll()
+		}
+		s.sftpMu.Lock()
+		sc := s.sftpCli
+		s.sftpCli = nil
+		s.sftpMu.Unlock()
+		if sc != nil {
+			_ = sc.Close()
+		}
+	})
+}
+
 // Router manages live local PTY and SSH2 sessions for one extension connection.
 type Router struct {
-	sendFn   func(Outgoing) error
-	sendMu   sync.Mutex
-	mu       sync.Mutex
-	sessions map[string]liveTransport
+	sendFn      func(Outgoing) error
+	opts        RouterOptions
+	sendMu      sync.Mutex
+	mu          sync.Mutex
+	sessions    map[string]*hostSession
+	sftpCancels map[string]context.CancelFunc
+	uploads     map[string]*sftpUploadState
 }
 
 // NewRouter creates a session router that emits events via sendFn.
 func NewRouter(sendFn func(Outgoing) error) *Router {
+	return NewRouterWithOptions(sendFn, RouterOptions{})
+}
+
+// NewRouterWithOptions creates a router with optional path overrides for testing.
+func NewRouterWithOptions(sendFn func(Outgoing) error, opts RouterOptions) *Router {
 	return &Router{
-		sendFn:   sendFn,
-		sessions: make(map[string]liveTransport),
+		sendFn:      sendFn,
+		opts:        opts,
+		sessions:    make(map[string]*hostSession),
+		sftpCancels: make(map[string]context.CancelFunc),
+		uploads:     make(map[string]*sftpUploadState),
 	}
 }
 
 func (r *Router) send(msg Outgoing) {
 	r.sendMu.Lock()
-	defer r.sendMu.Unlock()
-	_ = r.sendFn(msg)
+	err := r.sendFn(msg)
+	if err != nil && msg.Type != "error" && msg.ReqID != "" {
+		_ = r.sendFn(Outgoing{
+			Type:    "error",
+			ID:      msg.ID,
+			ReqID:   msg.ReqID,
+			Message: err.Error(),
+		})
+	}
+	r.sendMu.Unlock()
+}
+
+func (r *Router) getSession(id string) *hostSession {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sessions[id]
+}
+
+func (r *Router) knownHostsPath() string {
+	if r.opts.KnownHostsPath != "" {
+		return r.opts.KnownHostsPath
+	}
+	return expandHome("~/.ssh/known_hosts")
+}
+
+func (r *Router) sshConfigPath() string {
+	if r.opts.SSHConfigPath != "" {
+		return r.opts.SSHConfigPath
+	}
+	return expandHome("~/.ssh/config")
 }
 
 // Handle dispatches one incoming command from the browser extension.
@@ -140,6 +292,8 @@ func (r *Router) Handle(msg Incoming) {
 	switch msg.Type {
 	case "hello", "ping":
 		r.handleHello()
+	case "ssh_hosts_reload":
+		r.handleSSHHostsReload(msg)
 	case "open_local":
 		r.handleOpenLocal(msg)
 	case "open_ssh":
@@ -150,32 +304,118 @@ func (r *Router) Handle(msg Incoming) {
 		r.handleResize(msg)
 	case "close":
 		r.handleClose(msg.ID)
+
+	// SFTP commands (multiplexed over active SSH2 session)
+	case "sftp_list":
+		r.handleSFTPList(msg)
+	case "sftp_preview":
+		r.handleSFTPPreview(msg)
+	case "sftp_download":
+		r.handleSFTPDownload(msg)
+	case "sftp_upload_start":
+		r.handleSFTPUploadStart(msg)
+	case "sftp_upload_chunk":
+		r.handleSFTPUploadChunk(msg)
+	case "sftp_upload_finish":
+		r.handleSFTPUploadFinish(msg)
+	case "sftp_cancel":
+		r.cancelSFTP(msg.ID, msg.ReqID)
+	case "sftp_mkdir":
+		r.handleSFTPMkdir(msg)
+	case "sftp_rename":
+		r.handleSFTPRename(msg)
+	case "sftp_delete":
+		r.handleSFTPDelete(msg)
+
+	// SSH Port Forwarding (-L / -R / -D)
+	case "tunnel_start":
+		r.handleTunnelStart(msg)
+	case "tunnel_stop":
+		r.handleTunnelStop(msg)
+	case "tunnel_list":
+		r.handleTunnelList(msg)
+
+	// Trusted SSH Hosts (~/.ssh/known_hosts)
+	case "known_hosts_list":
+		r.handleKnownHostsList(msg)
+	case "known_hosts_remove":
+		r.handleKnownHostsRemove(msg)
+
 	default:
-		r.send(Outgoing{Type: "error", ID: msg.ID, Message: fmt.Sprintf("unknown message type %q", msg.Type)})
+		r.send(Outgoing{Type: "error", ID: msg.ID, ReqID: msg.ReqID, Message: fmt.Sprintf("unknown message type %q", msg.Type)})
 	}
 }
 
-// CloseAll terminates every active session cleanly.
+// CloseAll terminates every active session, SFTP transfer, and tunnel cleanly.
 func (r *Router) CloseAll() {
 	r.mu.Lock()
-	all := make([]liveTransport, 0, len(r.sessions))
-	for id, tr := range r.sessions {
-		all = append(all, tr)
+	all := make([]*hostSession, 0, len(r.sessions))
+	for id, s := range r.sessions {
+		all = append(all, s)
 		delete(r.sessions, id)
 	}
+	cancels := make([]context.CancelFunc, 0, len(r.sftpCancels))
+	for id, fn := range r.sftpCancels {
+		cancels = append(cancels, fn)
+		delete(r.sftpCancels, id)
+	}
+	ups := make([]*sftpUploadState, 0, len(r.uploads))
+	for id, u := range r.uploads {
+		ups = append(ups, u)
+		delete(r.uploads, id)
+	}
 	r.mu.Unlock()
-	for _, tr := range all {
-		_ = tr.Close()
+
+	for _, fn := range cancels {
+		if fn != nil {
+			fn()
+		}
+	}
+	// Close transports FIRST so any blocked SFTP writes/tunnel listeners unblock immediately.
+	for _, s := range all {
+		s.close()
+	}
+	for _, u := range ups {
+		u.abort(false)
 	}
 }
 
 func (r *Router) handleHello() {
-	r.send(Outgoing{
-		Type:         "hello_ok",
-		Version:      HostVersion,
-		DefaultShell: localpty.DefaultShell(),
-		SSHHosts:     discoverOpenSSHHosts(),
-	})
+	hosts := r.discoverOpenSSHHosts()
+	truncated := false
+	for {
+		out := Outgoing{
+			Type:         "hello_ok",
+			Version:      HostVersion,
+			Capabilities: append([]string(nil), hostCapabilities...),
+			DefaultShell: localpty.DefaultShell(),
+			SSHHosts:     hosts,
+			Truncated:    boolPtrIf(truncated),
+		}
+		if raw, err := json.Marshal(out); err == nil && len(raw) <= maxNativeSafeBytes {
+			r.send(out)
+			return
+		}
+		if len(hosts) == 0 {
+			r.send(Outgoing{
+				Type:         "hello_ok",
+				Version:      HostVersion,
+				Capabilities: append([]string(nil), hostCapabilities...),
+				DefaultShell: localpty.DefaultShell(),
+			})
+			return
+		}
+		truncated = true
+		hosts = hosts[:len(hosts)/2]
+	}
+}
+
+func boolPtrIf(v bool) *bool {
+	if !v {
+		return nil
+	}
+	b := true
+	return &b
 }
 
 func (r *Router) handleOpenLocal(msg Incoming) {
@@ -194,7 +434,8 @@ func (r *Router) handleOpenLocal(msg Incoming) {
 		r.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
 		return
 	}
-	r.attachSession(msg.ID, p, "local", filepath.Base(p.Shell()))
+	s := newHostSession(msg.ID, "local", p, nil)
+	r.attachSession(s, filepath.Base(p.Shell()))
 }
 
 type hostKeyPromptErr struct {
@@ -220,7 +461,7 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 	keyPath := strings.TrimSpace(msg.KeyPath)
 	proxyJump := strings.TrimSpace(msg.ProxyJump)
 	keepAlive := 30
-	sshCfg := loadUserSSHConfig()
+	sshCfg := r.loadUserSSHConfig()
 
 	if msg.Alias != "" && sshCfg != nil {
 		resolved := sshCfg.Resolve(msg.Alias)
@@ -269,7 +510,7 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 		}
 	}
 
-	knownHostsPath := expandHome("~/.ssh/known_hosts")
+	knownHostsPath := r.knownHostsPath()
 	knownHostsCB, khErr := sshclient.LoadKnownHosts(knownHostsPath)
 	if khErr != nil {
 		r.send(Outgoing{Type: "error", ID: msg.ID, Message: fmt.Sprintf("known_hosts is unreadable or malformed (%s): %v", knownHostsPath, khErr)})
@@ -366,24 +607,55 @@ func (r *Router) handleOpenSSH(msg Incoming) {
 	if msg.Alias != "" {
 		label = msg.Alias
 	}
-	r.attachSession(msg.ID, client, "ssh", label)
+	sid := msg.ID
+	s := newHostSession(sid, "ssh", client, client)
+	r.attachSession(s, label)
+
+	// Start any auto-start port forwards requested with this SSH session asynchronously.
+	if len(msg.Tunnels) > 0 && s.tunnels != nil {
+		specs := append([]sshclient.TunnelSpec(nil), msg.Tunnels...)
+		go func() {
+			startedAny := false
+			for _, spec := range specs {
+				if s.ctx.Err() != nil {
+					return
+				}
+				if _, terr := s.tunnels.Start(spec); terr != nil {
+					r.send(Outgoing{
+						Type:    "tunnel_err",
+						ID:      sid,
+						Message: terr.Error(),
+					})
+				} else {
+					startedAny = true
+				}
+			}
+			if startedAny && s.ctx.Err() == nil {
+				r.send(Outgoing{
+					Type:    "tunnel_list_ok",
+					ID:      sid,
+					Tunnels: s.tunnels.List(),
+				})
+			}
+		}()
+	}
 }
 
-func (r *Router) attachSession(id string, tr liveTransport, kind, label string) {
+func (r *Router) attachSession(s *hostSession, label string) {
 	r.mu.Lock()
-	r.sessions[id] = tr
+	r.sessions[s.id] = s
 	r.mu.Unlock()
 
-	r.send(Outgoing{Type: "opened", ID: id, Kind: kind, Label: label})
+	r.send(Outgoing{Type: "opened", ID: s.id, Kind: s.kind, Label: label})
 
 	go func() {
 		buf := make([]byte, outputChunkBytes)
 		for {
-			n, err := tr.Read(buf)
+			n, err := s.tr.Read(buf)
 			if n > 0 {
 				r.send(Outgoing{
 					Type: "output",
-					ID:   id,
+					ID:   s.id,
 					Data: base64.StdEncoding.EncodeToString(buf[:n]),
 				})
 			}
@@ -393,12 +665,14 @@ func (r *Router) attachSession(id string, tr liveTransport, kind, label string) 
 					reason = err.Error()
 				}
 				r.mu.Lock()
-				if cur, ok := r.sessions[id]; ok && cur == tr {
-					delete(r.sessions, id)
+				if cur, ok := r.sessions[s.id]; ok && cur == s {
+					delete(r.sessions, s.id)
 				}
 				r.mu.Unlock()
-				_ = tr.Close()
-				r.send(Outgoing{Type: "exit", ID: id, Reason: reason})
+				// Close SSH transport FIRST so blocked SFTP/tunnel calls unblock immediately.
+				s.close()
+				r.abortSessionUploads(s.id)
+				r.send(Outgoing{Type: "exit", ID: s.id, Reason: reason})
 				return
 			}
 		}
@@ -411,13 +685,11 @@ func (r *Router) handleInput(msg Incoming) {
 		r.send(Outgoing{Type: "error", ID: msg.ID, Message: "invalid base64 input"})
 		return
 	}
-	r.mu.Lock()
-	tr := r.sessions[msg.ID]
-	r.mu.Unlock()
-	if tr == nil {
+	s := r.getSession(msg.ID)
+	if s == nil {
 		return
 	}
-	if _, err := tr.Write(raw); err != nil {
+	if _, err := s.tr.Write(raw); err != nil {
 		r.send(Outgoing{Type: "error", ID: msg.ID, Message: err.Error()})
 	}
 }
@@ -426,13 +698,11 @@ func (r *Router) handleResize(msg Incoming) {
 	if msg.Cols == 0 || msg.Rows == 0 {
 		return
 	}
-	r.mu.Lock()
-	tr := r.sessions[msg.ID]
-	r.mu.Unlock()
-	if tr == nil {
+	s := r.getSession(msg.ID)
+	if s == nil {
 		return
 	}
-	_ = tr.Resize(msg.Cols, msg.Rows)
+	_ = s.tr.Resize(msg.Cols, msg.Rows)
 }
 
 func (r *Router) handleClose(id string) {
@@ -440,14 +710,16 @@ func (r *Router) handleClose(id string) {
 		return
 	}
 	r.mu.Lock()
-	tr, ok := r.sessions[id]
+	s, ok := r.sessions[id]
 	if ok {
 		delete(r.sessions, id)
 	}
 	r.mu.Unlock()
-	if ok && tr != nil {
-		_ = tr.Close()
+	// Close transport FIRST so any in-flight upload write or -R listener unblocks immediately.
+	if ok && s != nil {
+		s.close()
 	}
+	r.abortSessionUploads(id)
 }
 
 func expandHome(p string) string {
@@ -459,8 +731,8 @@ func expandHome(p string) string {
 	return p
 }
 
-func loadUserSSHConfig() *config.SSHConfig {
-	f, err := os.Open(expandHome("~/.ssh/config"))
+func (r *Router) loadUserSSHConfig() *config.SSHConfig {
+	f, err := os.Open(r.sshConfigPath())
 	if err != nil {
 		return nil
 	}
@@ -472,8 +744,8 @@ func loadUserSSHConfig() *config.SSHConfig {
 	return cfg
 }
 
-func discoverOpenSSHHosts() []config.SSHHostConfig {
-	cfg := loadUserSSHConfig()
+func (r *Router) discoverOpenSSHHosts() []config.SSHHostConfig {
+	cfg := r.loadUserSSHConfig()
 	if cfg == nil {
 		return nil
 	}
@@ -514,16 +786,4 @@ func resolveJumpSpec(spec string, sshCfg *config.SSHConfig, defaultUser string) 
 		}
 	}
 	return host, user, port, keyPath
-}
-
-func loadKnownHostsCallback() ssh.HostKeyCallback {
-	p := expandHome("~/.ssh/known_hosts")
-	if _, err := os.Stat(p); err != nil {
-		return nil
-	}
-	cb, err := knownhosts.New(p)
-	if err != nil {
-		return nil
-	}
-	return cb
 }

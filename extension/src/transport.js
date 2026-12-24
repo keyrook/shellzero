@@ -45,6 +45,11 @@ export class HostBridge {
     this.sshHosts = [];
     this.defaultShell = "";
     this.hostVersion = "";
+    this.capabilities = [];
+  }
+
+  supports(cap) {
+    return Array.isArray(this.capabilities) && this.capabilities.includes(cap);
   }
 
   connectSharedHub() {
@@ -232,6 +237,77 @@ export class HostBridge {
     return this.send({ type: "close", id });
   }
 
+  reloadSSHHosts(reqId) {
+    return this.send({ type: "ssh_hosts_reload", req_id: reqId });
+  }
+
+  sftpList(id, reqId, path = "") {
+    return this.send({ type: "sftp_list", id, req_id: reqId, path });
+  }
+
+  sftpPreview(id, reqId, path, maxBytes = 65536) {
+    return this.send({ type: "sftp_preview", id, req_id: reqId, path, max_bytes: maxBytes });
+  }
+
+  sftpDownload(id, reqId, path) {
+    return this.send({ type: "sftp_download", id, req_id: reqId, path });
+  }
+
+  sftpUploadStart(id, reqId, path, total) {
+    return this.send({ type: "sftp_upload_start", id, req_id: reqId, path, total });
+  }
+
+  sftpUploadChunk(id, reqId, seq, bytes) {
+    return this.send({ type: "sftp_upload_chunk", id, req_id: reqId, seq, data: bytesToBase64(bytes) });
+  }
+
+  sftpUploadFinish(id, reqId) {
+    return this.send({ type: "sftp_upload_finish", id, req_id: reqId });
+  }
+
+  sftpCancel(id, reqId) {
+    return this.send({ type: "sftp_cancel", id: id || "", req_id: reqId });
+  }
+
+  sftpMkdir(id, reqId, path) {
+    return this.send({ type: "sftp_mkdir", id, req_id: reqId, path });
+  }
+
+  sftpRename(id, reqId, path, newPath) {
+    return this.send({ type: "sftp_rename", id, req_id: reqId, path, new_path: newPath });
+  }
+
+  sftpDelete(id, reqId, path, isDir = false) {
+    return this.send({ type: "sftp_delete", id, req_id: reqId, path, is_dir: Boolean(isDir) });
+  }
+
+  tunnelStart(id, reqId, tunnel) {
+    return this.send({ type: "tunnel_start", id, req_id: reqId, tunnel });
+  }
+
+  tunnelStop(id, reqId, tunnelId) {
+    return this.send({ type: "tunnel_stop", id, req_id: reqId, tunnel_id: tunnelId });
+  }
+
+  tunnelList(id, reqId) {
+    return this.send({ type: "tunnel_list", id, req_id: reqId });
+  }
+
+  listKnownHosts(reqId) {
+    return this.send({ type: "known_hosts_list", req_id: reqId });
+  }
+
+  removeKnownHost(reqId, entry) {
+    return this.send({
+      type: "known_hosts_remove",
+      req_id: reqId,
+      line: entry.line,
+      host: entry.hosts,
+      marker: entry.marker || "",
+      trust_fingerprint: entry.fingerprint,
+    });
+  }
+
   _handleMessage(msg) {
     switch (msg.type) {
       case "hub_status":
@@ -244,6 +320,7 @@ export class HostBridge {
         this._pendingKind = this.mode === "connecting" ? "native" : null;
         if (msg.helloMsg) {
           this.hostVersion = msg.helloMsg.version || "";
+          this.capabilities = Array.isArray(msg.helloMsg.capabilities) ? msg.helloMsg.capabilities : [];
           this.defaultShell = msg.helloMsg.default_shell || "";
           this.sshHosts = Array.isArray(msg.helloMsg.ssh_hosts) ? msg.helloMsg.ssh_hosts : [];
         }
@@ -256,6 +333,7 @@ export class HostBridge {
           this._pendingKind = null;
         }
         this.hostVersion = msg.version || "";
+        this.capabilities = Array.isArray(msg.capabilities) ? msg.capabilities : [];
         this.defaultShell = msg.default_shell || "";
         this.sshHosts = Array.isArray(msg.ssh_hosts) ? msg.ssh_hosts : [];
         this.cb.onStatus?.(this.mode, `host v${this.hostVersion}`);
@@ -263,6 +341,10 @@ export class HostBridge {
         if (this._helloResolve) {
           this._helloResolve();
         }
+        break;
+      case "ssh_hosts_data":
+        this.sshHosts = Array.isArray(msg.ssh_hosts) ? msg.ssh_hosts : [];
+        this.cb.onSSHHostsData?.(msg);
         break;
       case "opened":
         this.cb.onOpened?.(msg.id, msg.kind, msg.label);
@@ -276,10 +358,40 @@ export class HostBridge {
         this.cb.onExit?.(msg.id, msg.reason || "closed");
         break;
       case "error":
-        this.cb.onError?.(msg.id, msg.message || "unknown error");
+        this.cb.onError?.(msg.id, msg.message || "unknown error", msg.req_id || "");
         break;
       case "hostkey_prompt":
         this.cb.onHostKeyPrompt?.(msg);
+        break;
+      case "sftp_list_ok":
+        this.cb.onSFTPList?.({ ...msg, entries: Array.isArray(msg.entries) ? msg.entries : [] });
+        break;
+      case "sftp_preview_ok":
+        this.cb.onSFTPPreview?.(msg);
+        break;
+      case "sftp_download_chunk":
+        this.cb.onSFTPDownloadChunk?.(msg);
+        break;
+      case "sftp_upload_ready":
+        this.cb.onSFTPUploadReady?.(msg);
+        break;
+      case "sftp_upload_ack":
+        this.cb.onSFTPUploadAck?.(msg);
+        break;
+      case "sftp_op_ok":
+        this.cb.onSFTPOpOk?.(msg);
+        break;
+      case "sftp_err":
+        this.cb.onSFTPErr?.(msg);
+        break;
+      case "tunnel_list_ok":
+        this.cb.onTunnelList?.({ ...msg, tunnels: Array.isArray(msg.tunnels) ? msg.tunnels : [] });
+        break;
+      case "tunnel_err":
+        this.cb.onTunnelErr?.(msg);
+        break;
+      case "known_hosts_data":
+        this.cb.onKnownHostsData?.({ ...msg, known_hosts: Array.isArray(msg.known_hosts) ? msg.known_hosts : [] });
         break;
     }
   }

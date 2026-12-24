@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Keyrook 正式推出 ShellZero 首个版本：基于 WebAssembly VT 引擎的高速开源 SSH 终端、SSH 客户端与本地 CLI Shell。内置毛玻璃网页悬浮球、跨应用全局置顶迷你窗、多标签与横竖分屏、固定服务器、命令片段与宏、UTF-8 会话日志导出、10 款精选配色主题及 52 种界面语言，全面适配中文 IME 与复杂 Unicode 字符渲染。"
+  "release": "0.2.0",
+  "notes": "Keyrook 出品的 ShellZero 0.2.0 新增基于活动 SSH2 会话的内置 SFTP 文件浏览器（浏览、日志快览、拖拽上传、下载、新建文件夹、重命名、删除）、SSH 端口转发（-L 本地、-R 远程、-D SOCKS5，带实时 TX/RX 流量统计及 127.0.0.1 回环绑定）、受信任 SSH 主机 (known_hosts) 管理器、带 ~/.ssh/config 重载的主机搜索，以及一键重连横幅——零新增权限。"
 }

@@ -18,6 +18,9 @@ type SSHHostConfig struct {
 	ProxyJump           string
 	ForwardAgent        bool
 	ServerAliveInterval int
+	LocalForwards       []string
+	RemoteForwards      []string
+	DynamicForwards     []string
 }
 
 type sshHostBlock struct {
@@ -27,8 +30,12 @@ type sshHostBlock struct {
 	port                int
 	identityFiles       []string
 	proxyJump           string
+	proxyJumpSet        bool
 	forwardAgent        *bool
 	serverAliveInterval int
+	localForwards       []string
+	remoteForwards      []string
+	dynamicForwards     []string
 }
 
 // SSHConfig holds parsed Host blocks from an OpenSSH ~/.ssh/config file.
@@ -95,8 +102,11 @@ func ParseSSHConfig(r io.Reader) (*SSHConfig, error) {
 		case "identityfile":
 			current.identityFiles = append(current.identityFiles, val)
 		case "proxyjump":
-			if current.proxyJump == "" {
-				current.proxyJump = val
+			if !current.proxyJumpSet {
+				current.proxyJumpSet = true
+				if !strings.EqualFold(val, "none") {
+					current.proxyJump = val
+				}
 			}
 		case "forwardagent":
 			if current.forwardAgent == nil {
@@ -109,12 +119,34 @@ func ParseSSHConfig(r io.Reader) (*SSHConfig, error) {
 					current.serverAliveInterval = n
 				}
 			}
+		case "localforward":
+			if f := normalizeConfigForwardPair(val); f != "" {
+				current.localForwards = append(current.localForwards, f)
+			}
+		case "remoteforward":
+			if f := normalizeConfigForwardPair(val); f != "" {
+				current.remoteForwards = append(current.remoteForwards, f)
+			}
+		case "dynamicforward":
+			if f := strings.TrimSpace(val); f != "" {
+				current.dynamicForwards = append(current.dynamicForwards, f)
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// normalizeConfigForwardPair converts OpenSSH `LocalForward [bind:]port host:port`
+// syntax (whitespace separated) into canonical `[bind:]port:host:port` form.
+func normalizeConfigForwardPair(val string) string {
+	fields := splitSSHFields(val)
+	if len(fields) != 2 {
+		return ""
+	}
+	return fields[0] + ":" + fields[1]
 }
 
 // Resolve applies OpenSSH's first-match-wins resolution across matching Host
@@ -130,6 +162,7 @@ func (c *SSHConfig) Resolve(alias string) SSHHostConfig {
 	}
 	setHostName := false
 	setPort := false
+	setProxyJump := false
 	setForward := false
 	setKeepAlive := false
 
@@ -151,8 +184,9 @@ func (c *SSHConfig) Resolve(alias string) SSHHostConfig {
 		if len(b.identityFiles) > 0 {
 			res.IdentityFiles = append(res.IdentityFiles, b.identityFiles...)
 		}
-		if res.ProxyJump == "" && b.proxyJump != "" {
+		if !setProxyJump && b.proxyJumpSet {
 			res.ProxyJump = b.proxyJump
+			setProxyJump = true
 		}
 		if !setForward && b.forwardAgent != nil {
 			res.ForwardAgent = *b.forwardAgent
@@ -161,6 +195,15 @@ func (c *SSHConfig) Resolve(alias string) SSHHostConfig {
 		if !setKeepAlive && b.serverAliveInterval > 0 {
 			res.ServerAliveInterval = b.serverAliveInterval
 			setKeepAlive = true
+		}
+		if len(b.localForwards) > 0 {
+			res.LocalForwards = append(res.LocalForwards, b.localForwards...)
+		}
+		if len(b.remoteForwards) > 0 {
+			res.RemoteForwards = append(res.RemoteForwards, b.remoteForwards...)
+		}
+		if len(b.dynamicForwards) > 0 {
+			res.DynamicForwards = append(res.DynamicForwards, b.dynamicForwards...)
 		}
 	}
 	return res

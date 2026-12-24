@@ -11,7 +11,7 @@
 param(
   [string]$ChromeId = $(if ($env:SHELLZERO_CHROME_ID) { $env:SHELLZERO_CHROME_ID } elseif ($id) { "$id" } else { "" }),
   [switch]$Firefox = $([bool]($env:SHELLZERO_FIREFOX -or $ff)),
-  [string]$Version = $(if ($env:SHELLZERO_VERSION) { $env:SHELLZERO_VERSION } else { "0.1.0" })
+  [string]$Version = $(if ($env:SHELLZERO_VERSION) { $env:SHELLZERO_VERSION } else { "0.2.0" })
 )
 
 $ErrorActionPreference = "Stop"

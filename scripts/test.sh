@@ -19,9 +19,10 @@ go test -race -count=1 -v ./...
 
 mkdir -p "${ROOT_DIR}/.tmp"
 
-echo "==> build shellzero-host (stripped)"
+echo "==> build shellzero-host & mock-ssh (stripped)"
 go build -ldflags="-s -w" -o "${ROOT_DIR}/.tmp/shellzero-host" ./cmd/shellzero-host
-ls -lh "${ROOT_DIR}/.tmp/shellzero-host"
+go build -ldflags="-s -w" -o "${ROOT_DIR}/.tmp/mock-ssh" ./cmd/mock-ssh
+ls -lh "${ROOT_DIR}/.tmp/shellzero-host" "${ROOT_DIR}/.tmp/mock-ssh"
 
 echo "==> build C-ABI static archive (libshellzero.a)"
 go build -ldflags="-s -w" -buildmode=c-archive -o "${ROOT_DIR}/.tmp/libshellzero.a" ./cmd/libshellzero

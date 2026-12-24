@@ -178,8 +178,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	_ = os.MkdirAll(filepath.Join(sftpRoot, "deploy"), 0o755)
 	_ = os.MkdirAll(filepath.Join(sftpRoot, "logs"), 0o755)
 	_ = os.WriteFile(filepath.Join(sftpRoot, "README.txt"), []byte("ShellZero SFTP OK · Tiếng Việt · 中文\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(sftpRoot, "docker-compose.yml"), []byte("services:\n  api:\n    image: ghcr.io/keyrook/api:0.2.0\n    ports:\n      - \"127.0.0.1:8080:8080\"\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(sftpRoot, "nginx.conf"), []byte("server {\n  listen 443 ssl http2;\n  server_name prod-eu-01.internal;\n}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(sftpRoot, "deploy", "release.sh"), []byte("#!/usr/bin/env bash\ndocker compose up -d --wait\n"), 0o755)
 	_ = os.WriteFile(filepath.Join(sftpRoot, "logs", "app.log"), []byte("2026-01-01 INFO server ready\n"), 0o644)
 	log.Printf("mock-ssh jailed sftp root: %s", sftpRoot)
 

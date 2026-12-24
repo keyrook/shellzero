@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Keyrook tarafından geliştirilen ShellZero ilk sürümü: WebAssembly VT motorlu hızlı, açık kaynak SSH Terminali, SSH istemcisi ve yerel CLI kabuğu. Buzlu cam Kayan Baloncuk, Her Zaman Üstte mini pencere, bölünmüş paneller, sabitlenen sunucular, Parçacıklar ve Makrolar, UTF-8 oturum günlüğü dışa aktarma, 10 tema, 52 arayüz dili ve tam Unicode/IME desteği sunar."
+  "release": "0.2.0",
+  "notes": "Keyrook'tan ShellZero 0.2.0; etkin SSH2 oturumları üzerinde yerleşik SFTP Dosya Gezgini (göz atma, hızlı günlük görüntüleme, sürükle-bırak yükleme, indirme, klasör oluşturma, adlandırma, silme), SSH Port Yönlendirme (-L yerel, -R uzak, -D SOCKS5 canlı TX/RX ve 127.0.0.1 bağlantısı), Güvenilen SSH Sunucuları (known_hosts) yöneticisi, ~/.ssh/config yeniden yüklemeli arama ve tek dokunuşla Yeniden Bağlan bandı ekler — yeni izin gerekmez."
 }

@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Phiên bản đầu tiên của ShellZero do Keyrook phát triển: Terminal SSH, SSH client và shell cục bộ mã nguồn mở tốc độ cao với bộ giả lập VT WebAssembly, Bong bóng nổi kính mờ, cửa sổ mini luôn trên cùng, chia khung màn hình, ghim máy chủ, quản lý Lệnh lưu sẵn (Snippets & Macros), xuất log phiên UTF-8, 10 bảng màu và 52 ngôn ngữ giao diện hỗ trợ đầy đủ Unicode cùng bộ gõ Telex/VNI và IME."
+  "release": "0.2.0",
+  "notes": "ShellZero 0.2.0 của Keyrook bổ sung Trình duyệt tệp SFTP ngay trên phiên SSH2 đang mở (duyệt, xem nhanh log, kéo-thả tải lên, tải xuống, tạo thư mục, đổi tên, xoá), Chuyển tiếp cổng SSH (-L nội bộ, -R từ xa, -D SOCKS5 với thông số TX/RX trực tiếp và gắn loopback 127.0.0.1), trình quản lý Máy chủ SSH tin cậy (known_hosts), tìm kiếm & tải lại ~/.ssh/config cùng biểu ngữ Kết nối lại một chạm — không thêm quyền mới."
 }

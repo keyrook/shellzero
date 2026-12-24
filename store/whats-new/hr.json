@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Prvo izdanje alata ShellZero tima Keyrook: brz open-source Terminal SSH, SSH klijent i lokalni CLI shell s WebAssembly VT emulacijom, matiranim staklenim plutajućim oblačićem, mini prozorom uvijek na vrhu, podijeljenim oknima, prikvačenim serverima, isječcima i makroima, UTF-8 izvozom zapisa sesije, 10 tema i 52 jezika sučelja uz punu podršku za Unicode i IME."
+  "release": "0.2.0",
+  "notes": "ShellZero 0.2.0 tvrtke Keyrook donosi ugrađeni SFTP preglednik datoteka preko aktivnih SSH2 sesija (pregledavanje, brzi pregled zapisa, prijenos povlačenjem, preuzimanje, nova mapa, preimenovanje, brisanje), SSH prosljeđivanje portova (-L lokalno, -R udaljeno, -D SOCKS5 uz TX/RX metrike i 127.0.0.1), upravitelj pouzdanih SSH poslužitelja (known_hosts), pretragu uz osvježavanje ~/.ssh/config i traku za ponovno spajanje — bez novih dopuštenja."
 }

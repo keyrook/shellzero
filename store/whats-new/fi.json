@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "ShellZero by Keyrook -ensijulkaisu: nopea avoimen lähdekoodin SSH-pääte, SSH-asiakas ja paikallinen CLI-komentotulkki WebAssembly VT -emuloinnilla, huurrelasisella kelluvalla kuplalla, aina päällimmäisellä mini-ikkunalla, jaetuilla ruuduilla, kiinnitetyillä palvelimilla, katkelmilla ja makroilla, UTF-8-lokiviennillä, 10 teemalla ja 52 kielellä täydellä Unicode- ja IME-tuella."
+  "release": "0.2.0",
+  "notes": "Keyrookin ShellZero 0.2.0 tuo sisäänrakennetun SFTP-tiedostoselaimen aktiivisille SSH2-istunnoille (selaus, lokien pikakatselu, vedä ja pudota -lähetys, lataus, mkdir, uudelleennimeäminen, poisto), SSH-portinohjauksen (-L paikallinen, -R etä, -D SOCKS5 live TX/RX-mittareilla ja 127.0.0.1 loopback-sidonnalla), luotettujen SSH-isäntien (known_hosts) hallinnan, isäntähaun ~/.ssh/config-päivityksellä ja yhden napautuksen uudelleenyhdistyspalkin — ilman uusia käyttöoikeuksia."
 }

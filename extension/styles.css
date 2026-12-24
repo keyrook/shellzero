@@ -2003,3 +2003,328 @@ html.is-glass .quick-keys {
 :root[dir="rtl"] .switch:checked::after {
   transform: translateX(-15px);
 }
+
+
+/* v0.2.0: One-tap SSH Reconnect Banner, SFTP Browser, Port Forwarding & Known Hosts */
+.reconnect-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 11px;
+  max-width: calc(100% - 24px);
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--accent-ring);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  font-size: 11.5px;
+}
+
+.reconnect-banner[hidden] {
+  display: none;
+}
+
+.reconnect-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--err);
+  flex-shrink: 0;
+}
+
+.reconnect-text {
+  color: var(--fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ssh-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ssh-tools-row .snippet-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.sftp-modal-box {
+  max-width: 560px;
+}
+
+.sftp-modal-box.is-drop-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+.sftp-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.sftp-view[hidden] {
+  display: none;
+}
+
+.sftp-nav-row,
+.sftp-actions-row,
+.sftp-inline-form,
+.sftp-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sftp-inline-form[hidden] {
+  display: none;
+}
+
+.sftp-path-input,
+.sftp-inline-form input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.sftp-path-input:focus,
+.sftp-inline-form input:focus {
+  border-color: var(--accent);
+}
+
+.sftp-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--accent-ring);
+}
+
+.sftp-progress[hidden] {
+  display: none;
+}
+
+.sftp-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sftp-progress-label {
+  font-size: 11.5px;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sftp-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.sftp-progress-bar {
+  width: 0%;
+  height: 100%;
+  background: var(--accent);
+  transition: width 100ms linear;
+}
+
+.sftp-list,
+.tunnels-list,
+.kh-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sftp-row,
+.tunnel-row,
+.kh-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.sftp-row:hover,
+.tunnel-row:hover,
+.kh-row:hover {
+  border-color: var(--accent);
+}
+
+.sftp-row-main {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: start;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sftp-ic {
+  font-size: 13px;
+  flex-shrink: 0;
+  width: 18px;
+  text-align: center;
+}
+
+.sftp-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sftp-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sftp-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sftp-row-actions,
+.tunnel-row-actions,
+.kh-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sftp-drop-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-align: center;
+  padding-top: 2px;
+}
+
+.sftp-preview-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.sftp-preview-body {
+  margin: 0;
+  padding: 9px 10px;
+  max-height: 290px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tunnel-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.tunnel-badge {
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.tunnel-info,
+.kh-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tunnel-spec,
+.kh-host {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--fg);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tunnel-stats,
+.kh-fp {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.btn-danger-soft {
+  color: var(--err);
+  border-color: rgba(248, 81, 73, 0.45);
+}
+
+.btn-danger-soft:hover {
+  background: rgba(248, 81, 73, 0.14);
+}

@@ -87,7 +87,27 @@ const hub = {
   helloMsg: null,
   sessions: new Map(), // sessionId -> { id, kind, label, lastShell, lastSSH, cols, rows, ended, chunks: string[], bytes: number }
   clients: new Set(),
+  reqOwners: new Map(), // reqId -> { port, sessionId, isTransfer }
 };
+
+function sendToOwnerOrBroadcast(msg, { clearOwner = false, broadcastFallback = true } = {}) {
+  const reqId = msg?.req_id;
+  if (reqId && hub.reqOwners.has(reqId)) {
+    const owner = hub.reqOwners.get(reqId);
+    if (clearOwner) hub.reqOwners.delete(reqId);
+    if (owner?.port && hub.clients.has(owner.port)) {
+      try {
+        owner.port.postMessage(msg);
+      } catch {
+        hub.clients.delete(owner.port);
+      }
+    }
+    return;
+  }
+  if (broadcastFallback) {
+    broadcastToBubbleClients(msg);
+  }
+}
 
 function broadcastToBubbleClients(msg) {
   for (const client of [...hub.clients]) {
@@ -151,6 +171,7 @@ function ensureHubNativeConnected() {
       for (const s of hub.sessions.values()) {
         s.ended = true;
       }
+      hub.reqOwners.clear();
       broadcastToBubbleClients({ type: "hub_status", mode: hub.mode, detail: hub.detail });
     });
 
@@ -168,10 +189,16 @@ function handleHubNativeMessage(msg) {
   switch (msg.type) {
     case "hello_ok":
       hub.mode = "native";
-      hub.detail = `host v${msg.version || "0.1.0"}`;
+      hub.detail = `host v${msg.version || "0.2.0"}`;
       hub.helloMsg = msg;
       broadcastToBubbleClients({ type: "hub_status", mode: hub.mode, detail: hub.detail });
       broadcastToBubbleClients(msg);
+      break;
+    case "ssh_hosts_data":
+      if (hub.helloMsg && Array.isArray(msg.ssh_hosts)) {
+        hub.helloMsg = { ...hub.helloMsg, ssh_hosts: msg.ssh_hosts };
+      }
+      sendToOwnerOrBroadcast(msg, { clearOwner: true, broadcastFallback: true });
       break;
     case "opened": {
       let s = hub.sessions.get(msg.id);
@@ -215,13 +242,35 @@ function handleHubNativeMessage(msg) {
       break;
     }
     case "error": {
-      const s = msg.id ? hub.sessions.get(msg.id) : null;
+      const s = msg.id && !msg.req_id ? hub.sessions.get(msg.id) : null;
       if (s) s.ended = true;
-      broadcastToBubbleClients(msg);
+      if (msg.req_id) {
+        sendToOwnerOrBroadcast(msg, { clearOwner: true, broadcastFallback: false });
+      } else {
+        broadcastToBubbleClients(msg);
+      }
       break;
     }
     case "hostkey_prompt":
+    case "tunnel_list_ok":
+    case "tunnel_event":
+      if (msg.req_id) hub.reqOwners.delete(msg.req_id);
       broadcastToBubbleClients(msg);
+      break;
+    case "tunnel_err":
+    case "known_hosts_data":
+    case "sftp_list_ok":
+    case "sftp_preview_ok":
+    case "sftp_op_ok":
+    case "sftp_err":
+      sendToOwnerOrBroadcast(msg, { clearOwner: true, broadcastFallback: false });
+      break;
+    case "sftp_upload_ready":
+    case "sftp_upload_ack":
+      sendToOwnerOrBroadcast(msg, { clearOwner: false, broadcastFallback: false });
+      break;
+    case "sftp_download_chunk":
+      sendToOwnerOrBroadcast(msg, { clearOwner: Boolean(msg.eof), broadcastFallback: false });
       break;
     default:
       break;
@@ -259,6 +308,16 @@ api?.runtime?.onConnect?.addListener((port) => {
   port.onDisconnect.addListener(() => {
     void api.runtime?.lastError;
     hub.clients.delete(port);
+    // Cancel any in-flight SFTP uploads/downloads owned by the disconnected Bubble view.
+    for (const [reqId, owner] of [...hub.reqOwners.entries()]) {
+      if (owner.port !== port) continue;
+      hub.reqOwners.delete(reqId);
+      if (owner.isTransfer && hub.port && hub.mode === "native") {
+        try {
+          hub.port.postMessage({ type: "sftp_cancel", id: owner.sessionId || "", req_id: reqId });
+        } catch {}
+      }
+    }
   });
 
   port.onMessage.addListener((msg) => {
@@ -267,6 +326,26 @@ api?.runtime?.onConnect?.addListener((port) => {
       ensureHubNativeConnected();
       port.postMessage(serializeHubState());
       return;
+    }
+    if (msg.req_id) {
+      if (msg.type === "sftp_cancel") {
+        hub.reqOwners.delete(msg.req_id);
+      } else if (
+        msg.type.startsWith("sftp_") ||
+        msg.type.startsWith("tunnel_") ||
+        msg.type.startsWith("known_hosts_") ||
+        msg.type === "ssh_hosts_reload"
+      ) {
+        const prev = hub.reqOwners.get(msg.req_id);
+        hub.reqOwners.set(msg.req_id, {
+          port,
+          sessionId: msg.id || prev?.sessionId || "",
+          isTransfer:
+            Boolean(prev?.isTransfer) ||
+            msg.type === "sftp_download" ||
+            msg.type === "sftp_upload_start",
+        });
+      }
     }
     if (msg.type === "open_local") {
       hub.sessions.set(msg.id, {
@@ -283,13 +362,14 @@ api?.runtime?.onConnect?.addListener((port) => {
       });
     } else if (msg.type === "open_ssh") {
       // Never retain password in background metadata; forward once to native host.
-      const { alias, host, port: sshPort, user, key_path, proxy_jump } = msg;
+      const { alias, host, port: sshPort, user, key_path, proxy_jump, tunnels } = msg;
       const label = alias || `${user || "ssh"}@${host}`;
       const existing = hub.sessions.get(msg.id);
+      const safeMeta = { alias, host, port: sshPort, user, key_path, proxy_jump, ...(Array.isArray(tunnels) ? { tunnels } : {}) };
       if (existing) {
         existing.kind = "ssh";
         existing.label = label;
-        existing.lastSSH = { alias, host, port: sshPort, user, key_path, proxy_jump };
+        existing.lastSSH = safeMeta;
         existing.ended = false;
       } else {
         hub.sessions.set(msg.id, {
@@ -297,7 +377,7 @@ api?.runtime?.onConnect?.addListener((port) => {
           kind: "ssh",
           label,
           lastShell: "",
-          lastSSH: { alias, host, port: sshPort, user, key_path, proxy_jump },
+          lastSSH: safeMeta,
           cols: msg.cols || 80,
           rows: msg.rows || 24,
           ended: false,

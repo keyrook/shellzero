@@ -10,7 +10,7 @@ set -eu
 #   curl -fsSL https://keyrook.com/shellzero/install.sh | sh -s -- --chrome-id <32-char-extension-id>
 #   curl -fsSL https://keyrook.com/shellzero/install.sh | sh -s -- --firefox
 
-VERSION="${SHELLZERO_VERSION:-0.1.0}"
+VERSION="${SHELLZERO_VERSION:-0.2.0}"
 BASE_URL="${SHELLZERO_RELEASE_BASE:-https://github.com/keyrook/shellzero/releases/download/v${VERSION}}"
 HOST_NAME="com.keyrook.shellzero.host"
 OFFICIAL_CHROME_ID="apldpcgmenkaknjlljadkkdhldmenkjd"

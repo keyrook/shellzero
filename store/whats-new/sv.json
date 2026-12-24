@@ -1,4 +1,4 @@
 {
-  "release": "0.1.0",
-  "notes": "Första versionen av ShellZero av Keyrook: snabb SSH-terminal med öppen källkod, SSH-klient och lokalt CLI-skal med WebAssembly VT-emulering, frostat svävande glasbubbla, minifönster alltid överst, delade paneler, fästa servrar, snuttar och makron, UTF-8-loggexport, 10 teman och 52 gränssnittsspråk med fullt Unicode- och IME-stöd."
+  "release": "0.2.0",
+  "notes": "ShellZero 0.2.0 av Keyrook lägger till en inbyggd SFTP-filbläddrare över aktiva SSH2-sessioner (bläddra, snabbvisa loggar, dra-och-släpp-uppladdning, hämta, skapa mapp, byt namn, ta bort), SSH-portvidarebefordran (-L lokal, -R fjärr, -D SOCKS5 med TX/RX-mätning i realtid och 127.0.0.1 loopback), hanterare för betrodda värdar (known_hosts), värdsökning med omladdning av ~/.ssh/config och en snabb Återanslut-banner — utan nya behörigheter."
 }

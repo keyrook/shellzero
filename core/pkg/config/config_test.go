@@ -91,3 +91,35 @@ Host *
 		t.Fatalf("unexpected aliases: %v", aliases)
 	}
 }
+
+func TestOpenSSHConfigForwardsAndProxyJumpNone(t *testing.T) {
+	sshCfgText := `
+Host direct-db
+    HostName 10.10.0.5
+    User db
+    ProxyJump none
+    LocalForward 127.0.0.1:15432 127.0.0.1:5432
+    RemoteForward 127.0.0.1:9000 127.0.0.1:3000
+    DynamicForward 127.0.0.1:1080
+
+Host *
+    ProxyJump jump.internal
+`
+	cfg, err := config.ParseSSHConfig(strings.NewReader(sshCfgText))
+	if err != nil {
+		t.Fatalf("ParseSSHConfig failed: %v", err)
+	}
+	db := cfg.Resolve("direct-db")
+	if db.ProxyJump != "" {
+		t.Fatalf("expected ProxyJump none to override wildcard, got %q", db.ProxyJump)
+	}
+	if len(db.LocalForwards) != 1 || db.LocalForwards[0] != "127.0.0.1:15432:127.0.0.1:5432" {
+		t.Fatalf("unexpected LocalForwards: %v", db.LocalForwards)
+	}
+	if len(db.RemoteForwards) != 1 || db.RemoteForwards[0] != "127.0.0.1:9000:127.0.0.1:3000" {
+		t.Fatalf("unexpected RemoteForwards: %v", db.RemoteForwards)
+	}
+	if len(db.DynamicForwards) != 1 || db.DynamicForwards[0] != "127.0.0.1:1080" {
+		t.Fatalf("unexpected DynamicForwards: %v", db.DynamicForwards)
+	}
+}

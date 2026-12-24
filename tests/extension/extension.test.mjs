@@ -51,6 +51,15 @@ import {
   shellQuoteArg,
 } from "../../extension/src/setup.js";
 import { HostBridge, PlaygroundSession } from "../../extension/src/transport.js";
+import {
+  formatBindEndpoint,
+  formatBytes,
+  formatTunnelSummary,
+  joinRemotePath,
+  matchesSSHQuery,
+  parentRemotePath,
+  validateTunnelInput,
+} from "../../extension/src/ssh-tools.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -143,6 +152,21 @@ test("extension manifests are valid MV3 and all assets exist", () => {
     "ssh-pinned-list",
     "ssh-label",
     "btn-ssh-pin",
+    "ssh-search",
+    "btn-ssh-reload",
+    "btn-ssh-known-hosts",
+    "reconnect-banner",
+    "btn-reconnect-now",
+    "btn-sftp",
+    "btn-tunnels",
+    "btn-known-hosts",
+    "sftp-modal",
+    "sftp-list",
+    "sftp-preview-body",
+    "tunnels-modal",
+    "tunnel-form",
+    "known-hosts-modal",
+    "kh-list",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `terminal.html missing #${id}`);
   }
@@ -707,5 +731,198 @@ test("live end-to-end shellzero-host --ws auth + local PTY -> Ghostty VT WASM", 
     term.close();
   } finally {
     proc.kill("SIGTERM");
+  }
+});
+
+test("v0.2.0 ssh-tools helpers (SFTP paths, bytes, IPv6 brackets, tunnel validation, search)", () => {
+  assert.equal(joinRemotePath("/", "nginx.conf"), "/nginx.conf");
+  assert.equal(joinRemotePath("/var/log/", "app.log"), "/var/log/app.log");
+  assert.equal(parentRemotePath("/var/log/app.log"), "/var/log");
+  assert.equal(parentRemotePath("/var"), "/");
+  assert.equal(parentRemotePath("/"), "/");
+  assert.equal(formatBytes(512), "512 B");
+  assert.equal(formatBytes(2048), "2.0 KB");
+  assert.equal(formatBindEndpoint("::1", 8080), "[::1]:8080");
+  assert.equal(
+    formatTunnelSummary({ kind: "local", bind_addr: "127.0.0.1", bind_port: 8080, target_host: "127.0.0.1", target_port: 80 }),
+    "127.0.0.1:8080 → 127.0.0.1:80",
+  );
+  assert.equal(
+    formatTunnelSummary({ kind: "dynamic", bind_addr: "127.0.0.1", bind_port: 1080 }),
+    "SOCKS5 127.0.0.1:1080",
+  );
+  assert.deepEqual(validateTunnelInput({ kind: "local", bindPort: "8080", targetHost: "127.0.0.1", targetPort: "80" }), {
+    spec: { kind: "local", bind_addr: "127.0.0.1", bind_port: 8080, target_host: "127.0.0.1", target_port: 80 },
+  });
+  assert.deepEqual(validateTunnelInput({ kind: "dynamic", bindPort: "1080" }), {
+    spec: { kind: "dynamic", bind_addr: "127.0.0.1", bind_port: 1080 },
+  });
+  assert.equal(validateTunnelInput({ kind: "local", bindPort: "70000", targetHost: "127.0.0.1", targetPort: "80" }).error, "port_range");
+  assert.equal(matchesSSHQuery({ label: "Prod EU", host: "10.0.0.5", user: "ops" }, "prod"), true);
+  assert.equal(matchesSSHQuery({ Alias: "staging", HostName: "10.0.0.9" }, "missing"), false);
+});
+
+test("live end-to-end shellzero-host v0.2.0 WebSocket SSH2 + SFTP + -L Port Forwarding + Known Hosts", async () => {
+  const hostBin = path.join(ROOT, ".tmp/shellzero-host");
+  const mockBin = path.join(ROOT, ".tmp/mock-ssh");
+  assert.ok(fs.existsSync(hostBin), `build ${hostBin} before running extension tests`);
+  assert.ok(fs.existsSync(mockBin), `build ${mockBin} before running extension tests`);
+
+  const wsPort = await getFreePort();
+  const sshPort = await getFreePort();
+  const token = "shellzero-v020-e2e-token-9876543210";
+
+  const mockProc = spawn(mockBin, [`127.0.0.1:${sshPort}`], { stdio: ["ignore", "pipe", "pipe"] });
+  const hostProc = spawn(hostBin, ["--ws", `127.0.0.1:${wsPort}`, "--token", token], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  const waitStderr = (proc, needle, name) =>
+    new Promise((resolve, reject) => {
+      let buf = "";
+      const timer = setTimeout(() => reject(new Error(`${name} start timeout: ${buf}`)), 6000);
+      proc.stderr.on("data", (chunk) => {
+        buf += chunk.toString();
+        if (buf.includes(needle)) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      proc.on("exit", (code) => {
+        clearTimeout(timer);
+        reject(new Error(`${name} exited early (${code}): ${buf}`));
+      });
+    });
+
+  try {
+    await Promise.all([
+      waitStderr(mockProc, "mock-ssh listening", "mock-ssh"),
+      waitStderr(hostProc, "WebSocket ready", "shellzero-host"),
+    ]);
+
+    const ws = new WebSocket(`ws://127.0.0.1:${wsPort}/ws?token=${token}`);
+    const queue = [];
+    const waiters = [];
+    const nextMsg = (pred, label, timeoutMs = 8000) =>
+      new Promise((resolve, reject) => {
+        const idx = queue.findIndex(pred);
+        if (idx >= 0) {
+          resolve(queue.splice(idx, 1)[0]);
+          return;
+        }
+        const timer = setTimeout(() => reject(new Error(`timeout waiting for ${label}`)), timeoutMs);
+        waiters.push({
+          pred,
+          resolve: (m) => {
+            clearTimeout(timer);
+            resolve(m);
+          },
+        });
+      });
+
+    ws.addEventListener("message", (ev) => {
+      const m = JSON.parse(ev.data);
+      const wi = waiters.findIndex((w) => w.pred(m));
+      if (wi >= 0) {
+        waiters.splice(wi, 1)[0].resolve(m);
+      } else {
+        queue.push(m);
+      }
+    });
+
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    const send = (obj) => ws.send(JSON.stringify(obj));
+
+    // 1. Hello advertises 0.2.0 + capabilities
+    send({ type: "hello" });
+    const hello = await nextMsg((m) => m.type === "hello_ok", "hello_ok");
+    assert.equal(hello.version, "0.2.0");
+    assert.ok(Array.isArray(hello.capabilities) && hello.capabilities.includes("sftp") && hello.capabilities.includes("tunnels"));
+
+    // 2. Connect SSH2 -> TOFU prompt -> Trust (save_host_key: false so host ~/.ssh/known_hosts stays untouched)
+    send({ type: "open_ssh", id: "ssh-e2e", host: "127.0.0.1", port: sshPort, user: "shellzero", password: "ci-test-password", cols: 80, rows: 24 });
+    const prompt = await nextMsg((m) => m.type === "hostkey_prompt" && m.id === "ssh-e2e", "hostkey_prompt");
+    assert.ok(prompt.fingerprint.startsWith("SHA256:"));
+
+    send({
+      type: "open_ssh",
+      id: "ssh-e2e",
+      host: "127.0.0.1",
+      port: sshPort,
+      user: "shellzero",
+      password: "ci-test-password",
+      trust_fingerprint: prompt.fingerprint,
+      save_host_key: false,
+      cols: 80,
+      rows: 24,
+    });
+    const opened = await nextMsg((m) => m.type === "opened" && m.id === "ssh-e2e", "opened");
+    assert.equal(opened.kind, "ssh");
+
+    // 3. SFTP list, preview, chunked upload + download round-trip, delete
+    send({ type: "sftp_list", id: "ssh-e2e", req_id: "ls1", path: "" });
+    const ls = await nextMsg((m) => m.type === "sftp_list_ok" && m.req_id === "ls1", "sftp_list_ok");
+    assert.ok(ls.entries.some((e) => e.name === "README.txt"));
+
+    send({ type: "sftp_preview", id: "ssh-e2e", req_id: "pv1", path: "/README.txt" });
+    const pv = await nextMsg((m) => m.type === "sftp_preview_ok" && m.req_id === "pv1", "sftp_preview_ok");
+    assert.equal(pv.binary, false);
+    assert.ok(pv.content.includes("Tiếng Việt"));
+
+    const uploadText = "Extension v0.2.0 SFTP round-trip OK · Tiếng Việt · 中文\n";
+    const uploadBytes = Buffer.from(uploadText, "utf8");
+    send({ type: "sftp_upload_start", id: "ssh-e2e", req_id: "up1", path: "/ext-v020.txt", total: uploadBytes.length });
+    await nextMsg((m) => m.type === "sftp_upload_ready" && m.req_id === "up1", "sftp_upload_ready");
+    send({ type: "sftp_upload_chunk", id: "ssh-e2e", req_id: "up1", seq: 0, data: uploadBytes.toString("base64") });
+    await nextMsg((m) => m.type === "sftp_upload_ack" && m.req_id === "up1", "sftp_upload_ack");
+    send({ type: "sftp_upload_finish", id: "ssh-e2e", req_id: "up1" });
+    await nextMsg((m) => m.type === "sftp_op_ok" && m.req_id === "up1", "sftp_upload_finish");
+
+    send({ type: "sftp_download", id: "ssh-e2e", req_id: "dl1", path: "/ext-v020.txt" });
+    const dlChunks = [];
+    while (true) {
+      const ch = await nextMsg((m) => m.type === "sftp_download_chunk" && m.req_id === "dl1", "sftp_download_chunk");
+      if (ch.data) dlChunks.push(Buffer.from(ch.data, "base64"));
+      if (ch.eof) break;
+    }
+    assert.equal(Buffer.concat(dlChunks).toString("utf8"), uploadText);
+
+    send({ type: "sftp_delete", id: "ssh-e2e", req_id: "del1", path: "/ext-v020.txt", is_dir: false });
+    await nextMsg((m) => m.type === "sftp_op_ok" && m.req_id === "del1", "sftp_delete");
+
+    // 4. SSH Port Forwarding (-L loopback -> mock-ssh built-in 127.0.0.1:18080 HTTP echo)
+    send({
+      type: "tunnel_start",
+      id: "ssh-e2e",
+      req_id: "t1",
+      tunnel: { kind: "local", bind_addr: "127.0.0.1", bind_port: 0, target_host: "127.0.0.1", target_port: 18080 },
+    });
+    const tStart = await nextMsg((m) => m.type === "tunnel_list_ok" && m.req_id === "t1", "tunnel_start");
+    assert.equal(tStart.tunnels.length, 1);
+    const tun = tStart.tunnels[0];
+    const httpRes = await fetch(`http://127.0.0.1:${tun.bind_port}/`);
+    assert.equal((await httpRes.text()).trim(), "SHELLZERO-TUNNEL-OK");
+
+    send({ type: "tunnel_stop", id: "ssh-e2e", req_id: "t2", tunnel_id: tun.id });
+    const tStop = await nextMsg((m) => m.type === "tunnel_list_ok" && m.req_id === "t2", "tunnel_stop");
+    assert.equal((tStop.tunnels || []).length, 0);
+
+    // 5. Known Hosts & SSH Config Reload respond cleanly
+    send({ type: "known_hosts_list", req_id: "kh1" });
+    const kh = await nextMsg((m) => m.type === "known_hosts_data" && m.req_id === "kh1", "known_hosts_data");
+    assert.ok(Array.isArray(kh.known_hosts || []));
+
+    send({ type: "ssh_hosts_reload", req_id: "rel1" });
+    await nextMsg((m) => m.type === "ssh_hosts_data" && m.req_id === "rel1", "ssh_hosts_data");
+
+    send({ type: "close", id: "ssh-e2e" });
+    ws.close();
+  } finally {
+    hostProc.kill("SIGTERM");
+    mockProc.kill("SIGTERM");
   }
 });
